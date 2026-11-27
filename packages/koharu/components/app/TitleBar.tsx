@@ -52,7 +52,6 @@ export function TitleBar() {
   const setSettingsOpen = useKoharuStore((state) => state.setSettingsOpen)
   const requestCanvasFit = useKoharuStore((state) => state.requestCanvasFit)
   const gestures = useKoharuStore((state) => state.gestures)
-  const shortcutEnabled = useKoharuStore((state) => state.shortcutEnabled)
   const modifierLabel = (modifier: 'ctrl' | 'alt' | 'shift'): string => {
     const name = modifier === 'ctrl' ? 'Ctrl' : modifier === 'alt' ? 'Alt' : 'Shift'
     return window.navigator.platform.toLowerCase().includes('mac') && modifier === 'ctrl'

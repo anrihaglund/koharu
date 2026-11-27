@@ -8,6 +8,10 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Codec(#[from] revision::Error),
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
     #[error("not a Koharu project")]
     NotAProject,
     #[error("project is already open for writing")]

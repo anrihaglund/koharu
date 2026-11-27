@@ -1,19 +1,19 @@
-use std::fs;
+use std::{fs, time::Duration};
 
 use bytes::Bytes;
 
 use crate::{BlobId, DocumentId, Error, Revision, Session};
 
-fn blob_path(root: &std::path::Path, id: BlobId) -> std::path::PathBuf {
-    let name = id.to_string();
-    root.join("blobs").join(&name[..2]).join(name)
+fn session_file(root: &std::path::Path, name: &str) -> std::path::PathBuf {
+    root.join(format!("{name}.khr"))
 }
 
 #[tokio::test]
-async fn saves_reopens_and_maps_large_blobs() {
+async fn saves_reopens_and_reads_large_blobs() {
     let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
     let document = DocumentId::new();
-    let session = Session::create(root.path(), document, Bytes::from_static(b"initial"))
+    let session = Session::create(&file, document, Bytes::from_static(b"initial"))
         .await
         .unwrap();
     let initial = session.load().await.unwrap();
@@ -29,10 +29,10 @@ async fn saves_reopens_and_maps_large_blobs() {
         .unwrap();
     let saved = session.save(&proposed).await.unwrap();
     assert_eq!(saved.blobs().get(id).await.unwrap(), bytes);
-    assert!(!root.path().join("temporary").exists());
+    assert!(file.is_file());
     drop((initial, proposed, saved, session));
 
-    let reopened = Session::open(root.path()).await.unwrap();
+    let reopened = Session::open(&file).await.unwrap();
     let loaded = reopened.load().await.unwrap();
     assert_eq!(loaded.document_id(), document);
     assert_eq!(loaded.revision(), Revision::new(1));
@@ -41,41 +41,26 @@ async fn saves_reopens_and_maps_large_blobs() {
 }
 
 #[tokio::test]
-async fn corrupt_newest_state_falls_back_to_previous_slot() {
+async fn refuses_a_file_that_is_not_a_project() {
     let root = tempfile::tempdir().unwrap();
-    let session = Session::create(
-        root.path(),
-        DocumentId::new(),
-        Bytes::from_static(b"initial"),
-    )
-    .await
-    .unwrap();
-    let initial = session.load().await.unwrap();
-    let proposed = initial
-        .update(Revision::new(1), Bytes::from_static(b"newest"), [], [])
-        .unwrap();
-    let saved = session.save(&proposed).await.unwrap();
-    drop((initial, proposed, saved, session));
-
-    fs::write(root.path().join("state-b.khr"), b"torn").unwrap();
-    let reopened = Session::open(root.path()).await.unwrap();
-    assert_eq!(reopened.revision(), Revision::ZERO);
-    assert_eq!(
-        reopened.load().await.unwrap().payload(),
-        &Bytes::from_static(b"initial")
-    );
+    let file = root.path().join("not-a-project.khr");
+    fs::write(&file, b"random bytes").unwrap();
+    assert!(matches!(
+        Session::open(&file).await,
+        Err(Error::NotAProject)
+    ));
 }
 
 #[tokio::test]
-async fn missing_newest_blob_falls_back_to_previous_slot() {
+async fn a_missing_blob_is_a_hard_error() {
+    // The container commits state and blobs in one transaction, so a missing
+    // blob means real corruption, not a recoverable torn write: opening
+    // refuses rather than silently rolling the project back a revision.
     let root = tempfile::tempdir().unwrap();
-    let session = Session::create(
-        root.path(),
-        DocumentId::new(),
-        Bytes::from_static(b"initial"),
-    )
-    .await
-    .unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::from_static(b"initial"))
+        .await
+        .unwrap();
     let initial = session.load().await.unwrap();
     let bytes = Bytes::from_static(b"blob");
     let id = BlobId::for_bytes(&bytes);
@@ -87,72 +72,76 @@ async fn missing_newest_blob_falls_back_to_previous_slot() {
             [(id, bytes)],
         )
         .unwrap();
-    let saved = session.save(&proposed).await.unwrap();
-    drop((initial, proposed, saved, session));
-    fs::remove_file(blob_path(root.path(), id)).unwrap();
+    session.save(&proposed).await.unwrap();
+    drop((initial, proposed, session));
 
-    let reopened = Session::open(root.path()).await.unwrap();
-    assert_eq!(reopened.revision(), Revision::ZERO);
+    // Corrupt the container by deleting the blob row out from under it.
+    let connection = rusqlite::Connection::open(&file).unwrap();
+    connection
+        .execute("DELETE FROM blobs WHERE hash = ?1", [id.to_string()])
+        .unwrap();
+    drop(connection);
+
+    let error = Session::open(&file).await.unwrap_err();
+    assert!(matches!(error, Error::BlobNotFound(missing) if missing == id));
 }
 
 #[tokio::test]
 async fn project_lock_lives_as_long_as_blob_scopes() {
     let root = tempfile::tempdir().unwrap();
-    let session = Session::create(root.path(), DocumentId::new(), Bytes::new())
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
         .await
         .unwrap();
     let state = session.load().await.unwrap();
     drop(session);
     assert!(matches!(
-        Session::open(root.path()).await,
+        Session::open(&file).await,
         Err(Error::Locked)
     ));
     drop(state);
-    Session::open(root.path()).await.unwrap();
+    Session::open(&file).await.unwrap();
 }
 
 #[tokio::test]
 async fn open_retries_until_a_lingering_lock_is_released() {
-    use crate::format::{self, Slot, StoredState};
-    use std::time::Duration;
-
-    // A project directory built directly, so no predecessor session's lock
-    // release timing can race the test setup.
     let root = tempfile::tempdir().unwrap();
-    fs::create_dir_all(root.path().join("blobs")).unwrap();
-    let stored = StoredState {
-        document: DocumentId::new(),
-        revision: Revision::ZERO,
-        blobs: Vec::new(),
-        payload: Vec::new(),
-    };
-    format::save(root.path(), Slot::A, &stored).unwrap();
-    let lock_path = root.path().to_owned();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
+        .await
+        .unwrap();
+    drop(session);
 
     // A predecessor instance that is shutting down holds the lock for half a
-    // second after the user is already able to click the project again.
+    // second after the user is already able to click the project again. The
+    // handshake makes the holder lock first, deterministically.
+    let lock_path = file.with_file_name("project.khr.lock");
+    let (locked_signal, locked_signal_rx) = std::sync::mpsc::channel();
     let holder = std::thread::spawn(move || {
         let lock = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
-            .open(lock_path.join("project.lock"))
+            .open(&lock_path)
             .unwrap();
         fs4::FileExt::try_lock(&lock).unwrap();
+        locked_signal.send(()).unwrap();
         std::thread::sleep(Duration::from_millis(500));
         fs4::FileExt::unlock(&lock).unwrap();
     });
+    locked_signal_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("holder locked the project");
 
-    let opened = Session::open(root.path()).await.unwrap();
+    let opened = Session::open(&file).await.unwrap();
     holder.join().unwrap();
     assert_eq!(opened.revision(), Revision::ZERO);
-}
-
-#[tokio::test]
-async fn garbage_collection_keeps_both_slots_and_active_states() {
+}#[tokio::test]
+async fn garbage_collection_removes_unreferenced_blobs() {
     let root = tempfile::tempdir().unwrap();
-    let session = Session::create(root.path(), DocumentId::new(), Bytes::new())
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
         .await
         .unwrap();
     let initial = session.load().await.unwrap();
@@ -173,6 +162,7 @@ async fn garbage_collection_keeps_both_slots_and_active_states() {
         .unwrap();
     let second = session.save(&second_proposed).await.unwrap();
     drop(second_proposed);
+    // The live `first` handle still leases the blob, so nothing is collected.
     assert_eq!(session.collect_garbage().await.unwrap().blobs, 0);
 
     let third_proposed = second
@@ -183,12 +173,13 @@ async fn garbage_collection_keeps_both_slots_and_active_states() {
     drop((initial, first, second, third));
     let report = session.collect_garbage().await.unwrap();
     assert_eq!(report.blobs, 1);
-    assert!(!blob_path(root.path(), id).exists());
 }
 
 #[tokio::test]
 async fn rejects_stale_saves() {
-    let session = Session::memory(DocumentId::new(), Bytes::new())
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
         .await
         .unwrap();
     let state = session.load().await.unwrap();
@@ -196,4 +187,62 @@ async fn rejects_stale_saves() {
         session.save(&state).await,
         Err(Error::RevisionConflict { .. })
     ));
+}
+
+#[tokio::test]
+async fn legacy_folders_convert_to_the_single_file_container() {
+    use crate::legacy::{self, Slot, StoredState};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("legacy.khrproj");
+    fs::create_dir_all(folder.join("blobs")).unwrap();
+    let document = DocumentId::new();
+    let stored = StoredState {
+        document,
+        revision: Revision::new(2),
+        blobs: Vec::new(),
+        payload: b"legacy payload".to_vec(),
+    };
+    // Write a state file with the layout the legacy reader accepts.
+    use revision::revisioned as _;
+    let body = revision::to_vec(&stored).unwrap();
+    let mut encoded = Vec::with_capacity(52 + body.len());
+    encoded.extend_from_slice(b"KHRSTATE");
+    encoded.extend_from_slice(&1u32.to_le_bytes());
+    encoded.extend_from_slice(&(body.len() as u64).to_le_bytes());
+    encoded.extend_from_slice(blake3::hash(&body).as_bytes());
+    encoded.extend_from_slice(&body);
+    fs::write(legacy::path(folder.as_path(), Slot::A), &encoded).unwrap();
+
+    // Open the folder: storage converts it in place to `legacy.khr`.
+    let session = Session::open(&folder).await.unwrap();
+    assert_eq!(session.revision(), Revision::new(2));
+    let loaded = session.load().await.unwrap();
+    assert_eq!(loaded.payload(), &Bytes::from_static(b"legacy payload"));
+    assert!(session_file(root.path(), "legacy").is_file());
+    assert!(folder.with_file_name("legacy.khrproj.backup").is_dir());
+    drop((session, loaded));
+
+    // Reopening uses the converted container directly.
+    let reopened = Session::open(session_file(root.path(), "legacy")).await.unwrap();
+    assert_eq!(reopened.load().await.unwrap().payload(), &Bytes::from_static(b"legacy payload"));
+}
+
+
+/// Sanity check: fs4 locks a fresh lock file in this process.
+#[tokio::test]
+async fn fs4_sanity_locks_a_fresh_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(dir.path().join("project.khr.lock"))
+        .unwrap();
+    use fs4::FileExt as _;
+    match fs4::FileExt::try_lock(&lock) {
+        Ok(()) => {}
+        Err(error) => panic!("fs4 sanity failed: {error:?}"),
+    }
 }

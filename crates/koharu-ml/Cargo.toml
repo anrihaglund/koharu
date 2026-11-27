@@ -12,7 +12,6 @@ keywords.workspace = true
 publish.workspace = true
 
 [dependencies]
-koharu-diffusion = { workspace = true }
 koharu-llama = { workspace = true, features = ["llguidance"] }
 koharu-runtime = { workspace = true }
 koharu-torch = { workspace = true }
@@ -21,10 +20,10 @@ ab_glyph = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 image = { workspace = true }
+fast_image_resize = { workspace = true }
 imageproc = { workspace = true }
 icu_properties = { workspace = true }
 encoding_rs = { workspace = true }
-fast_image_resize = { workspace = true }
 minijinja = { workspace = true }
 minijinja-contrib = { workspace = true }
 rayon = { workspace = true }

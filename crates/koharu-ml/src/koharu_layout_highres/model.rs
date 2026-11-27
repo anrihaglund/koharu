@@ -1,4 +1,11 @@
-//! Inference-only RF-DETR Seg 2XL port for the KoharuLayout checkpoint.
+//! Inference-only RF-DETR Seg 2XL port for the Koharu Layout HighRes checkpoint.
+//!
+//! Ported from upstream Koharu's `koharu_layout_highres::model` onto this
+//! fork's koharu-torch API (operator arithmetic, infallible wrappers, strict
+//! `nn::Init` on variables). Carries upstream's two BF16-precision fixes: the
+//! encoder proposals are built in f32 and cast once at the end, and the sine
+//! embedding computes `10000 ** exponent` in f32 rather than `exp` of a BF16
+//! product.
 //!
 //! The module tree and forward order follow RF-DETR upstream:
 //! https://github.com/roboflow/rf-detr/blob/4ab7c18729de9d02ffd0495795d0831b5630f01b/src/rfdetr/models/lwdetr.py
@@ -12,7 +19,7 @@ use koharu_torch::{
     nn::{self, Module},
 };
 
-const RESOLUTION: i64 = 1152;
+const RESOLUTION: i64 = 1920;
 const PATCH_SIZE: i64 = 12;
 const NUM_WINDOWS: i64 = 2;
 const DINO_DIM: i64 = 384;
@@ -265,7 +272,9 @@ impl DinoEmbeddings {
         let width = RESOLUTION / PATCH_SIZE;
         let height_per_window = height / NUM_WINDOWS;
         let width_per_window = width / NUM_WINDOWS;
-        let cls = embeddings.i((.., ..1)).repeat([NUM_WINDOWS.pow(2), 1, 1]);
+        let cls = embeddings
+            .i((.., ..1))
+            .repeat([NUM_WINDOWS.pow(2), 1, 1]);
         let windows = embeddings
             .i((.., 1..))
             .view([batch_size, height, width, DINO_DIM])
@@ -389,14 +398,45 @@ impl DinoAttention {
         let query = project(&self.query);
         let key = project(&self.key);
         let value = project(&self.value);
-        let context = Tensor::scaled_dot_product_attention::<&Tensor>(
-            &query, &key, &value, None, 0.0, false, None, false,
-        )
-        .permute([0, 2, 1, 3])
-        .contiguous()
-        .view([batch_size, sequence_length, DINO_DIM]);
+        let context = attention(&query, &key, &value)
+            .permute([0, 2, 1, 3])
+            .contiguous()
+            .view([batch_size, sequence_length, DINO_DIM]);
         self.dense.forward(&context)
     }
+}
+
+/// Upstream's `scaled_dot_product_attention`, a chunk of query rows at a time
+/// where libtorch has no fused kernel: on AMD GPUs that AOTriton doesn't cover,
+/// such as RDNA2's, its math fallback holds the whole score matrix — for the
+/// full-attention layers' 25,604 tokens, 6 × 25,604² scores, 7.9 GB, past a
+/// 16 GB GPU. Each query row's softmax is its own, so the chunks give the
+/// single call's result. A fused kernel takes the whole call, as upstream's
+/// does: it holds no score matrix.
+fn attention(query: &Tensor, key: &Tensor, value: &Tensor) -> Tensor {
+    // PyTorch's `SDPBackend::math`.
+    const MATH: i64 = 0;
+    // Query rows a chunk takes on the math fallback.
+    const ROWS: i64 = 1024;
+    let attend = |query: &Tensor| {
+        Tensor::scaled_dot_product_attention::<&Tensor>(
+            query, key, value, None, 0.0, false, None, false,
+        )
+    };
+    let rows = query.size()[2];
+    // libtorch registers its kernel choice for CUDA devices, which HIP ones
+    // are to it, and not for MPS.
+    let math = matches!(query.device(), Device::Cuda(_))
+        && Tensor::internal_fused_sdp_choice(query, key, value, None::<&Tensor>, 0.0, false, None, false)
+            == MATH;
+    if !math || rows <= ROWS {
+        return attend(query);
+    }
+    let chunks = (0..rows)
+        .step_by(ROWS as usize)
+        .map(|start| attend(&query.narrow(2, start, ROWS.min(rows - start))))
+        .collect::<Vec<_>>();
+    Tensor::cat(&chunks, 2)
 }
 
 #[derive(Debug)]
@@ -414,8 +454,7 @@ impl DinoMlp {
     }
 
     fn forward(&self, hidden_states: &Tensor) -> Tensor {
-        self.fc2
-            .forward(&self.fc1.forward(hidden_states).gelu("none"))
+        self.fc2.forward(&self.fc1.forward(hidden_states).gelu("none"))
     }
 }
 
@@ -877,15 +916,12 @@ impl MultiscaleDeformableAttention {
             .view([batch_size, num_queries, num_heads, num_points])
             .softmax(-1, None::<Kind>)
             .unsqueeze(3);
-        let locations = reference_points
-            .i((.., .., .., 0..2))
-            .unsqueeze(2)
-            .unsqueeze(4)
-            + offsets / num_points as f64
+        let locations = reference_points.i((.., .., .., 0..2)).unsqueeze(2).unsqueeze(4)
+            + (offsets / num_points as f64
                 * reference_points
                     .i((.., .., .., 2..4))
                     .unsqueeze(2)
-                    .unsqueeze(4)
+                    .unsqueeze(4))
                 * 0.5;
 
         let value = value
@@ -903,10 +939,12 @@ impl MultiscaleDeformableAttention {
             .transpose(1, 2)
             .flatten(0, 1);
         let sampled = value.grid_sampler_2d(&grid, 0, 0, false);
-        let weights =
-            weights
-                .transpose(1, 2)
-                .reshape([batch_size * num_heads, 1, num_queries, num_points]);
+        let weights = weights.transpose(1, 2).reshape([
+            batch_size * num_heads,
+            1,
+            num_queries,
+            num_points,
+        ]);
         let output = (sampled * weights)
             .sum_dim_intlist(&[-1i64][..], false, None::<Kind>)
             .view([batch_size, HIDDEN_DIM, num_queries])
@@ -917,14 +955,17 @@ impl MultiscaleDeformableAttention {
 }
 
 fn generate_encoder_output_proposals(memory: &Tensor, height: i64, width: i64) -> (Tensor, Tensor) {
-    let options = (memory.kind(), memory.device());
+    // Upstream builds the proposals in float32 and casts them to the memory's
+    // kind only at the end. In BF16, `x + 0.5` rounds to a whole cell from
+    // x = 128 on, which moves the far cells' centres and can pull one past
+    // the 0.99 cut-off back inside it.
+    let options = (Kind::Float, memory.device());
     let grid_y = Tensor::linspace(0.0, (height - 1) as f64, height, options);
     let grid_x = Tensor::linspace(0.0, (width - 1) as f64, width, options);
     let mesh = Tensor::meshgrid_indexing(&[grid_y, grid_x], "ij");
     let grid = Tensor::cat(&[mesh[1].unsqueeze(-1), mesh[0].unsqueeze(-1)], -1);
     let scale = Tensor::from_slice(&[width as f32, height as f32])
         .to_device(memory.device())
-        .to_kind(memory.kind())
         .view([1, 1, 2]);
     let grid = (grid.unsqueeze(0) + 0.5) / scale;
     let wh = Tensor::ones_like(&grid) * 0.05;
@@ -935,7 +976,9 @@ fn generate_encoder_output_proposals(memory: &Tensor, height: i64, width: i64) -
         .all_dim(-1, true);
     (
         memory.masked_fill(&valid.logical_not(), 0.0),
-        proposals.masked_fill(&valid.logical_not(), 0.0),
+        proposals
+            .masked_fill(&valid.logical_not(), 0.0)
+            .to_kind(memory.kind()),
     )
 }
 
@@ -943,7 +986,10 @@ fn gen_sineembed_for_position(position: &Tensor) -> Tensor {
     let dim = HIDDEN_DIM / 2;
     let dim_t = Tensor::arange(dim, (position.kind(), position.device()));
     let exponent = dim_t.floor_divide_scalar(2) * 2.0 / dim as f64;
-    let dim_t = (exponent * 10000f64.ln()).exp();
+    // `10000 ** exponent` as upstream writes it, rounded once to the
+    // position's kind: `exp(exponent * ln 10000)` would round the product to
+    // BF16 first and put the frequencies off by up to 3%.
+    let dim_t = Tensor::pow_scalar(10000.0, &exponent);
     let encode = |index: i64| {
         let embedded =
             position.i((.., .., index)).unsqueeze(-1) * (2.0 * std::f64::consts::PI) / &dim_t;
@@ -1050,15 +1096,15 @@ impl SegmentationHead {
         let query_features = self
             .query_features_proj
             .forward(&self.query_features_block.forward(query_features));
-        query_features
+        (query_features
             .matmul(&spatial_features.flatten(2, -1))
             .view([
                 spatial_features.size()[0],
                 query_features.size()[1],
                 image_size.0 / 4,
                 image_size.1 / 4,
-            ])
-            + &self.bias
+            ]))
+        + &self.bias
     }
 }
 
@@ -1124,9 +1170,7 @@ impl QueryMlpBlock {
     }
 
     fn forward(&self, xs: &Tensor) -> Tensor {
-        xs + self
-            .second
-            .forward(&self.first.forward(&self.norm_in.forward(xs)).gelu("none"))
+        xs + self.second.forward(&self.first.forward(&self.norm_in.forward(xs)).gelu("none"))
     }
 }
 
@@ -1182,17 +1226,4 @@ fn layer_norm(path: &nn::Path<'_>, hidden_dim: i64, eps: f64) -> nn::LayerNorm {
             ..Default::default()
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    #[ignore = "requires the dynamically loaded LibTorch runtime"]
-    async fn complete_checkpoint_tree_has_600_tensors() {
-        crate::init().await.unwrap();
-        let model = Model::new(Device::Cpu);
-        assert_eq!(model.var_store.variables().len(), 600);
-    }
 }

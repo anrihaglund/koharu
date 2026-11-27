@@ -16,10 +16,11 @@ anyhow = { workspace = true }
 blake3 = { workspace = true }
 bytes = { workspace = true }
 fs4 = { workspace = true }
-memmap2 = { workspace = true }
 parking_lot = { workspace = true }
+rusqlite = { workspace = true }
 revision = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 specta = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }

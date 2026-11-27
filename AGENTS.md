@@ -23,6 +23,13 @@ Document only durable, repository-specific constraints here. Do not record curre
 - Accept a device abstraction at the model boundary, convert it once, and avoid unnecessary transfers or synchronization.
 - Use the established runtime and variable-store loading paths unless they are proven insufficient.
 - Disable gradient tracking during inference.
+- After loading weights into a `VarStore`, re-apply the backend precision (fork's `set_precision`). A raw load leaves the stored f32 tensors under a lower-precision backend and crashes at the first linear with a dtype mismatch.
+
+## Storage
+
+- Projects are single-file `.khr` SQLite containers (application id "KHRF", distinct from upstream's "KHRU"); do not reintroduce the legacy `.khrproj` folder format — existing folders auto-convert to `.khr` on open and are retired as `.khrproj.backup`.
+- Blob bytes are read exclusively through the storage crate's blob API (`read_blob(BlobId)`); never expose or depend on on-disk blob paths outside the crate.
+- Garbage collection is explicit and lease-protected: live blob handles hold leases, and collection never runs inside the save transaction.
 
 ## Upstream Alignment
 
@@ -45,6 +52,12 @@ Document only durable, repository-specific constraints here. Do not record curre
 - Optimize for fast development and iteration. By default, run the smallest relevant check or focused test once using the debug profile.
 - Do not run full test suites, repeatedly rerun unchanged tests or builds, or build and test profiles other than debug unless the user explicitly requests it.
 - Run end-to-end tests only when the user explicitly asks for them.
+- In-app verification and pipeline runs use the user's "debug" project — never their private projects.
+
+## Release
+
+- Every release follows the same protocol: verify in the running dev app, then build the NSIS installer (`cargo tauri build --bundles nsis`), then deliver both to the Desktop delivery folder and in-place to the installed app (`%LOCALAPPDATA%\koharu\koharu.exe`).
+- The updater must stay removed; the app never auto-updates, and `tauri.windows.conf.json` must keep the Azure `signCommand` removed or NSIS bundling fails.
 
 ## Desktop UI Debugging
 

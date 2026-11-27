@@ -5,8 +5,8 @@
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev --port 3000",
-    "build": "next build",
+    "dev": "bun ../../apply-shortcut-labels.mjs && next dev --port 3000",
+    "build": "bun ../../apply-shortcut-labels.mjs && next build",
     "start": "next start",
     "lint": "oxlint -c .oxlintrc.json",
     "test": "vitest run"

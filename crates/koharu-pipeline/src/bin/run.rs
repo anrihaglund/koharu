@@ -10,8 +10,8 @@ use anyhow::{Context as _, Result};
 use clap::{Parser, ValueEnum};
 use koharu_config::Config;
 use koharu_pipeline::{
-    Committer, DetectionModel, Flux2KleinConfig, InpaintingModel, KoharuLayoutRFDetrSeg2XLConfig,
-    OcrModel, Operation, Pipeline, PipelineConfig, Progress, Request, RoremMixedConfig, Scope,
+    Committer, DetectionModel, InpaintingModel, KoharuLayoutHighresConfig,
+    OcrModel, Operation, Pipeline, PipelineConfig, Progress, Request, Scope,
     StageOutput, TranslationConfig,
 };
 use koharu_rasterizer::{RasterOptions, Rasterizer};
@@ -28,10 +28,10 @@ struct Arguments {
     #[arg(short, long, value_name = "OUTPUT")]
     output: PathBuf,
 
-    #[arg(long, value_enum, default_value = "koharu-layout-rfdetr-seg-2xl")]
+    #[arg(long, value_enum, default_value = "koharu-layout-highres")]
     detection: DetectionChoice,
 
-    #[arg(long, value_enum, default_value = "paddleocr-vl-1.6")]
+    #[arg(long, value_enum, default_value = "hayai-ocr")]
     ocr: OcrChoice,
 
     #[arg(long, value_enum, default_value = "lama")]
@@ -61,18 +61,12 @@ impl Committer for SessionCommitter<'_> {
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum DetectionChoice {
-    #[value(name = "koharu-layout-rfdetr-seg-2xl")]
-    KoharuLayoutRFDetrSeg2XL,
+    #[value(name = "koharu-layout-highres")]
+    KoharuLayoutHighres,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum OcrChoice {
-    #[value(name = "paddleocr-vl-1.6")]
-    PaddleOcrVl1_6,
-    #[value(name = "manga-ocr")]
-    MangaOcr,
-    #[value(name = "baberu-ocr")]
-    BaberuOcr,
     #[value(name = "hayai-ocr")]
     HayaiOcr,
 }
@@ -81,28 +75,17 @@ enum OcrChoice {
 enum InpaintingChoice {
     #[value(name = "lama")]
     LaMa,
-    #[value(name = "aot-inpainting")]
-    AotInpainting,
-    #[value(name = "flux2-klein")]
-    Flux2Klein,
-    #[value(name = "rorem-mixed")]
-    RoremMixed,
 }
 
 impl Arguments {
     fn pipeline_config(&self) -> PipelineConfig {
         PipelineConfig {
             detection: match self.detection {
-                DetectionChoice::KoharuLayoutRFDetrSeg2XL => {
-                    DetectionModel::KoharuLayoutRFDetrSeg2XL(
-                        KoharuLayoutRFDetrSeg2XLConfig::default(),
-                    )
+                DetectionChoice::KoharuLayoutHighres => {
+                    DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig::default())
                 }
             },
             ocr: match self.ocr {
-                OcrChoice::PaddleOcrVl1_6 => OcrModel::PaddleOcrVl1_6,
-                OcrChoice::MangaOcr => OcrModel::MangaOcr,
-                OcrChoice::BaberuOcr => OcrModel::BaberuOcr,
                 OcrChoice::HayaiOcr => OcrModel::HayaiOcr,
             },
             translation: TranslationConfig {
@@ -119,13 +102,6 @@ impl Arguments {
             },
             inpainting: match self.inpainting {
                 InpaintingChoice::LaMa => InpaintingModel::LaMa {},
-                InpaintingChoice::AotInpainting => InpaintingModel::AotInpainting {},
-                InpaintingChoice::Flux2Klein => {
-                    InpaintingModel::Flux2Klein(Flux2KleinConfig::default())
-                }
-                InpaintingChoice::RoremMixed => {
-                    InpaintingModel::RoremMixed(RoremMixedConfig::default())
-                }
             },
             processor: Default::default(),
         }
@@ -267,18 +243,18 @@ mod tests {
             "--output",
             "output.png",
             "--ocr",
-            "manga-ocr",
-            "--inpainting",
-            "flux2-klein",
+            "hayai-ocr",
+            "--detection",
+            "koharu-layout-highres",
         ])
         .unwrap();
         assert!(matches!(
             arguments.pipeline_config().ocr,
-            OcrModel::MangaOcr
+            OcrModel::HayaiOcr
         ));
         assert!(matches!(
-            arguments.pipeline_config().inpainting,
-            InpaintingModel::Flux2Klein(_)
+            arguments.pipeline_config().detection,
+            DetectionModel::KoharuLayoutHighres(_)
         ));
     }
 }

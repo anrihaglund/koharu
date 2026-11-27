@@ -9,7 +9,6 @@ mod catalog;
 
 pub use catalog::LocalConfig;
 use catalog::LocalModelDescriptor;
-pub(crate) use catalog::{DEFAULT_MODEL, DEFAULT_QUANTIZATION};
 
 use crate::{
     Device, Error, GenerationConfig, Model, ModelSelection, Provider, Quantization, Result,
