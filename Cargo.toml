@@ -171,6 +171,7 @@ quote = "1.0.47"
 syn = { version = "3.0.5", features = ["full"] }
 libc = "0.2.189"
 memmap2 = "0.9.11"
+rusqlite = { version = "0.41.1", features = ["bundled"] }
 
 [profile.dev]
 debug = 1

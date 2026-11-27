@@ -64,13 +64,15 @@ pub struct ModelSelection {
 }
 
 impl Default for ModelSelection {
+    /// The GGUF catalog is empty, so the default points at the
+    /// OpenAI-compatible localhost server; a model must be picked there.
     fn default() -> Self {
         Self {
-            provider: Provider::Local,
-            model: Some(crate::local::DEFAULT_MODEL.to_owned()),
-            quantization: Some(crate::local::DEFAULT_QUANTIZATION.to_owned()),
-            vision: true,
-            reasoning: true,
+            provider: Provider::OpenAiCompatible,
+            model: None,
+            quantization: None,
+            vision: false,
+            reasoning: false,
         }
     }
 }

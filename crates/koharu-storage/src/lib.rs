@@ -1,11 +1,11 @@
-//! Filesystem-native project snapshots and immutable content-addressed blobs.
+//! Single-file project containers and immutable content-addressed blobs.
 
 mod blobs;
-mod durability;
 mod error;
-mod format;
 mod ids;
+mod legacy;
 mod session;
+mod sqlite;
 
 pub use blobs::Blobs;
 pub use bytes::Bytes;

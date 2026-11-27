@@ -135,8 +135,8 @@ const artworkLayer: Layer = {
 
 const preferences: Preferences = {
   pipeline: {
-    detection: { model: 'koharu-layout-rfdetr-seg-2xl' },
-    ocr: { model: 'paddleocr-vl-1.6' },
+    detection: { model: 'koharu-layout-highres' },
+    ocr: { model: 'hayai-ocr' },
     translation: {
       model: {
         provider: 'local',
@@ -1072,39 +1072,40 @@ describe('greenfield editor', () => {
 
   it('changes the pipeline scope and selected stages from the runtime selector', async () => {
     installProject()
+    useKoharuStore.getState().selectPages(['page'])
     const run = vi.spyOn(commands, 'process').mockResolvedValue('job')
     render(<CanvasCommandBar />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Processing settings' }))
-    fireEvent.click(screen.getByRole('button', { name: /Scope Selection/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Entire project/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Scope Project/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Selected pages/ }))
     fireEvent.click(screen.getByRole('button', { name: /Stages 4 stages/ }))
     fireEvent.click(screen.getByRole('button', { name: /Translation/ }))
     fireEvent.click(screen.getByRole('button', { name: /Inpainting/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Run processing' }))
     await waitFor(() =>
       expect(run).toHaveBeenLastCalledWith(
-        { scope: 'project' },
+        { scope: 'pages', value: ['page'] },
         { operation: 'stages', stages: ['detection', 'ocr'] },
       ),
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Processing settings' }))
-    fireEvent.click(screen.getByRole('button', { name: /Scope Project/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Selected pages/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Scope Selection/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Entire project/ }))
     fireEvent.click(screen.getByRole('button', { name: /Stages 2 stages/ }))
     fireEvent.click(screen.getByRole('button', { name: /Translation/ }))
     fireEvent.click(screen.getByRole('button', { name: /Inpainting/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Run processing' }))
     await waitFor(() =>
       expect(run).toHaveBeenLastCalledWith(
-        { scope: 'pages', value: ['page'] },
+        { scope: 'project' },
         { operation: 'full' },
       ),
     )
   })
 
-  it('runs the selected pages by default and exposes the runtime shortcuts', async () => {
+  it('runs the entire project by default and exposes the runtime shortcuts', async () => {
     installProject()
     const run = vi.spyOn(commands, 'process').mockResolvedValue('job')
     render(<CanvasCommandBar />)
@@ -1112,7 +1113,7 @@ describe('greenfield editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run processing' }))
     await waitFor(() =>
       expect(run).toHaveBeenLastCalledWith(
-        { scope: 'pages', value: ['page'] },
+        { scope: 'project' },
         { operation: 'full' },
       ),
     )
@@ -1124,7 +1125,7 @@ describe('greenfield editor', () => {
     fireEvent.click(selector)
     await waitFor(() => expect(commands.getTranslationModels).toHaveBeenCalled())
     expect(screen.getByRole('button', { name: /Model Gemma 4 E2B Instruct/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Scope Selection/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Scope Project/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stages 4 stages/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Output English/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
@@ -1194,7 +1195,7 @@ describe('greenfield editor', () => {
     const user = userEvent.setup()
     const save = vi
       .spyOn(commands, 'savePreferences')
-      .mockImplementation(async (pipeline, providers, typesetting, shortcuts) => ({
+      .mockImplementation(async (pipeline, providers, typesetting, _shortcuts) => ({
         ...preferences,
         pipeline,
         providers,
@@ -1207,8 +1208,8 @@ describe('greenfield editor', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Processing settings' }))
-    await user.click(screen.getByRole('button', { name: /Scope Selection/ }))
-    await user.click(screen.getByRole('button', { name: /Entire project/ }))
+    await user.click(screen.getByRole('button', { name: /Scope Project/ }))
+    await user.click(screen.getByRole('button', { name: /Current page/ }))
     await user.click(screen.getByRole('button', { name: /Stages 4 stages/ }))
     await user.click(screen.getByRole('button', { name: /Translation/ }))
     await user.click(screen.getByRole('button', { name: /Inpainting/ }))
@@ -1222,7 +1223,7 @@ describe('greenfield editor', () => {
     await user.click(screen.getByRole('button', { name: 'Back to editor' }))
     await user.click(screen.getByRole('button', { name: 'Processing settings' }))
 
-    expect(screen.getByRole('button', { name: /Scope Project/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Scope Page/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stages 2 stages/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Output Japanese/ })).toBeInTheDocument()
   })
@@ -1408,7 +1409,7 @@ describe('greenfield editor', () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({
           processor: expect.objectContaining({
-            'koharu-layout-rfdetr-seg-2xl': expect.objectContaining({ text_threshold: 0.42 }),
+            'koharu-layout-highres': expect.objectContaining({ text_threshold: 0.42 }),
           }),
         }),
         preferences.providers,
@@ -1596,7 +1597,7 @@ describe('greenfield editor', () => {
     useKoharuStore.setState({ settingsOpen: true })
     const save = vi
       .spyOn(commands, 'savePreferences')
-      .mockImplementation(async (pipeline, providers, typesetting, shortcuts) => ({
+      .mockImplementation(async (pipeline, providers, typesetting, _shortcuts) => ({
         ...preferences,
         pipeline,
         providers: {
@@ -1645,7 +1646,7 @@ describe('greenfield editor', () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({
           processor: expect.objectContaining({
-            'koharu-layout-rfdetr-seg-2xl': expect.objectContaining({ text_threshold: 1 }),
+            'koharu-layout-highres': expect.objectContaining({ text_threshold: 1 }),
           }),
         }),
         preferences.providers,
@@ -1779,7 +1780,7 @@ describe('greenfield editor', () => {
     ])
     const save = vi
       .spyOn(commands, 'savePreferences')
-      .mockImplementation(async (pipeline, providers, typesetting, shortcuts) => ({
+      .mockImplementation(async (pipeline, providers, typesetting, _shortcuts) => ({
         ...preferences,
         pipeline,
         providers,
@@ -1889,7 +1890,7 @@ describe('greenfield editor', () => {
           total: 4,
           page: 'page',
           stage: 'ocr',
-          model: 'manga-ocr',
+          model: 'hayai-ocr',
           error: null,
         },
       },
@@ -1910,7 +1911,7 @@ describe('greenfield editor', () => {
     expect(screen.getByText('25%')).toBeInTheDocument()
     // Separate elements, so a long label truncates without taking the model.
     expect(screen.getByText('Page 1: cover.png')).toBeInTheDocument()
-    expect(screen.getByText('manga-ocr')).toBeInTheDocument()
+    expect(screen.getByText('hayai-ocr')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(stop).toHaveBeenCalledWith('job'))
   })

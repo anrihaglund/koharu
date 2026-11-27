@@ -456,16 +456,16 @@ function ShortcutPreferences({
       <PreferenceSection title={t('settings.shortcuts.tools')}>
         {(
           [
-            ['select', 'tools.select'],
-            ['text', 'tools.text'],
-            ['draw', 'tools.draw'],
-            ['eraser', 'tools.eraser'],
-            ['color_picker', 'tools.color_picker'],
-            ['remove', 'tools.remove'],
-            ['pan', 'tools.pan'],
+            ['select', 'settings.shortcuts.select'],
+            ['text', 'settings.shortcuts.toolText'],
+            ['draw', 'settings.shortcuts.draw'],
+            ['eraser', 'settings.shortcuts.eraser'],
+            ['color_picker', 'settings.shortcuts.colorPicker'],
+            ['remove', 'settings.shortcuts.remove'],
+            ['pan', 'settings.shortcuts.panTool'],
           ] as const
         ).map(([action, labelKey]) => keyRow(action, t(labelKey)))}
-        {keyRow('fit', t('canvas.fit'))}
+        {keyRow('fit', t('settings.shortcuts.fitWindow'))}
       </PreferenceSection>
       <PreferenceSection title={t('settings.shortcuts.visibility')}>
         {keyRow('toggle_text', t('settings.shortcuts.textVisibility'))}

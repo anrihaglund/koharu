@@ -9,8 +9,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use koharu_scene::{Edit, EntityId, Generation, Patch, ProducerId, Snapshot};
 
-pub use detection::KoharuLayoutRFDetrSeg2XLConfig;
-pub use inpainting::{Flux2KleinConfig, RoremMixedConfig};
+pub use detection::KoharuLayoutHighresConfig;
 
 use crate::{Bounds, ImageCache, InpaintingMask, PipelineConfig, Stage};
 
@@ -163,9 +162,9 @@ mod tests {
         assert_eq!(
             Stage::ALL.map(|stage| stages.model(stage)),
             [
-                "koharu-layout-rfdetr-seg-2xl",
-                "paddleocr-vl-1.6",
-                "local",
+                "koharu-layout-highres",
+                "hayai-ocr",
+                "openai-compatible",
                 "lama",
             ]
         );

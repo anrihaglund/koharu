@@ -203,14 +203,8 @@ pub(crate) async fn save_preferences(
 }
 
 fn remember_pipeline_profiles(config: &mut PipelineConfig) {
-    let koharu_pipeline::DetectionModel::KoharuLayoutRFDetrSeg2XL(settings) = &config.detection;
-    config.processor.koharu_layout_rfdetr_seg_2xl = Some(settings.clone());
-    if let koharu_pipeline::InpaintingModel::Flux2Klein(settings) = &config.inpainting {
-        config.processor.flux2_klein = Some(settings.clone());
-    }
-    if let koharu_pipeline::InpaintingModel::RoremMixed(settings) = &config.inpainting {
-        config.processor.rorem_mixed = Some(settings.clone());
-    }
+    let koharu_pipeline::DetectionModel::KoharuLayoutHighres(settings) = &config.detection;
+    config.processor.koharu_layout_highres = Some(settings.clone());
 }
 
 #[tauri::command]

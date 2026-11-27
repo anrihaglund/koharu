@@ -26,8 +26,8 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 const preferences: Preferences = {
   pipeline: {
-    detection: { model: 'koharu-layout-rfdetr-seg-2xl' },
-    ocr: { model: 'paddleocr-vl-1.6' },
+    detection: { model: 'koharu-layout-highres' },
+    ocr: { model: 'hayai-ocr' },
     translation: {
       model: {
         provider: 'local',

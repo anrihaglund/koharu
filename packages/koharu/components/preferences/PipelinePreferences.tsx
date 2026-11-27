@@ -18,7 +18,6 @@ import {
   PreferencePage,
   PreferenceRow,
   PreferenceSection,
-  TextField,
 } from '@/components/preferences/PreferenceFields'
 import type { PipelineConfig } from '@koharu/bridge/protocol'
 import {
@@ -110,9 +109,9 @@ function ModelOptions({
 }) {
   const { t } = useTranslation()
   switch (model.model) {
-    case 'koharu-layout-rfdetr-seg-2xl':
+    case 'koharu-layout-highres':
       return (
-        <div className='grid grid-cols-3 gap-2'>
+        <div className='grid grid-cols-2 gap-2'>
           <NumberField
             label={t('settings.pipeline.options.textThreshold')}
             value={model.text_threshold ?? null}
@@ -120,6 +119,14 @@ function ModelOptions({
             max={1}
             step={0.05}
             onChange={(text_threshold) => onChange({ ...model, text_threshold })}
+          />
+          <NumberField
+            label={t('settings.pipeline.options.onomatopoeiaThreshold')}
+            value={model.onomatopoeia_threshold ?? null}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(onomatopoeia_threshold) => onChange({ ...model, onomatopoeia_threshold })}
           />
           <NumberField
             label={t('settings.pipeline.options.bubbleThreshold')}
@@ -139,35 +146,9 @@ function ModelOptions({
           />
         </div>
       )
-    case 'flux2-klein':
-      return (
-        <TextField
-          label={t('settings.pipeline.options.prompt')}
-          value={model.prompt ?? 'Remove the text and reconstruct the background.'}
-          onChange={(prompt) => onChange({ ...model, prompt })}
-        />
-      )
-    case 'rorem-mixed':
-      return (
-        <div className='grid grid-cols-2 gap-2'>
-          <TextField
-            label={t('settings.pipeline.options.prompt')}
-            value={model.prompt ?? ''}
-            onChange={(prompt) => onChange({ ...model, prompt })}
-          />
-          <TextField
-            label={t('settings.pipeline.options.negativePrompt')}
-            value={model.negative_prompt ?? ''}
-            onChange={(negative_prompt) => onChange({ ...model, negative_prompt })}
-          />
-        </div>
-      )
-    case 'paddleocr-vl-1.6':
-    case 'manga-ocr':
-    case 'baberu-ocr':
+
     case 'hayai-ocr':
     case 'lama':
-    case 'aot-inpainting':
       return null
   }
 }

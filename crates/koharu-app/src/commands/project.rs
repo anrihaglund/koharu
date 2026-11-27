@@ -191,31 +191,48 @@ impl ProjectLibrary {
     }
 
     pub(crate) fn list(&self) -> Result<Vec<ProjectSummary>> {
+        // Lists both container generations: the single-file `.khr` database and
+        // the pre-container `.khrproj` folder (opened once, then converted).
         let mut projects = std::fs::read_dir(&self.root)
             .with_context(|| format!("failed to read {}", self.root.display()))?
             .filter_map(|entry| entry.ok())
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
             .filter_map(|entry| {
                 let path = entry.path();
-                let is_project_directory = path
+                let extension = path
                     .extension()
                     .and_then(|extension| extension.to_str())
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("khrproj"))
-                    && (path.join("state-a.khr").is_file() || path.join("state-b.khr").is_file());
-                if !is_project_directory {
+                    .map(|extension| extension.to_ascii_lowercase());
+                let (is_project, last_used) = match extension.as_deref() {
+                    Some("khr") => {
+                        let last_used = std::fs::metadata(&path)
+                            .ok()
+                            .and_then(|metadata| metadata.modified().ok())
+                            .unwrap_or(std::time::UNIX_EPOCH);
+                        (path.is_file(), last_used)
+                    }
+                    Some("khrproj") if path.is_dir() => {
+                        let is_project =
+                            path.join("state-a.khr").is_file()
+                                || path.join("state-b.khr").is_file();
+                        let last_used = ["state-a.khr", "state-b.khr"]
+                            .into_iter()
+                            .filter_map(|file| {
+                                std::fs::metadata(path.join(file))
+                                    .ok()?
+                                    .modified()
+                                    .ok()
+                            })
+                            .max()
+                            .unwrap_or(std::time::UNIX_EPOCH);
+                        (is_project, last_used)
+                    }
+                    _ => (false, std::time::UNIX_EPOCH),
+                };
+                if !is_project {
                     return None;
                 }
-                let last_used = ["state-a.khr", "state-b.khr"]
-                    .into_iter()
-                    .filter_map(|file| std::fs::metadata(path.join(file)).ok()?.modified().ok())
-                    .max()
-                    .unwrap_or(std::time::UNIX_EPOCH);
-                Some((
-                    last_used,
-                    ProjectSummary {
-                        name: path.file_stem()?.to_str()?.to_owned(),
-                    },
-                ))
+                let name = path.file_stem()?.to_str()?.to_owned();
+                Some((last_used, ProjectSummary { name }))
             })
             .collect::<Vec<_>>();
         projects.sort_unstable_by(|(left_used, left), (right_used, right)| {
@@ -233,21 +250,36 @@ impl ProjectLibrary {
 
     pub(crate) async fn open(&self, name: &str) -> Result<Project> {
         let (name, path) = self.resolve(name)?;
+        // A pre-container folder opens once, converting to a single-file
+        // `.khr` in place (the folder is retired to a `.backup`).
+        let path = if !path.is_file() {
+            let legacy = self.root.join(format!("{name}.khrproj"));
+            if legacy.is_dir() { legacy } else { path }
+        } else {
+            path
+        };
         Project::open(name, path).await
     }
 
     pub(crate) fn delete(&self, name: &str) -> Result<()> {
         let (_, path) = self.resolve(name)?;
-        if !path.is_dir() {
+        let legacy = self.root.join(format!("{name}.khrproj"));
+        if path.is_file() {
+            std::fs::remove_file(&path)
+                .with_context(|| format!("failed to delete {}", path.display()))?;
+            std::fs::remove_file(path.with_file_name(format!("{name}.khr.lock"))).ok();
+        } else if legacy.is_dir() {
+            std::fs::remove_dir_all(&legacy)
+                .with_context(|| format!("failed to delete {}", legacy.display()))?;
+        } else {
             bail!("project {name:?} does not exist");
         }
-        std::fs::remove_dir_all(&path)
-            .with_context(|| format!("failed to delete {}", path.display()))
+        Ok(())
     }
 
     fn resolve(&self, name: &str) -> Result<(String, PathBuf)> {
         let name = validate_project_name(name)?;
-        Ok((name.clone(), self.root.join(format!("{name}.khrproj"))))
+        Ok((name.clone(), self.root.join(format!("{name}.khr"))))
     }
 }
 
@@ -732,16 +764,40 @@ impl Project {
                 layout.origin = Origin::User;
                 layout.angle_degrees = Some(angle_degrees);
                 let content = Self::text_content(&snapshot, element)?;
-                Ok((element, geometry, content, layout))
+                // Point text ignores its frame when rendering: without an
+                // explicit size it draws at the default size, so a frame
+                // resize would snap back at the post-commit re-render. Fold
+                // the resize ratio into an explicit size instead. Paragraph
+                // text re-fits from the frame and keeps its stored intent.
+                let resized_typography = (layout.kind == TextLayoutKind::Point)
+                    .then(|| -> Option<SceneTypography> {
+                        let stored = snapshot.component::<SceneTypography>(element).ok()??;
+                        let previous = snapshot.component::<SceneGeometry>(element).ok()??;
+                        let scale = point_text_resize_scale(&previous.points, &geometry.points)?;
+                        let size = stored.size.unwrap_or(POINT_TEXT_DEFAULT_FONT_SIZE);
+                        let mut resized = stored;
+                        resized.origin = Origin::User;
+                        // Keep the stored auto_fit intent so the inspector
+                        // still shows "Auto" exactly like a resized text box;
+                        // point text renders from the explicit size either way.
+                        resized.size =
+                            Some(((size * scale).clamp(0.5, 300.0) * 2.0).round() / 2.0);
+                        Some(resized)
+                    })
+                    .flatten();
+                Ok((element, geometry, content, layout, resized_typography))
             })
             .collect::<Result<Vec<_>>>()?;
         let patch = snapshot.patch(|edit| {
-            for (element, mut geometry, content, layout) in geometries {
+            for (element, mut geometry, content, layout, resized_typography) in geometries {
                 edit.promote_entity_to_user(element)?;
                 edit.promote_entity_to_user(content)?;
                 geometry.origin = Origin::User;
                 edit.set(element, &geometry)?;
                 edit.set(element, &layout)?;
+                if let Some(typography) = resized_typography {
+                    edit.set(element, &typography)?;
+                }
             }
             Ok(())
         })?;
@@ -1338,6 +1394,34 @@ fn rasterize_stroke(
     }
 }
 
+/// Point text renders at this size when no explicit size is stored; mirrors
+/// the renderer's `POINT_DEFAULT_FONT_SIZE`.
+const POINT_TEXT_DEFAULT_FONT_SIZE: f32 = 24.0;
+
+/// A relative edge change below this is float noise from moves and pure
+/// rotations, not a resize.
+const POINT_TEXT_RESIZE_EPSILON: f32 = 0.005;
+
+/// The relative scale between two four-corner quads: the larger ratio of the
+/// width and height edges. Edge lengths are rotation-invariant, so moving or
+/// rotating a layer never yields a scale; non-quad geometry returns none.
+fn point_text_resize_scale(previous: &[ScenePoint], next: &[ScenePoint]) -> Option<f32> {
+    if previous.len() != 4 || next.len() != 4 {
+        return None;
+    }
+    let edge = |points: &[ScenePoint], from: usize, to: usize| -> f64 {
+        let dx = points[to].x - points[from].x;
+        let dy = points[to].y - points[from].y;
+        (dx * dx + dy * dy).sqrt()
+    };
+    let ratio = |from: usize, to: usize| -> Option<f32> {
+        let before = edge(previous, from, to);
+        (before > f64::EPSILON).then(|| (edge(next, from, to) / before) as f32)
+    };
+    let scale = ratio(0, 1)?.max(ratio(1, 2)?);
+    (scale.is_finite() && (scale - 1.0).abs() > POINT_TEXT_RESIZE_EPSILON).then_some(scale)
+}
+
 #[cfg(test)]
 mod tests {
     use koharu_scene::{Generation, ProducerId, WritingMode};
@@ -1425,6 +1509,117 @@ mod tests {
         assert_eq!(stored.font_weight, None);
         assert_eq!(stored.size, Some(24.0));
         assert!(!stored.auto_fit);
+    }
+
+    #[tokio::test]
+    async fn set_geometries_scales_point_text_with_the_frame_but_not_paragraph_text() {
+        let mut session = Session::memory().await.unwrap();
+        let mut setup = session.snapshot().edit();
+        let page = setup
+            .add_page(PageDraft::new("page", 500.0, 500.0), At::End)
+            .unwrap();
+        session.commit(setup.finish().unwrap()).await.unwrap();
+        let mut project = Project::new(session, "test".to_owned());
+
+        let (_, point) = project
+            .add_text(
+                page,
+                Frame {
+                    x: 10.0,
+                    y: 10.0,
+                    width: 100.0,
+                    height: 50.0,
+                    angle_degrees: 0.0,
+                },
+                TextLayoutKind::Point,
+            )
+            .await
+            .unwrap();
+        let (_, paragraph) = project
+            .add_text(
+                page,
+                Frame {
+                    x: 10.0,
+                    y: 80.0,
+                    width: 100.0,
+                    height: 50.0,
+                    angle_degrees: 0.0,
+                },
+                TextLayoutKind::Paragraph,
+            )
+            .await
+            .unwrap();
+
+        // Doubling a point-text frame doubles its glyphs; paragraph text
+        // keeps its intent and re-fits from the frame instead.
+        let commit = project
+            .set_geometries([
+                (
+                    point,
+                    Project::geometry_from_frame(Frame {
+                        x: 10.0,
+                        y: 10.0,
+                        width: 200.0,
+                        height: 100.0,
+                        angle_degrees: 0.0,
+                    })
+                    .unwrap(),
+                    0.0,
+                ),
+                (
+                    paragraph,
+                    Project::geometry_from_frame(Frame {
+                        x: 10.0,
+                        y: 80.0,
+                        width: 200.0,
+                        height: 100.0,
+                        angle_degrees: 0.0,
+                    })
+                    .unwrap(),
+                    0.0,
+                ),
+            ])
+            .await
+            .unwrap();
+        let point_typography = commit
+            .snapshot
+            .component::<SceneTypography>(point)
+            .unwrap()
+            .expect("point text keeps typography");
+        assert_eq!(point_typography.size, Some(48.0));
+        // The auto-fit intent is kept: the inspector keeps showing "Auto",
+        // while the stored size drives point text rendering.
+        assert!(point_typography.auto_fit);
+        assert_eq!(point_typography.origin, Origin::User);
+        let paragraph_typography = commit
+            .snapshot
+            .component::<SceneTypography>(paragraph)
+            .unwrap()
+            .expect("paragraph text keeps typography");
+        assert_eq!(paragraph_typography.size, None);
+
+        // Rotating the point-text frame preserves edge lengths: no rescale.
+        let commit = project
+            .set_geometries([(
+                point,
+                Project::geometry_from_frame(Frame {
+                    x: 10.0,
+                    y: 10.0,
+                    width: 200.0,
+                    height: 100.0,
+                    angle_degrees: 90.0,
+                })
+                .unwrap(),
+                90.0,
+            )])
+            .await
+            .unwrap();
+        let point_typography = commit
+            .snapshot
+            .component::<SceneTypography>(point)
+            .unwrap()
+            .expect("point text keeps typography");
+        assert_eq!(point_typography.size, Some(48.0));
     }
 
     #[test]
