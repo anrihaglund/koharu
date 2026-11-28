@@ -16,9 +16,6 @@ use koharu_scene::{
     AssetInput, AssetMetadata, AssetRole, At, BubbleRegion, EntityOrigin, Geometry, Origin,
     RasterLayer, RasterLayerKind, Region, RegionSpec,
 };
-use serde::{Deserialize, Serialize};
-use specta::Type;
-
 use super::{StageInput, StageProcessor, finish, generation};
 use crate::{InpaintingModel, ModelCell};
 

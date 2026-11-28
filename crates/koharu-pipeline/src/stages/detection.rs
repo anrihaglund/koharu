@@ -1857,25 +1857,6 @@ fn mask_containment(
     }
 }
 
-fn intersection_over_union(left: [f32; 4], right: [f32; 4]) -> f32 {
-    let intersection = intersection_area(left, right);
-    let union = area(left) + area(right) - intersection;
-    if union <= 0.0 {
-        0.0
-    } else {
-        intersection / union
-    }
-}
-
-fn intersection_area(left: [f32; 4], right: [f32; 4]) -> f32 {
-    (left[2].min(right[2]) - left[0].max(right[0])).max(0.0)
-        * (left[3].min(right[3]) - left[1].max(right[1])).max(0.0)
-}
-
-fn area(bounds: [f32; 4]) -> f32 {
-    (bounds[2] - bounds[0]).max(0.0) * (bounds[3] - bounds[1]).max(0.0)
-}
-
 #[cfg(test)]
 mod tests {
     use image::{Rgb, RgbImage};
@@ -1909,9 +1890,7 @@ mod tests {
             koharu_ml::Device::cpu(),
         );
 
-        let DetectionModel::KoharuLayoutHighres(settings) = &processor.config else {
-            panic!("expected the rfdetr variant");
-        };
+        let DetectionModel::KoharuLayoutHighres(settings) = &processor.config;
         assert_eq!(settings.text_threshold, None);
         assert_eq!(settings.bubble_threshold, None);
         assert_eq!(settings.panel_threshold, Some(0.55));
@@ -2039,22 +2018,6 @@ mod tests {
                 .target,
             bubble
         );
-    }
-
-    fn detection(label: &str, score: f32, bbox: [f32; 4]) -> Detection {
-        Detection {
-            label: label.to_owned(),
-            score,
-            bbox,
-            area: 0,
-            mask: Mask {
-                x: 0,
-                y: 0,
-                width: 1,
-                height: 1,
-                pixels: vec![0],
-            },
-        }
     }
 
     #[test]

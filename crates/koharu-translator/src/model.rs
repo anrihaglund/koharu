@@ -114,12 +114,6 @@ pub(crate) struct QuantizationDefinition {
     pub filename: &'static str,
 }
 
-impl QuantizationDefinition {
-    pub const fn new(id: &'static str, name: &'static str, filename: &'static str) -> Self {
-        Self { id, name, filename }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct ModelGeneration {
     pub temperature: Option<f32>,

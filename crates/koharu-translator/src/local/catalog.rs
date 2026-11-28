@@ -4,7 +4,10 @@ use koharu_runtime::HuggingFaceFile;
 
 use crate::{ModelGeneration, ModelSelection, QuantizationDefinition};
 
+/// Dormant while the GGUF catalog is empty (hosted-only translation); the
+/// machinery stays for future catalog entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub(crate) enum SupportedLanguages {
     All,
     Limited(&'static [crate::Language]),

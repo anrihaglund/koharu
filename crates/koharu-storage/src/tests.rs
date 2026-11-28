@@ -204,7 +204,6 @@ async fn legacy_folders_convert_to_the_single_file_container() {
         payload: b"legacy payload".to_vec(),
     };
     // Write a state file with the layout the legacy reader accepts.
-    use revision::revisioned as _;
     let body = revision::to_vec(&stored).unwrap();
     let mut encoded = Vec::with_capacity(52 + body.len());
     encoded.extend_from_slice(b"KHRSTATE");
@@ -240,7 +239,6 @@ async fn fs4_sanity_locks_a_fresh_file() {
         .write(true)
         .open(dir.path().join("project.khr.lock"))
         .unwrap();
-    use fs4::FileExt as _;
     match fs4::FileExt::try_lock(&lock) {
         Ok(()) => {}
         Err(error) => panic!("fs4 sanity failed: {error:?}"),

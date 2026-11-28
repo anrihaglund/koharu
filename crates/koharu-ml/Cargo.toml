@@ -53,10 +53,6 @@ name = "pp_ocr_v6_rec"
 harness = false
 
 [[bench]]
-name = "aot_inpainting"
-harness = false
-
-[[bench]]
 name = "lama"
 harness = false
 
@@ -85,22 +81,6 @@ name = "comic_layout_yolo26s"
 harness = false
 
 [[bench]]
-name = "flux2_klein"
-harness = false
-
-[[bench]]
-name = "paddle_ocr_vl"
-harness = false
-
-[[bench]]
-name = "manga_ocr"
-harness = false
-
-[[bench]]
-name = "baberu_ocr"
-harness = false
-
-[[bench]]
 name = "hayai_ocr"
 harness = false
 
@@ -112,6 +92,3 @@ harness = false
 name = "font_detector"
 harness = false
 
-[[bench]]
-name = "koharu_layout_rfdetr_seg_2xl"
-harness = false

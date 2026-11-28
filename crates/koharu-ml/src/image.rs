@@ -34,14 +34,3 @@ where
         .context("failed to resize an image")?;
     Ok(output)
 }
-
-/// The index `index` reads from `length` values padded symmetrically, numpy's
-/// `symmetric` mode: mirrored at each edge with the edge repeated.
-pub(crate) fn symmetric_index(index: u32, length: u32) -> u32 {
-    let index = index % (length * 2);
-    if index < length {
-        index
-    } else {
-        length * 2 - index - 1
-    }
-}
