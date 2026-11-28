@@ -1,5 +1,6 @@
-use std::{path::PathBuf, sync::OnceLock};
+use std::{path::PathBuf, sync::OnceLock, time::Duration};
 
+use backon::Retryable;
 use hf_hub::{HFClient, HFRepository, RepoType, repository::download::HFByteStream, split_id};
 
 use crate::{Store, download, network};
@@ -16,6 +17,9 @@ fn client() -> anyhow::Result<HFClient> {
         .client(http)
         .cache_enabled(false)
         .retry_max_attempts(max_retries)
+        // It waits a quarter second before it asks again, then backs off, so
+        // a busy Hub doesn't give up a request early.
+        .retry_base_delay(Duration::from_millis(250))
         .build()?;
     Ok(CLIENT.get_or_init(|| client).clone())
 }
@@ -64,11 +68,23 @@ impl<'a> HuggingFaceFile<'a> {
         Store::file(self.path(), move |stage| async move {
             let client = client()?;
             let (owner, name) = split_id(self.repository);
-            download::receive(self.filename, &stage, async {
-                match self.kind {
-                    RepositoryKind::Model => self.download(client.model(owner, name)).await,
-                    RepositoryKind::Dataset => self.download(client.dataset(owner, name)).await,
-                }
+            let max_retries = network::config()?.max_retries as usize;
+            // A stream that breaks off starts the file over: the client
+            // retries its request, but not what comes of it. Each attempt
+            // reports its own download events, so the app sees the restart.
+            (|| async {
+                download::receive(self.filename, &stage, async {
+                    match self.kind {
+                        RepositoryKind::Model => self.download(client.model(owner, name)).await,
+                        RepositoryKind::Dataset => self.download(client.dataset(owner, name)).await,
+                    }
+                })
+                .await
+            })
+            .retry(download::backoff(max_retries))
+            .when(download::retryable)
+            .notify(|error, delay| {
+                tracing::warn!(?delay, file = self.filename, %error, "retrying a Hugging Face file that broke off")
             })
             .await
         })

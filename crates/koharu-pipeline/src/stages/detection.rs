@@ -141,6 +141,9 @@ impl StageProcessor for Processor {
 struct Model {
     network: Arc<Mutex<KoharuLayoutHighres>>,
     options: HighresThresholdOverrides,
+    /// Kept for `make_current`: libtorch picks its attention kernel by the
+    /// calling thread's current device, not by the tensors'.
+    device: koharu_ml::Device,
 }
 
 /// The detections of a page in a common shape, ready for the scene writer.
@@ -157,7 +160,7 @@ struct PageDetections {
 impl Model {
     async fn load(device: koharu_ml::Device, config: &DetectionModel) -> Result<Self> {
         let DetectionModel::KoharuLayoutHighres(config) = config;
-        let network = KoharuLayoutHighres::load(device).await?;
+        let network = KoharuLayoutHighres::load(device.clone()).await?;
         Ok(Self {
             network: Arc::new(Mutex::new(network)),
             options: HighresThresholdOverrides {
@@ -166,6 +169,7 @@ impl Model {
                 bubble: config.bubble_threshold,
                 panel: config.panel_threshold,
             },
+            device,
         })
     }
 
@@ -183,7 +187,9 @@ impl Model {
     async fn detect(&self, image: Arc<DynamicImage>) -> Result<PageDetections> {
         let network = Arc::clone(&self.network);
         let options = self.options;
+        let device = self.device.clone();
         tokio_rayon::spawn(move || {
+            koharu_ml::make_current(&device);
             let network = network
                 .lock()
                 .map_err(|_| anyhow!("layout model lock is poisoned"))?;

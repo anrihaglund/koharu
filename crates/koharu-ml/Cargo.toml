@@ -23,6 +23,7 @@ image = { workspace = true }
 fast_image_resize = { workspace = true }
 imageproc = { workspace = true }
 icu_properties = { workspace = true }
+libloading = { workspace = true }
 encoding_rs = { workspace = true }
 minijinja = { workspace = true }
 minijinja-contrib = { workspace = true }

@@ -56,12 +56,15 @@ impl StageProcessor for Processor {
     }
 }
 
-struct Model(Arc<Mutex<HayaiOcr>>);
+struct Model(Arc<Mutex<HayaiOcr>>, koharu_ml::Device);
 
 impl Model {
     async fn load(device: koharu_ml::Device, config: &OcrModel) -> Result<Self> {
         let OcrModel::HayaiOcr = config;
-        Ok(Self(Arc::new(Mutex::new(HayaiOcr::load(device).await?))))
+        Ok(Self(
+            Arc::new(Mutex::new(HayaiOcr::load(device.clone()).await?)),
+            device,
+        ))
     }
 
     async fn run(&self, input: StageInput) -> Result<koharu_scene::Patch> {
@@ -110,7 +113,7 @@ impl Model {
             }
         }
 
-        let results = infer_text(self.0.clone(), targets, |model, image| {
+        let results = infer_text(self.0.clone(), self.1.clone(), targets, |model, image| {
             model
                 .inference(std::slice::from_ref(image))?
                 .into_iter()
@@ -177,10 +180,12 @@ struct OcrResult {
 
 async fn infer_text<M: Send + 'static>(
     model: Arc<Mutex<M>>,
+    device: koharu_ml::Device,
     targets: Vec<OcrTarget>,
     inference: impl Fn(&M, &DynamicImage) -> Result<String> + Send + Sync + 'static,
 ) -> Result<Vec<OcrResult>> {
     tokio_rayon::spawn(move || {
+        koharu_ml::make_current(&device);
         let model = model
             .lock()
             .map_err(|_| anyhow!("OCR model lock is poisoned"))?;

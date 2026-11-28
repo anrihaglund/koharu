@@ -82,12 +82,15 @@ impl StageProcessor for Processor {
     }
 }
 
-struct Model(Arc<Mutex<LaMa>>);
+struct Model(Arc<Mutex<LaMa>>, koharu_ml::Device);
 
 impl Model {
     async fn load(device: koharu_ml::Device, config: &InpaintingModel) -> Result<Self> {
         let InpaintingModel::LaMa {} = config;
-        Ok(Self(Arc::new(Mutex::new(LaMa::load(device).await?))))
+        Ok(Self(
+            Arc::new(Mutex::new(LaMa::load(device.clone()).await?)),
+            device,
+        ))
     }
 
     async fn run(&self, input: StageInput) -> Result<koharu_scene::Patch> {
@@ -100,7 +103,9 @@ impl Model {
         let cleanup = prepared.cleanup.take();
         let cleanup_entity = prepared.cleanup_entity;
         let model = self.0.clone();
+        let device = self.1.clone();
         let image = tokio_rayon::spawn(move || -> Result<DynamicImage> {
+            koharu_ml::make_current(&device);
             let model = model
                 .lock()
                 .map_err(|_| anyhow!("LaMa model lock is poisoned"))?;

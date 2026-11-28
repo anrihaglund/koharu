@@ -21,6 +21,7 @@ pub mod pp_ocr_v6;
 pub mod speech_bubble_yolo11n;
 pub mod speech_bubble_yolov8m;
 
+pub use backend::make_current;
 pub use koharu_llama as llama;
 pub use koharu_runtime::{Backend, Device, DeviceType};
 pub use koharu_torch as torch;
