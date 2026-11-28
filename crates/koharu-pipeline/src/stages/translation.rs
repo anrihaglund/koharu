@@ -62,10 +62,25 @@ impl StageProcessor for Processor {
         {
             request = request.with_image(image);
         }
-        let (provider, translated) = self
+        // The page's translation is the page's alone: a failure here is
+        // logged and the run goes past it, the page's texts keeping their
+        // source (upstream 3cf6b964 wraps the same failure in its Failed
+        // error; the job's error naming lands with Tier-1 #11).
+        let (provider, translated) = match self
             .translator
             .translate(&self.config.model, self.config.generation, request)
-            .await?;
+            .await
+        {
+            Ok(result) => result,
+            Err(error) => {
+                tracing::warn!(
+                    page = %input.page,
+                    error = %error,
+                    "the page's translation failed; the run continues past it"
+                );
+                return finish(input.scene.edit());
+            }
+        };
         let language = LanguageTag::new(self.config.target_language.tag())?;
         let generated = generation(PRODUCER, provider)?;
         let mut edit = input.scene.edit_as(generated.clone());
