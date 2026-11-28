@@ -139,6 +139,7 @@ interface KoharuStore {
   shortcuts: Shortcuts
   shortcutEnabled: Record<ShortcutAction, boolean>
   gestures: GestureBindings
+  recentColors: string[]
   selectPages: (pages: EntityId[]) => void
   showInspector: (section: InspectorSection) => void
   setProcessingScope: (scope: PipelineScope) => void
@@ -149,6 +150,7 @@ interface KoharuStore {
   setBrush: (brush: CanvasBrush) => void
   setShortcut: (action: ShortcutAction, key: string) => void
   setShortcutEnabled: (action: ShortcutAction, enabled: boolean) => void
+  rememberRecentColor: (color: string) => void
   setGesture: <Name extends keyof GestureBindings>(
     name: Name,
     patch: Partial<GestureBindings[Name]>,
@@ -172,6 +174,25 @@ export const defaultShortcuts: Shortcuts = {
   toggle_text: 'q',
   toggle_cleanup: 'w',
 }
+
+const RECENT_COLORS_STORAGE_KEY = 'koharu.recent-colors'
+
+/// The colours the colour wells recall across sessions, newest first, read
+/// once when the store is created. A store that isn't a browser (or a blocked
+/// localStorage) starts empty.
+const initialRecentColors = (() => {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(RECENT_COLORS_STORAGE_KEY) ?? '[]')
+    return Array.isArray(stored)
+      ? stored
+          .filter((color): color is string => typeof color === 'string' && /^#[0-9A-F]{6}([0-9A-F]{2})?$/.test(color.toUpperCase()))
+          .map((color) => color.toUpperCase())
+          .slice(0, 8)
+      : []
+  } catch {
+    return []
+  }
+})()
 
 export const useKoharuStore = create<KoharuStore>()((set) => ({
   initialized: false,
@@ -199,6 +220,7 @@ export const useKoharuStore = create<KoharuStore>()((set) => ({
   shortcuts: defaultShortcuts,
   shortcutEnabled: defaultShortcutEnabled,
   gestures: defaultGestures,
+  recentColors: initialRecentColors,
   selectPages: (selectedPages) => set({ selectedPages: [...new Set(selectedPages)] }),
   showInspector: (inspector) => set({ inspector }),
   setProcessingScope: (processingScope) => set({ processingScope }),
@@ -216,6 +238,28 @@ export const useKoharuStore = create<KoharuStore>()((set) => ({
   clearTranslationFocus: () => set({ translationFocus: null }),
   setShortcutEnabled: (action, enabled) =>
     set((state) => ({ shortcutEnabled: { ...state.shortcutEnabled, [action]: enabled } })),
+  rememberRecentColor: (color) =>
+    set((state) => {
+      const normalized = color.toUpperCase()
+      // Only a complete colour is worth recalling; a half-typed code isn't.
+      if (!/^#[0-9A-F]{6}([0-9A-F]{2})?$/.test(normalized)) return state
+      const recentColors = [
+        normalized,
+        ...state.recentColors.filter((existing) => existing !== normalized),
+      ].slice(0, 8)
+      if (
+        recentColors.length === state.recentColors.length &&
+        recentColors.every((existing, index) => existing === state.recentColors[index])
+      ) {
+        return state
+      }
+      try {
+        window.localStorage.setItem(RECENT_COLORS_STORAGE_KEY, JSON.stringify(recentColors))
+      } catch {
+        // A full or blocked store keeps the colours for this session only.
+      }
+      return { recentColors }
+    }),
   setGesture: (name, patch) =>
     set((state) => ({
       gestures: { ...state.gestures, [name]: { ...state.gestures[name], ...patch } },

@@ -73,6 +73,7 @@ Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), writable: true }
 const initial = useKoharuStore.getState()
 beforeEach(() => {
   queryClient.clear()
+  window.localStorage.clear()
   useKoharuStore.setState({
     ...initial,
     initialized: false,
@@ -99,6 +100,7 @@ beforeEach(() => {
     shortcuts: defaultShortcuts,
     shortcutEnabled: defaultShortcutEnabled,
     gestures: defaultGestures,
+    recentColors: [],
   })
 })
 

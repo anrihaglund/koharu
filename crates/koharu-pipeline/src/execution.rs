@@ -113,8 +113,11 @@ impl<'a> Execution<'a> {
             if self.stopped() || self.failure.is_some() {
                 continue;
             }
+            let page = completion.page;
             if let Err(error) = self.apply_completion(completion).await {
-                self.failure = Some(error);
+                // The job's activity names the page its work failed on
+                // (upstream 0.84.0).
+                self.failure = Some(error.with_page(self.page_label(page)));
             }
         }
 
@@ -225,6 +228,19 @@ impl<'a> Execution<'a> {
 
     fn stopped(&self) -> bool {
         self.stop.stopped()
+    }
+
+    /// The page's label, for an error that names it; the page's id stands in
+    /// when the scene holds no label for it.
+    fn page_label(&self, page: EntityId) -> Option<String> {
+        Some(
+            self.scene
+                .component::<koharu_scene::Page>(page)
+                .ok()
+                .flatten()
+                .map(|page| page.label)
+                .unwrap_or_else(|| page.to_string()),
+        )
     }
 
     fn finalize(mut self) -> std::result::Result<Report, PipelineError> {

@@ -6,6 +6,7 @@ import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { useTranslation } from 'react-i18next'
 
 import { useColorSampling } from '@/components/controls/ColorSampling'
+import { useKoharuStore } from '@/lib/store'
 import { Button } from '@koharu/ui/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@koharu/ui/components/popover'
 import { cn } from '@koharu/ui/lib/utils'
@@ -35,6 +36,8 @@ export function ColorWell(props: ColorWellProps) {
   const [open, setOpen] = useState(false)
   const sampling = useColorSampling()
   const accessibleLabel = label ?? t('colorPicker.brushColor')
+  const recentColors = useKoharuStore((state) => state.recentColors)
+  const rememberRecentColor = useKoharuStore((state) => state.rememberRecentColor)
 
   useEffect(() => {
     if (value === null) {
@@ -49,6 +52,9 @@ export function ColorWell(props: ColorWellProps) {
     const normalized = normalize(color)
     setDraft(normalized)
     setTransparent(false)
+    // A complete colour is recalled by every well; partial codes are ignored
+    // by the store (upstream 0.90.0's recent colours).
+    rememberRecentColor(normalized)
     if (props.allowTransparent) props.onChange(normalized)
     else props.onChange(normalized)
   }
@@ -92,6 +98,23 @@ export function ColorWell(props: ColorWellProps) {
             onChangeEnd={set}
           />
         </div>
+        {recentColors.length > 0 && (
+          <div className='mt-3 flex flex-wrap gap-1.5'>
+            {recentColors.map((color) => (
+              <button
+                key={color}
+                type='button'
+                aria-label={color}
+                className={cn(
+                  'size-5 rounded-md ring-1 ring-black/15 transition-shadow hover:ring-ring',
+                  draft.toUpperCase() === color && 'ring-2 ring-ring',
+                )}
+                style={{ backgroundColor: color }}
+                onClick={() => set(color)}
+              />
+            ))}
+          </div>
+        )}
         <div className='mt-3 flex gap-2'>
           <HexColorInput
             prefixed
