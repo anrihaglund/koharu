@@ -415,7 +415,7 @@ where
     Ok(())
 }
 
-fn backoff(max_retries: usize) -> ExponentialBuilder {
+pub(crate) fn backoff(max_retries: usize) -> ExponentialBuilder {
     ExponentialBuilder::default()
         .with_min_delay(RETRY_MIN_DELAY)
         .with_max_delay(RETRY_MAX_DELAY)
@@ -431,7 +431,10 @@ fn connection_count() -> usize {
         .clamp(8, 32)
 }
 
-fn retryable(error: &anyhow::Error) -> bool {
+/// The retry filter every transfer shares: a request whose body broke or
+/// could not be decoded is retried, everything else is too unless it looks
+/// deliberate.
+pub(crate) fn retryable(error: &anyhow::Error) -> bool {
     error
         .chain()
         .find_map(|cause| cause.downcast_ref::<reqwest::Error>())
