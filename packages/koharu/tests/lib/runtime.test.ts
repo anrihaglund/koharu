@@ -47,7 +47,7 @@ const preferences: Preferences = {
     entries: [],
   },
   typesetting: {
-    font_families: ['CCWildWords', 'Adobe 黑体 Std'],
+    font_families: ['CCWildWords', 'Adobe é»‘ä½“ Std'],
   },
   shortcuts: normalizeShortcuts(),
   languages: [],
@@ -198,6 +198,46 @@ describe('Tauri runtime', () => {
   })
 })
 
+describe('recent colors', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    act(() => {
+      useKoharuStore.setState({ recentColors: [] })
+    })
+  })
+
+  it('remembers a colour newest first, without duplicates', () => {
+    act(() => useKoharuStore.getState().rememberRecentColor('#ff0000'))
+    act(() => useKoharuStore.getState().rememberRecentColor('#00ff00'))
+    act(() => useKoharuStore.getState().rememberRecentColor('#FF0000'))
+
+    // Re-remembering an existing colour bumps it back to the front.
+    expect(useKoharuStore.getState().recentColors).toEqual(['#FF0000', '#00FF00'])
+    expect(JSON.parse(window.localStorage.getItem('koharu.recent-colors') ?? '[]')).toEqual([
+      '#FF0000',
+      '#00FF00',
+    ])
+  })
+
+  it('caps the list at eight and rejects partial codes', () => {
+    act(() => {
+      for (let index = 0; index < 10; index += 1) {
+        useKoharuStore.getState().rememberRecentColor(`#${index.toString(16).padStart(6, '0')}`)
+      }
+      useKoharuStore.getState().rememberRecentColor('#12')
+    })
+
+    const colors = useKoharuStore.getState().recentColors
+    expect(colors).toHaveLength(8)
+    expect(colors.every((color) => /^#[0-9A-F]{6}$/.test(color))).toBe(true)
+    expect(colors[0]).toBe('#000009')
+  })
+
+  it('starts empty when the stored colours are unusable', () => {
+    window.localStorage.setItem('koharu.recent-colors', 'not json')
+    expect(useKoharuStore.getState().recentColors).toEqual([])
+  })
+})
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
