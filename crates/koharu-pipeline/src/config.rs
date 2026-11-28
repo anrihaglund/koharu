@@ -349,9 +349,7 @@ mod tests {
         )
         .unwrap();
 
-        let DetectionModel::KoharuLayoutHighres(profile) = config.detection().unwrap() else {
-            panic!("expected the highres profile")
-        };
+        let DetectionModel::KoharuLayoutHighres(profile) = config.detection().unwrap();
         assert_eq!(profile.bubble_threshold, Some(0.6));
     }
 
