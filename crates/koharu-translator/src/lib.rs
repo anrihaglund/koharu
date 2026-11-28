@@ -13,7 +13,7 @@ use std::{sync::Arc, time::Duration};
 
 use koharu_ml::Device;
 
-use error::{Error, Result};
+use error::{Error, Misfit, Result};
 use local::LocalTranslator;
 
 pub use backend::{TranslationContext, TranslationRequest};
@@ -137,14 +137,19 @@ impl Translator {
         }
 
         let expected = request.segments.len();
-        let translated = if provider == Provider::Local {
-            self.local(selection)
-                .await?
-                .translate(request, generation)
-                .await?
-        } else {
-            let providers = self.providers.read()?.clone();
-            remote::translate(&self.client, &providers, selection, &generation, &request).await?
+        // A reply that holds no answer the page can take is asked for once
+        // more, and fails the page alone if that one doesn't either (upstream
+        // d06891e6/3cf6b964).
+        let translated = match self.translate_once(selection, &generation, &request).await {
+            Ok(translated) => translated,
+            Err(error) if error.root_cause().is::<Misfit>() => {
+                tracing::warn!(
+                    provider = provider_id,
+                    "the answer didn't fit its page; asking once more"
+                );
+                self.translate_once(selection, &generation, &request).await?
+            }
+            Err(error) => return Err(error),
         };
         if translated.len() != expected {
             return Err(Error::SegmentCount {
@@ -156,6 +161,25 @@ impl Translator {
         }
         tracing::Span::current().record("outcome", "completed");
         Ok((provider_id, translated))
+    }
+
+    /// One request for the page's translations, whatever the provider.
+    async fn translate_once(
+        &self,
+        selection: &ModelSelection,
+        generation: &GenerationConfig,
+        request: &TranslationRequest,
+    ) -> anyhow::Result<Vec<String>> {
+        if selection.provider == Provider::Local {
+            Ok(self
+                .local(selection)
+                .await?
+                .translate(request.clone(), *generation)
+                .await?)
+        } else {
+            let providers = self.providers.read()?.clone();
+            Ok(remote::translate(&self.client, &providers, selection, generation, request).await?)
+        }
     }
 
     #[tracing::instrument(skip_all)]
@@ -195,10 +219,4 @@ impl Translator {
                 .translator,
         ))
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
 }

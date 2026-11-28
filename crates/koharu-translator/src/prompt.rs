@@ -1,11 +1,11 @@
 use std::fmt::Write;
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use indoc::indoc;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::{Value, json};
 
-use crate::{Language, TranslationContext, TranslationRequest};
+use crate::{Language, TranslationContext, TranslationRequest, error::Misfit};
 
 pub(crate) fn prompts(request: &TranslationRequest) -> anyhow::Result<(String, String)> {
     let input = TranslationInput {
@@ -28,12 +28,22 @@ pub(crate) fn translations(
     text: &str,
     source_segments: &[String],
 ) -> anyhow::Result<Vec<String>> {
-    let output = serde_json::from_str::<TranslationOutput>(text).with_context(|| {
-        format!(
-            "{provider} returned invalid translation JSON for {} segments; response was: {}",
+    // A model asked in its prompt can write prose or a code fence around the
+    // object (upstream d06891e6 reads one the same way); either way the
+    // failure is the page's alone, marked so it is asked for once more.
+    let object = json_object_in(text).map_err(|error| {
+        anyhow::Error::new(Misfit).context(format!(
+            "{provider} returned invalid translation JSON for {} segments ({error}); response was: {}",
             source_segments.len(),
             snippet(text),
-        )
+        ))
+    })?;
+    let output = serde_json::from_str::<TranslationOutput>(object).map_err(|error| {
+        anyhow::Error::new(Misfit).context(format!(
+            "{provider} returned invalid translation JSON for {} segments: {error}; response was: {}",
+            source_segments.len(),
+            snippet(text),
+        ))
     })?;
     let mut translations = source_segments.to_vec();
     let mut translated = vec![false; source_segments.len()];
@@ -110,6 +120,49 @@ pub(crate) fn output_schema(expected: usize) -> Value {
         "required": ["translations"],
         "additionalProperties": false
     })
+}
+
+/// The first JSON object in `text`, as a model asked in its prompt may write
+/// prose or a code fence around it. A candidate that doesn't parse is
+/// skipped, so a truncated object before a real one doesn't hide it.
+fn json_object_in(text: &str) -> anyhow::Result<&str> {
+    let bytes = text.as_bytes();
+    let mut scanned = 0;
+    while scanned < bytes.len() {
+        let Some(offset) = text[scanned..].find('{') else {
+            break;
+        };
+        let start = scanned + offset;
+        let mut depth = 0usize;
+        let mut in_string = false;
+        let mut escaped = false;
+        for (index, byte) in bytes[start..].iter().enumerate() {
+            match (*byte, in_string, escaped) {
+                (_, true, true) => escaped = false,
+                (b'"', true, false) => in_string = false,
+                (_, true, false) => {}
+                (b'"', false, _) => in_string = true,
+                (b'{', false, _) => depth += 1,
+                (b'}', false, _) => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        let candidate = &text[start..=start + index];
+                        if serde_json::from_str::<Value>(candidate).is_ok() {
+                            return Ok(candidate);
+                        }
+                        scanned = start + index + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if scanned == start {
+            // The object never closed.
+            break;
+        }
+    }
+    bail!("the reply holds no JSON object");
 }
 
 fn translation_system_prompt(request: &TranslationRequest) -> String {
@@ -255,12 +308,25 @@ mod tests {
     }
 
     #[test]
-    fn rejects_wrapped_and_malformed_json() {
+    fn reads_a_translation_in_a_code_fence_or_prose() {
+        let source = ["one".to_owned(), "two".to_owned()];
+        let fenced = "```json\n{\"translations\":[{\"id\":0,\"text\":\"hello\"},{\"id\":1,\"text\":\"world\"}]}\n```";
+        assert_eq!(
+            translations("test", fenced, &source).unwrap(),
+            ["hello", "world"]
+        );
+        let prose = r#"Here is the result: {"translations": [{"id": 0, "text": "hello"}, {"id": 1, "text": "world"}]}"#;
+        assert_eq!(
+            translations("test", prose, &source).unwrap(),
+            ["hello", "world"]
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_json() {
         let source = ["one".to_owned(), "two".to_owned()];
         for response in [
-            "```json\n{\"translations\":[{\"id\":0,\"text\":\"hello\"},{\"id\":1,\"text\":\"world\"}]}\n```",
-            r#"{translations: [{id: 0, text: 'hello'}, {id: 1, text: 'world'},],}"#,
-            r#"Here is the result: {"translations": [{"id": 0, "text": "hello"}, {"id": 1, "text": "world"},]}"#,
+            r#"{translations: [{id: 0, text: 'hello'}, {id: 1, text: 'world'},]}"#,
             "{\"translations\":[{\"id\":0,\"text\":\"hello\"},{\"id\":1,\"text\":\"world\"",
         ] {
             assert!(
@@ -268,6 +334,13 @@ mod tests {
                 "{response}"
             );
         }
+    }
+
+    #[test]
+    fn an_unusable_answer_is_a_misfit() {
+        let source = ["one".to_owned()];
+        let error = translations("test", "no JSON here", &source).unwrap_err();
+        assert!(error.root_cause().is::<Misfit>(), "{error:#}");
     }
 
     #[test]

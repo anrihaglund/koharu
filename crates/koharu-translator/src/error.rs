@@ -33,3 +33,10 @@ pub enum Error {
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
+
+/// The reply holds no answer this page can take, so the page is asked for once
+/// more before its failure counts (upstream d06891e6: ask once more for one
+/// that doesn't fit its page).
+#[derive(Debug, thiserror::Error)]
+#[error("the answer doesn't fit the page's segments")]
+pub(crate) struct Misfit;
