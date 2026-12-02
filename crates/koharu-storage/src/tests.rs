@@ -240,7 +240,10 @@ async fn a_project_is_a_single_file() {
             [(id, bytes)],
         )
         .unwrap();
-    session.save(&proposed).await.unwrap();
+    let saved = session.save(&proposed).await.unwrap();
+    // In exclusive locking mode SQLite keeps its rollback journal open (and
+    // on disk) until the connection closes, so look once the project is closed.
+    drop((initial, proposed, saved, session));
     let names = std::fs::read_dir(root.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
