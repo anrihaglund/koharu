@@ -15,7 +15,6 @@ publish.workspace = true
 anyhow = { workspace = true }
 blake3 = { workspace = true }
 bytes = { workspace = true }
-fs4 = { workspace = true }
 parking_lot = { workspace = true }
 rusqlite = { workspace = true }
 revision = { workspace = true }
