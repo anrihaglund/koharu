@@ -1,13 +1,12 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{self, File, OpenOptions},
+    fs,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 use anyhow::Context as _;
 use bytes::Bytes;
-use fs4::FileExt;
 use parking_lot::RwLock;
 use tempfile::TempDir;
 use tokio::sync::Mutex;
@@ -246,7 +245,6 @@ fn create_project(
     payload: Bytes,
     temporary: Option<TempDir>,
 ) -> Result<Session> {
-    let lock = lock_project(&file)?;
     let database = Db::create(&file, document)?;
     let stored = StoredHead {
         document,
@@ -257,7 +255,7 @@ fn create_project(
     database.save_head(document, Revision::ZERO, &stored.payload, &stored.blobs, &[])?;
     Ok(Session {
         inner: Arc::new(Inner {
-            blobs: Arc::new(BlobStore::new(database, lock, temporary)),
+            blobs: Arc::new(BlobStore::new(database, temporary)),
             file,
             head: RwLock::new(Head {
                 stored: Arc::new(stored),
@@ -276,12 +274,13 @@ fn open_project(path: PathBuf, temporary: Option<TempDir>) -> Result<Session> {
     } else {
         (path, temporary)
     };
-    let lock = lock_project_with_retry(&file, LOCK_RETRY_BUDGET)?;
     let database = Db::open(&file)?;
+    // Builds that locked through a sidecar file left an empty one behind.
+    fs::remove_file(sidecar(&file, ".lock")).ok();
     let stored = database
         .head()?
         .ok_or(Error::NotAProject)?;
-    let store = Arc::new(BlobStore::new(database, lock, temporary));
+    let store = Arc::new(BlobStore::new(database, temporary));
     let ids: BTreeSet<BlobId> = stored.blobs.iter().copied().collect();
     store.verify_references(&ids)?;
     Ok(Session {
@@ -330,7 +329,6 @@ fn convert_folder(folder: &Path) -> Result<PathBuf> {
         first_error.unwrap_or(Error::NotAProject)
     })?;
 
-    let lock = lock_project(folder)?;
     let database = Db::create(&file, stored.document)?;
     let writes = stored
         .blobs
@@ -344,60 +342,20 @@ fn convert_folder(folder: &Path) -> Result<PathBuf> {
         &stored.blobs,
         &writes,
     );
-    drop(lock);
     result.with_context(|| format!("failed to write {}", file.display()))?;
 
     let backup = folder.with_file_name(format!("{name}.khrproj.backup"));
     fs::rename(folder, &backup)
         .with_context(|| format!("failed to retire {}", folder.display()))?;
-    // The converter locked the legacy folder through a sibling lock file; the
-    // renamed backup no longer needs it.
-    let legacy_lock = folder.with_file_name(format!("{name}.khrproj.lock"));
-    fs::remove_file(legacy_lock).ok();
+    // Older converters locked the legacy folder through a sibling lock file.
+    fs::remove_file(folder.with_file_name(format!("{name}.khrproj.lock"))).ok();
     tracing::info!(file = %file.display(), "project converted to the single-file container");
     Ok(file)
 }
 
-fn lock_project(file: &Path) -> Result<File> {
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(lock_path(file))?;
-    FileExt::try_lock(&lock).map_err(|error| match error {
-        fs4::TryLockError::WouldBlock => Error::Locked,
-        fs4::TryLockError::Error(error) => Error::Io(error),
-    })?;
-    Ok(lock)
-}
-
-fn lock_path(file: &Path) -> PathBuf {
-    let mut name = file
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("project")
-        .to_owned();
-    name.push_str(".lock");
+/// `<file><suffix>` next to the project file, for stale sidecars of older builds.
+fn sidecar(file: &Path, suffix: &str) -> PathBuf {
+    let mut name = file.file_name().unwrap_or_default().to_owned();
+    name.push(suffix);
     file.with_file_name(name)
-}
-
-/// How long opening keeps retrying a contended project lock. A predecessor
-/// instance can release the OS lock a moment after its own exit is visible
-/// (tear-down of the browser process tree), which otherwise surfaces as a
-/// spurious "project is already open for writing" right after a restart.
-const LOCK_RETRY_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
-const LOCK_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
-
-fn lock_project_with_retry(file: &Path, budget: std::time::Duration) -> Result<File> {
-    let deadline = std::time::Instant::now() + budget;
-    loop {
-        match lock_project(file) {
-            Ok(file) => return Ok(file),
-            Err(Error::Locked) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(LOCK_RETRY_INTERVAL);
-            }
-            Err(error) => return Err(error),
-        }
-    }
 }

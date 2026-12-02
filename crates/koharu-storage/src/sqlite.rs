@@ -11,6 +11,7 @@ use std::{
     path::Path,
     str::FromStr,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
@@ -48,6 +49,33 @@ CREATE TABLE IF NOT EXISTS blobs(
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// How long opening keeps retrying a project another connection holds. A
+/// predecessor instance can release its lock a moment after its own exit is
+/// visible (tear-down of the browser process tree), which otherwise surfaces
+/// as a spurious "project is already open for writing" right after a restart.
+const LOCK_RETRY_BUDGET: Duration = Duration::from_secs(2);
+const LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Makes this connection the project's single owner. SQLite's exclusive
+/// locking mode keeps its native file lock for the connection's lifetime, so
+/// the `.khr` file needs no sidecar lock file; any other opener (this process
+/// or another) gets `SQLITE_BUSY`, reported as [`Error::Locked`].
+fn claim(connection: &Connection) -> Result<()> {
+    // rusqlite waits 5 s on a busy database by default; the caller retries.
+    connection.busy_timeout(Duration::ZERO).map_err(Error::from)?;
+    connection
+        .pragma_update(None, "locking_mode", "EXCLUSIVE")
+        .map_err(Error::from)?;
+    match connection.execute_batch("BEGIN EXCLUSIVE; COMMIT;") {
+        Err(rusqlite::Error::SqliteFailure(error, _))
+            if error.code == rusqlite::ErrorCode::DatabaseBusy =>
+        {
+            Err(Error::Locked)
+        }
+        other => other.map_err(Error::from),
+    }
+}
+
 /// The persisted head of one project.
 #[derive(Clone, Debug)]
 pub(crate) struct StoredHead {
@@ -79,6 +107,7 @@ impl Database {
         }
         let connection =
             Connection::open(path).with_context(|| format!("failed to create {}", path.display()))?;
+        claim(&connection)?;
         initialize(&connection, document)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
@@ -97,8 +126,19 @@ impl Database {
         if header.as_slice() != SQLITE_HEADER.as_slice() {
             return Err(Error::NotAProject);
         }
-        let connection =
-            Connection::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+        let deadline = Instant::now() + LOCK_RETRY_BUDGET;
+        let connection = loop {
+            let connection = Connection::open(path)
+                .with_context(|| format!("failed to open {}", path.display()))?;
+            match claim(&connection) {
+                Ok(()) => break connection,
+                Err(Error::Locked) if Instant::now() < deadline => {
+                    drop(connection);
+                    std::thread::sleep(LOCK_RETRY_INTERVAL);
+                }
+                Err(error) => return Err(error),
+            }
+        };
         let application_id: i32 = connection
             .query_row("PRAGMA application_id", [], |row| row.get(0))
             .map_err(Error::from)?;

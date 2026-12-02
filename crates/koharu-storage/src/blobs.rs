@@ -1,6 +1,5 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::File,
     sync::{Arc, Weak},
 };
 
@@ -13,16 +12,14 @@ use crate::{BlobId, Error, Result, sqlite::Database};
 
 pub(crate) struct BlobStore {
     database: Database,
-    _lock: File,
     _temporary: Option<TempDir>,
     leases: Mutex<Vec<Weak<BTreeSet<BlobId>>>>,
 }
 
 impl BlobStore {
-    pub(crate) fn new(database: Database, lock: File, temporary: Option<TempDir>) -> Self {
+    pub(crate) fn new(database: Database, temporary: Option<TempDir>) -> Self {
         Self {
             database,
-            _lock: lock,
             _temporary: temporary,
             leases: Mutex::new(Vec::new()),
         }

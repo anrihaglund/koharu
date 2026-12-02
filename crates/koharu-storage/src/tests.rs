@@ -112,23 +112,18 @@ async fn open_retries_until_a_lingering_lock_is_released() {
         .unwrap();
     drop(session);
 
-    // A predecessor instance that is shutting down holds the lock for half a
-    // second after the user is already able to click the project again. The
+    // A predecessor instance that is shutting down holds the project for half
+    // a second after the user is already able to click it again. The
     // handshake makes the holder lock first, deterministically.
-    let lock_path = file.with_file_name("project.khr.lock");
+    let held = file.clone();
     let (locked_signal, locked_signal_rx) = std::sync::mpsc::channel();
     let holder = std::thread::spawn(move || {
-        let lock = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(&lock_path)
-            .unwrap();
-        fs4::FileExt::try_lock(&lock).unwrap();
+        let connection = rusqlite::Connection::open(&held).unwrap();
+        connection.pragma_update(None, "locking_mode", "EXCLUSIVE").unwrap();
+        connection.execute_batch("BEGIN EXCLUSIVE; COMMIT;").unwrap();
         locked_signal.send(()).unwrap();
         std::thread::sleep(Duration::from_millis(500));
-        fs4::FileExt::unlock(&lock).unwrap();
+        drop(connection);
     });
     locked_signal_rx
         .recv_timeout(Duration::from_secs(2))
@@ -227,20 +222,28 @@ async fn legacy_folders_convert_to_the_single_file_container() {
     assert_eq!(reopened.load().await.unwrap().payload(), &Bytes::from_static(b"legacy payload"));
 }
 
-
-/// Sanity check: fs4 locks a fresh lock file in this process.
 #[tokio::test]
-async fn fs4_sanity_locks_a_fresh_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(dir.path().join("project.khr.lock"))
+async fn a_project_is_a_single_file() {
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
+        .await
         .unwrap();
-    match fs4::FileExt::try_lock(&lock) {
-        Ok(()) => {}
-        Err(error) => panic!("fs4 sanity failed: {error:?}"),
-    }
+    let initial = session.load().await.unwrap();
+    let bytes = Bytes::from_static(b"blob");
+    let id = BlobId::for_bytes(&bytes);
+    let proposed = initial
+        .update(
+            Revision::new(1),
+            Bytes::from_static(b"updated"),
+            [id],
+            [(id, bytes)],
+        )
+        .unwrap();
+    session.save(&proposed).await.unwrap();
+    let names = std::fs::read_dir(root.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect::<Vec<_>>();
+    assert_eq!(names, vec![file.file_name().unwrap().to_owned()]);
 }

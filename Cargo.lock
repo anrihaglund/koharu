@@ -5033,7 +5033,6 @@ dependencies = [
  "blake3",
  "bytes",
  "criterion",
- "fs4",
  "parking_lot",
  "revision",
  "rusqlite",
