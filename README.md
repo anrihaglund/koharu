@@ -3,7 +3,7 @@
 <p align="center">ML-powered manga translator, written in <b>Rust</b>.</p>
 
 > [!NOTE]
-> This is a vibe-coded fork of Koharu version 0.83.5. 
+> This is a vibe-coded fork of version 0.83.5. 
 
 ---
 
@@ -19,7 +19,7 @@
 
 - [LaMa](https://huggingface.co/mayocream/lama-manga)
 
-#### OpenAI-Compatible Providers
+#### Translation
 
 - OpenAI-compatible endpoints are supported.
 
@@ -29,7 +29,7 @@
 - [Bun](https://bun.sh/) 1.3.14 or later
 - [LLVM](https://llvm.org/) 22.1.8 or later
 
-### Building the app
+### Building
 
 ```bash
 bun install
