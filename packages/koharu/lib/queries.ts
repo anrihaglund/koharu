@@ -39,14 +39,18 @@ const fontsQuery = queryOptions({
   queryFn: () => call(commands.getFonts),
 })
 
+/** Commands go to the desktop, not the network, so they run whether or not the browser reports
+ * being online: a translation through a local server must not wait for a connection. */
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      networkMode: 'always',
       staleTime: Number.POSITIVE_INFINITY,
       retry: false,
       refetchOnReconnect: false,
       refetchOnWindowFocus: false,
     },
+    mutations: { networkMode: 'always' },
   },
 })
 

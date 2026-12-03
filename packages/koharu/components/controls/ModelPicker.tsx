@@ -140,7 +140,7 @@ export function ModelPicker({
                 }}
               >
                 <span className='min-w-0 flex-1 overflow-hidden'>
-                  <span className='block truncate text-[11px] text-foreground'>
+                  <span className='block text-[11px] wrap-anywhere text-foreground'>
                     {quantization?.name ?? model.name}
                   </span>
                   {!quantization && (
