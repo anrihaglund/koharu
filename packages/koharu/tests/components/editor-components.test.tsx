@@ -18,8 +18,6 @@ import { ActivityCenter } from '@/components/editor/ActivityCenter'
 import { CanvasCommandBar } from '@/components/editor/CanvasCommandBar'
 import { Inspector } from '@/components/editor/Inspector'
 import { PageRail } from '@/components/editor/PageRail'
-import { ResourceMonitor } from '@/components/editor/ResourceMonitor'
-import { StatusBar } from '@/components/editor/StatusBar'
 import { ToolBar } from '@/components/editor/ToolBar'
 import { ProviderPreferences } from '@/components/preferences/ProviderPreferences'
 import { SettingsPage } from '@/components/preferences/SettingsPage'
@@ -165,16 +163,6 @@ const preferences: Preferences = {
           provider: 'openai-compatible',
           settings: { base_url: 'http://localhost:11434/v1' },
         },
-        credential: emptyCredential(),
-      },
-      {
-        name: 'LM Studio',
-        config: { provider: 'lm-studio', settings: { base_url: 'http://localhost:1234' } },
-        credential: emptyCredential(),
-      },
-      {
-        name: 'DeepL',
-        config: { provider: 'deepl', settings: { base_url: null } },
         credential: emptyCredential(),
       },
     ],
@@ -421,34 +409,7 @@ describe('greenfield editor', () => {
     },
   )
 
-  it('opens community links through the Tauri opener plugin', async () => {
-    nativeOpenUrl.mockClear()
-    const user = userEvent.setup()
-    render(<TitleBar />)
-
-    await user.click(screen.getByRole('menuitem', { name: 'Help' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Discord' }))
-    expect(nativeOpenUrl).toHaveBeenLastCalledWith('https://discord.gg/mHvHkxGnUY')
-
-    await user.click(screen.getByRole('menuitem', { name: 'Help' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GitHub' }))
-    expect(nativeOpenUrl).toHaveBeenLastCalledWith('https://github.com/koharu-rs/koharu')
-  })
-
-  it('shows the current version and author in About', async () => {
-    const user = userEvent.setup()
-    render(<TitleBar />)
-
-    await user.click(screen.getByRole('menuitem', { name: 'Help' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'About' }))
-
-    expect(await screen.findByRole('heading', { name: 'Koharu' })).toBeInTheDocument()
-    expect(await screen.findByText('0.62.0')).toBeInTheDocument()
-    expect(screen.getByText('Mayo Takanashi')).toBeInTheDocument()
-    expect(nativeGetVersion).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows how many pages are selected above the filter', async () => {
+  it('shows how many pages are selected', async () => {
     installProject()
     act(() => {
       useKoharuStore.setState({ selectedPages: ['page-1'] })
@@ -1059,17 +1020,6 @@ describe('greenfield editor', () => {
     await waitFor(() => expect(reset).toHaveBeenCalledWith([{ layer: 'element', points: null }]))
   })
 
-  it('shows zoom before page size without a fit control', () => {
-    installProject()
-    useKoharuStore.setState({ camera: { zoom: 1.25, translation: [0, 0], fitted: false } })
-    render(<StatusBar onZoomChange={vi.fn()} />)
-
-    const zoom = screen.getByText('125%')
-    const size = screen.getByText('1000 × 1500 px')
-    expect(zoom.compareDocumentPosition(size) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
-    expect(screen.queryByRole('button', { name: 'Fit window' })).not.toBeInTheDocument()
-  })
-
   it('changes the pipeline scope and selected stages from the runtime selector', async () => {
     installProject()
     useKoharuStore.getState().selectPages(['page'])
@@ -1098,10 +1048,7 @@ describe('greenfield editor', () => {
     fireEvent.click(screen.getByRole('button', { name: /Inpainting/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Run processing' }))
     await waitFor(() =>
-      expect(run).toHaveBeenLastCalledWith(
-        { scope: 'project' },
-        { operation: 'full' },
-      ),
+      expect(run).toHaveBeenLastCalledWith({ scope: 'project' }, { operation: 'full' }),
     )
   })
 
@@ -1112,10 +1059,7 @@ describe('greenfield editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Run processing' }))
     await waitFor(() =>
-      expect(run).toHaveBeenLastCalledWith(
-        { scope: 'project' },
-        { operation: 'full' },
-      ),
+      expect(run).toHaveBeenLastCalledWith({ scope: 'project' }, { operation: 'full' }),
     )
 
     const selector = screen.getByRole('button', { name: 'Processing settings' })
@@ -1310,8 +1254,8 @@ describe('greenfield editor', () => {
         translation: {
           ...preferences.pipeline.translation,
           model: {
-            provider: 'deepseek',
-            model: 'deepseek-chat',
+            provider: 'openai-compatible',
+            model: 'local-chat',
             quantization: null,
             vision: false,
             reasoning: true,
@@ -1329,9 +1273,9 @@ describe('greenfield editor', () => {
       translationModels: [
         ...useKoharuStore.getState().translationModels,
         {
-          provider: 'deepseek',
-          model: 'deepseek-chat',
-          name: 'DeepSeek Chat',
+          provider: 'openai-compatible',
+          model: 'local-chat',
+          name: 'Local Chat',
           quantizations: [],
           vision: false,
           reasoning: true,
@@ -1342,7 +1286,7 @@ describe('greenfield editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Processing settings' }))
     fireEvent.click(screen.getByRole('button', { name: /Model Gemma 4 E2B Instruct/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Use DeepSeek Chat from deepseek' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use Local Chat from OpenAI-compatible' }))
 
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith(
@@ -1419,8 +1363,8 @@ describe('greenfield editor', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Providers' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Providers' })).toBeInTheDocument()
-    expect(screen.getByLabelText('DeepL credential')).toBeInTheDocument()
-    expect(screen.getAllByLabelText('Base URL')).toHaveLength(3)
+    expect(screen.getByLabelText('OpenAI-compatible credential')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('Base URL')).toHaveLength(1)
     expect(screen.queryByRole('switch', { name: 'Vision' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Translation' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Translation' })).toBeInTheDocument()
@@ -1492,8 +1436,8 @@ describe('greenfield editor', () => {
         translation: {
           ...preferences.pipeline.translation,
           model: {
-            provider: 'deepseek',
-            model: 'deepseek-chat',
+            provider: 'openai-compatible',
+            model: 'local-chat',
             quantization: null,
             vision: false,
             reasoning: true,
@@ -1510,9 +1454,9 @@ describe('greenfield editor', () => {
       preferences: configured,
       translationModels: [
         {
-          provider: 'deepseek',
-          model: 'deepseek-chat',
-          name: 'DeepSeek Chat',
+          provider: 'openai-compatible',
+          model: 'local-chat',
+          name: 'Local Chat',
           quantizations: [],
           vision: false,
           reasoning: true,
@@ -1554,15 +1498,15 @@ describe('greenfield editor', () => {
     const providers = {
       entries: [
         {
-          name: 'DeepL',
-          config: { provider: 'deepl' as const, settings: { base_url: null } },
+          name: 'OpenAI-compatible',
+          config: { provider: 'openai-compatible' as const, settings: { base_url: null } },
           credential: { configured: true, value: null, clear: false },
         },
       ],
     }
     render(<ProviderPreferences value={providers} onChange={onChange} />)
 
-    const input = screen.getByLabelText('DeepL credential')
+    const input = screen.getByLabelText('OpenAI-compatible credential')
     expect(screen.getByText('Credential')).toHaveAttribute('for', input.id)
     expect(input).toHaveAttribute('type', 'text')
     expect(input).toHaveAttribute('autocomplete', 'off')
@@ -1575,10 +1519,10 @@ describe('greenfield editor', () => {
     expect(input).toHaveValue('')
     expect(input).toHaveAttribute('placeholder', 'Configured')
     expect(
-      screen.queryByRole('button', { name: 'Reveal DeepL credential' }),
+      screen.queryByRole('button', { name: 'Reveal OpenAI-compatible credential' }),
     ).not.toBeInTheDocument()
 
-    const clear = screen.getByRole('button', { name: 'Clear DeepL credential' })
+    const clear = screen.getByRole('button', { name: 'Clear OpenAI-compatible credential' })
     expect(clear.querySelector('.lucide-eraser')).toBeInTheDocument()
     expect(clear).not.toHaveClass('text-destructive')
     await user.click(clear)
@@ -1617,12 +1561,12 @@ describe('greenfield editor', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Providers' }))
-    const input = screen.getByLabelText('DeepL credential')
+    const input = screen.getByLabelText('OpenAI-compatible credential')
     await user.type(input, 's')
     await waitFor(() => expect(save).toHaveBeenCalled())
 
     await waitFor(() => {
-      expect(screen.getByLabelText('DeepL credential')).toBe(input)
+      expect(screen.getByLabelText('OpenAI-compatible credential')).toBe(input)
       expect(input).toHaveFocus()
       expect(input).toHaveValue('s')
     })
@@ -1656,31 +1600,19 @@ describe('greenfield editor', () => {
     )
   })
 
-  it('saves a newer OpenRouter selection after an in-flight provider save', async () => {
+  it('saves a newer model selection after an in-flight provider save', async () => {
     installProject()
     const user = userEvent.setup()
-    const configured: Preferences = {
-      ...preferences,
-      providers: {
-        entries: [
-          ...preferences.providers.entries,
-          {
-            name: 'OpenRouter',
-            config: { provider: 'openrouter', settings: {} },
-            credential: emptyCredential(),
-          },
-        ],
-      },
-    }
+    const configured: Preferences = { ...preferences }
     useKoharuStore.setState({
       settingsOpen: true,
       preferences: configured,
       translationModels: [
         ...useKoharuStore.getState().translationModels,
         {
-          provider: 'openrouter',
-          model: 'openrouter/auto',
-          name: 'OpenRouter Auto',
+          provider: 'openai-compatible',
+          model: 'late-model',
+          name: 'Late Model',
           quantizations: [],
           vision: true,
           reasoning: true,
@@ -1710,11 +1642,11 @@ describe('greenfield editor', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Providers' }))
-    await user.type(screen.getByLabelText('OpenRouter credential'), 'secret')
+    await user.type(screen.getByLabelText('OpenAI-compatible credential'), 'secret')
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     await user.click(screen.getByRole('button', { name: 'Translation' }))
     await user.click(screen.getByLabelText('Translation model'))
-    await user.click(screen.getByRole('button', { name: 'Use OpenRouter Auto from OpenRouter' }))
+    await user.click(screen.getByRole('button', { name: 'Use Late Model from OpenAI-compatible' }))
     await user.click(screen.getByRole('button', { name: 'Back to editor' }))
 
     expect(save).toHaveBeenCalledTimes(1)
@@ -1726,8 +1658,8 @@ describe('greenfield editor', () => {
     await waitFor(() => {
       expect(useKoharuStore.getState().settingsOpen).toBe(false)
       expect(useKoharuStore.getState().preferences?.pipeline.translation.model).toMatchObject({
-        provider: 'openrouter',
-        model: 'openrouter/auto',
+        provider: 'openai-compatible',
+        model: 'late-model',
       })
     })
   })
@@ -1818,28 +1750,6 @@ describe('greenfield editor', () => {
         normalizeShortcuts(preferences.shortcuts),
       ),
     )
-  })
-
-  it('shows model resources in the left sidebar footer', () => {
-    useKoharuStore.setState({
-      resources: {
-        process_memory: 2 * 1024 ** 3,
-        system_memory: 64 * 1024 ** 3,
-        process_cpu: 8,
-        devices: [
-          {
-            name: 'GPU',
-            selected: true,
-            memory_budget: 16 * 1024 ** 3,
-            memory_used: 6 * 1024 ** 3,
-            utilization: 40,
-          },
-        ],
-      },
-    })
-    render(<ResourceMonitor />)
-    expect(screen.getByText('8%')).toBeInTheDocument()
-    expect(screen.getByText('3%')).toBeInTheDocument()
   })
 
   it('tracks arbitrary concurrent commands until each one settles', async () => {

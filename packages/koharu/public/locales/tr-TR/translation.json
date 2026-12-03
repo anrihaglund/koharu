@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "Yazar",
-    "description": "Manga çeviri araçları",
-    "unavailable": "Kullanılamıyor",
-    "version": "Sürüm"
-  },
   "activity": {
     "dismiss": "Kapat",
     "downloadFailed": "İndirme başarısız oldu.",
@@ -17,41 +11,6 @@
     "processingFailed": "İşleme başarısız oldu.",
     "stop": "Durdur",
     "title": "Etkinlik"
-  },
-  "agent": {
-    "account": "ChatGPT hesabı",
-    "applying": "Proje değişiklikleri uygulanıyor…",
-    "automatic": "Otomatik",
-    "cancel": "İptal",
-    "cancelled": "İptal edildi.",
-    "deviceCode": "Cihaz kodu",
-    "deviceCodeHint": "Tarayıcınız açıldı. Koharu uygulamasını yetkilendirmek için bu kodu girin.",
-    "emptyDescription": "Ajandan bu projeyi incelemesini, çevirmesini, düzenlemesini veya işlemesini isteyin. Sayfa görüntülerini yalnızca gerektiğinde görür.",
-    "emptyTitle": "Koharu ne yapsın?",
-    "failed": "Ajan isteği başarısız oldu.",
-    "loading": "Codex yükleniyor…",
-    "message": "Koharu Ajanına mesaj gönder",
-    "model": "Codex modeli",
-    "placeholder": "Koharu’dan bu proje üzerinde çalışmasını isteyin…",
-    "properties": "Özellikler",
-    "reasoning": "Akıl yürütme",
-    "reasoningLevels": {
-      "high": "Yüksek",
-      "low": "Düşük",
-      "max": "Maksimum",
-      "medium": "Orta",
-      "ultra": "Ultra",
-      "xhigh": "Çok yüksek"
-    },
-    "send": "Gönder",
-    "signIn": "Codex ile oturum aç",
-    "signInDescription": "ChatGPT aboneliğinizle oturum açın. Koharu cihaz kodu kimlik doğrulamasını kullanır ve hiçbir zaman API anahtarı istemez.",
-    "signInTitle": "Codex’e bağlan",
-    "signOut": "Oturumu kapat",
-    "signingIn": "Oturum açma bekleniyor…",
-    "thinking": "Düşünüyor…",
-    "title": "Ajan",
-    "working": "Çalışıyor…"
   },
   "canvas": {
     "empty": "Başlamak için bir sayfa seçin.",
@@ -187,7 +146,6 @@
     "fontWeight": "Yazı tipi kalınlığı",
     "horizontal": "Yatay",
     "increaseBorderWidth": "Kenarlık genişliğini artır",
-    "opacity": "Opaklık",
     "placement": "Yerleşim",
     "resetAutoFit": "Otomatik sığdırmaya sıfırla",
     "selectPage": "Katmanlarını incelemek için bir sayfa seçin.",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}} kilitli",
     "moveDown": "{{name}} öğesini aşağı taşı",
     "moveUp": "{{name}} öğesini yukarı taşı",
-    "opacityLabel": "{{name}} opaklığı",
     "originalArtwork": "Orijinal çizim",
     "show": "{{name}} öğesini göster",
     "sourceLabel": "{{name}} kaynak metni",
@@ -243,27 +200,11 @@
     "translationLabel": "{{name}} çevirisi"
   },
   "menu": {
-    "about": "Hakkında",
     "closeProject": "Projeyi Kapat",
-    "delete": "Seçilenleri Sil",
-    "discord": "Discord",
-    "edit": "Düzenle",
     "export": "Projeyi Dışa Aktar",
     "file": "Dosya",
-    "fit": "Pencereye Sığdır",
-    "github": "GitHub",
-    "help": "Yardım",
     "import": "Sayfaları İçe Aktar",
-    "process": "İşle",
-    "processLayers": "Seçili Katmanları İşle",
-    "processPages": "Seçili Sayfaları İşle",
-    "processProject": "Projeyi İşle",
-    "redo": "Yinele",
-    "runPhase": "{{phase}} çalıştır",
-    "selectAllLayers": "Tüm Katmanları Seç",
-    "settings": "Ayarlar",
-    "undo": "Geri Al",
-    "view": "Görünüm"
+    "settings": "Ayarlar"
   },
   "model": {
     "baseUrl": "Temel URL",
@@ -284,7 +225,6 @@
     "delete": "Sil",
     "emptyDescription": "Sayfa eklemek için görüntü dosyalarını veya bir klasörü içe aktarın.",
     "emptyTitle": "Henüz sayfa yok",
-    "filter": "Sayfaları filtrele",
     "importAction": "İçe Aktar",
     "importFiles": "Dosyalar…",
     "importFolder": "Klasör…",
@@ -296,7 +236,6 @@
     "moveDown": "{{page}} öğesini aşağı taşı",
     "moveUp": "{{page}} öğesini yukarı taşı",
     "noImage": "Görüntü yok",
-    "noResults": "Bu filtreyle eşleşen sayfa yok.",
     "pageName": "Sayfa adı",
     "pages": "Sayfalar",
     "rename": "Yeniden adlandır",
@@ -323,30 +262,8 @@
     "translation": "Kaynak metni hedef dile çevirir."
   },
   "providerDescriptions": {
-    "caiyun": "Caiyun çeviri API'si.",
-    "claude": "Anthropic Claude modelleri.",
-    "deepl": "DeepL çeviri API'si.",
-    "deepseek": "DeepSeek dil modelleri.",
-    "gemini": "Google Gemini modelleri.",
-    "google-cloud-translation": "Google Cloud Translation API'si.",
-    "grok": "xAI Grok dil modelleri.",
-    "lm-studio": "LM Studio tarafından sunulan modeller.",
     "local": "Bu cihazda çalışan modeller.",
-    "minimax": "MiniMax dil modelleri.",
-    "openai": "OpenAI dil modelleri.",
-    "openai-compatible": "OpenAI uyumlu API sunan herhangi bir sunucu.",
-    "openrouter": "OpenRouter üzerinden yönlendirilen modeller."
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "İşlem kullanımı",
-    "ram": "RAM",
-    "summary": "RAM %{{ram}}, CPU %{{cpu}}",
-    "title": "Sistem kaynakları",
-    "tooltip": "RAM {{ramUsed}} / {{ramTotal}} · CPU %{{cpu}}",
-    "usedOfTotal": "{{total}} içinden {{used}} kullanılıyor",
-    "vramUnavailable": "Kullanılamıyor",
-    "vramValue": "{{value}} VRAM"
+    "openai-compatible": "OpenAI uyumlu API sunan herhangi bir sunucu."
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "Koharu açılıyor…",
     "status": "Yerel çalışma zamanları başlatılıyor",
     "title": "Koharu hazırlanıyor"
-  },
-  "status": {
-    "zoom": "Yakınlaştırma"
   },
   "tools": {
     "brushSize": "Fırça boyutu",

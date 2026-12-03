@@ -5,11 +5,7 @@ use strum::{Display, EnumIter, EnumString, IntoStaticStr, VariantArray};
 
 use crate::{
     local::LocalConfig,
-    remote::{
-        CaiyunConfig, ClaudeConfig, DeepLConfig, DeepSeekConfig, GeminiConfig, GoogleCloudConfig,
-        GrokConfig, LmStudioConfig, MiniMaxConfig, OpenAiCompatibleConfig, OpenAiConfig,
-        OpenRouterConfig,
-    },
+    remote::OpenAiCompatibleConfig,
 };
 
 macro_rules! define_providers {
@@ -33,7 +29,6 @@ macro_rules! define_providers {
             IntoStaticStr,
             PartialEq,
             Serialize,
-            Deserialize,
             Type,
             VariantArray,
         )]
@@ -43,6 +38,22 @@ macro_rules! define_providers {
                 #[strum(serialize = $id)]
                 $variant,
             )+
+        }
+
+        /// A saved selection that names a provider this build no longer has
+        /// falls back to the OpenAI-compatible provider instead of refusing to
+        /// load the whole configuration.
+        impl<'de> Deserialize<'de> for Provider {
+            fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                let id = String::deserialize(deserializer)?;
+                Ok(id.parse::<Self>().unwrap_or_else(|_| {
+                    tracing::warn!(provider = %id, "unknown translation provider; using openai-compatible");
+                    Self::OpenAiCompatible
+                }))
+            }
         }
 
         impl Provider {
@@ -121,77 +132,11 @@ define_providers! {
         field: local,
         config: LocalConfig,
     }
-    OpenAi {
-        id: "openai",
-        name: "OpenAI",
-        field: openai,
-        config: OpenAiConfig,
-    }
-    Gemini {
-        id: "gemini",
-        name: "Gemini",
-        field: gemini,
-        config: GeminiConfig,
-    }
-    Claude {
-        id: "claude",
-        name: "Claude",
-        field: claude,
-        config: ClaudeConfig,
-    }
-    Grok {
-        id: "grok",
-        name: "Grok",
-        field: grok,
-        config: GrokConfig,
-    }
-    MiniMax {
-        id: "minimax",
-        name: "MiniMax",
-        field: minimax,
-        config: MiniMaxConfig,
-    }
-    DeepSeek {
-        id: "deepseek",
-        name: "DeepSeek",
-        field: deepseek,
-        config: DeepSeekConfig,
-    }
     OpenAiCompatible {
         id: "openai-compatible",
         name: "OpenAI-compatible",
         field: openai_compatible,
         config: OpenAiCompatibleConfig,
-    }
-    OpenRouter {
-        id: "openrouter",
-        name: "OpenRouter",
-        field: openrouter,
-        config: OpenRouterConfig,
-    }
-    LmStudio {
-        id: "lm-studio",
-        name: "LM Studio",
-        field: lm_studio,
-        config: LmStudioConfig,
-    }
-    DeepL {
-        id: "deepl",
-        name: "DeepL",
-        field: deepl,
-        config: DeepLConfig,
-    }
-    GoogleCloudTranslation {
-        id: "google-cloud-translation",
-        name: "Google Cloud Translation",
-        field: google_cloud_translation,
-        config: GoogleCloudConfig,
-    }
-    Caiyun {
-        id: "caiyun",
-        name: "Caiyun",
-        field: caiyun,
-        config: CaiyunConfig,
     }
 }
 

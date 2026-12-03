@@ -94,19 +94,6 @@ pub struct Model {
     pub reasoning: bool,
 }
 
-impl Model {
-    pub(crate) fn service(provider: Provider, name: &str) -> Self {
-        Self {
-            provider,
-            model: None,
-            name: name.to_owned(),
-            quantizations: Vec::new(),
-            vision: false,
-            reasoning: false,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct QuantizationDefinition {
     pub id: &'static str,
@@ -181,7 +168,7 @@ mod tests {
 
     fn selection(vision: bool, reasoning: bool) -> ModelSelection {
         ModelSelection {
-            provider: Provider::LmStudio,
+            provider: Provider::OpenAiCompatible,
             model: Some("publisher/model".to_owned()),
             quantization: None,
             vision,
@@ -206,9 +193,19 @@ mod tests {
     }
 
     #[test]
+    fn removed_providers_fall_back_to_openai_compatible() {
+        let selection: ModelSelection = serde_json::from_value(serde_json::json!({
+            "provider": "deepl",
+            "model": null
+        }))
+        .unwrap();
+        assert_eq!(selection.provider, Provider::OpenAiCompatible);
+    }
+
+    #[test]
     fn model_selection_defaults_missing_capabilities() {
         let selection: ModelSelection = serde_json::from_value(serde_json::json!({
-            "provider": "lm-studio",
+            "provider": "openai-compatible",
             "model": "publisher/model",
             "quantization": null
         }))

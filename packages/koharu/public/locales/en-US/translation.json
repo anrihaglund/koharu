@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "Author",
-    "description": "Manga translation tools",
-    "unavailable": "Unavailable",
-    "version": "Version"
-  },
   "activity": {
     "dismiss": "Dismiss",
     "downloadFailed": "Download failed.",
@@ -17,41 +11,6 @@
     "processingFailed": "Processing failed.",
     "stop": "Stop",
     "title": "Activity"
-  },
-  "agent": {
-    "account": "ChatGPT account",
-    "applying": "Applying project changes...",
-    "automatic": "Automatic",
-    "cancel": "Cancel",
-    "cancelled": "Cancelled.",
-    "deviceCode": "Device code",
-    "deviceCodeHint": "Your browser has opened. Enter this code to authorize Koharu.",
-    "emptyDescription": "Ask the agent to inspect, translate, edit, or process this project. It will view page images only when needed.",
-    "emptyTitle": "What should Koharu do?",
-    "failed": "The agent request failed.",
-    "loading": "Loading Codex...",
-    "message": "Message Koharu Agent",
-    "model": "Codex model",
-    "placeholder": "Ask Koharu to work on this project...",
-    "properties": "Properties",
-    "reasoning": "Reasoning",
-    "reasoningLevels": {
-      "high": "High",
-      "low": "Low",
-      "max": "Max",
-      "medium": "Medium",
-      "ultra": "Ultra",
-      "xhigh": "Extra high"
-    },
-    "send": "Send",
-    "signIn": "Sign in with Codex",
-    "signInDescription": "Sign in with your ChatGPT subscription. Koharu uses device-code authentication and never asks for an API key.",
-    "signInTitle": "Connect Codex",
-    "signOut": "Sign out",
-    "signingIn": "Waiting for sign-in...",
-    "thinking": "Thinking...",
-    "title": "Agent",
-    "working": "Working..."
   },
   "canvas": {
     "empty": "Select a page to begin.",
@@ -187,7 +146,6 @@
     "fontWeight": "Font weight",
     "horizontal": "Horizontal",
     "increaseBorderWidth": "Increase border width",
-    "opacity": "Opacity",
     "placement": "Placement",
     "resetAutoFit": "Reset to auto fit",
     "selectPage": "Select a page to inspect its layers.",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}} is locked",
     "moveDown": "Move {{name}} down",
     "moveUp": "Move {{name}} up",
-    "opacityLabel": "{{name}} opacity",
     "originalArtwork": "Original artwork",
     "show": "Show {{name}}",
     "sourceLabel": "{{name}} source text",
@@ -243,27 +200,11 @@
     "translationLabel": "{{name}} translation"
   },
   "menu": {
-    "about": "About",
     "closeProject": "Close Project",
-    "delete": "Delete Selected",
-    "discord": "Discord",
-    "edit": "Edit",
     "export": "Export Project",
     "file": "File",
-    "fit": "Fit Window",
-    "github": "GitHub",
-    "help": "Help",
     "import": "Import Pages",
-    "process": "Process",
-    "processLayers": "Process Selected Layers",
-    "processPages": "Process Selected Pages",
-    "processProject": "Process Project",
-    "redo": "Redo",
-    "runPhase": "Run {{phase}}",
-    "selectAllLayers": "Select All Layers",
-    "settings": "Settings",
-    "undo": "Undo",
-    "view": "View"
+    "settings": "Settings"
   },
   "model": {
     "baseUrl": "Base URL",
@@ -284,7 +225,6 @@
     "delete": "Delete",
     "emptyDescription": "Import image files or a folder to add pages.",
     "emptyTitle": "No pages yet",
-    "filter": "Filter pages",
     "importAction": "Import",
     "importFiles": "Files…",
     "importFolder": "Folder…",
@@ -296,7 +236,6 @@
     "moveDown": "Move {{page}} down",
     "moveUp": "Move {{page}} up",
     "noImage": "No image",
-    "noResults": "No pages match this filter.",
     "pageName": "Page name",
     "pages": "Pages",
     "rename": "Rename",
@@ -323,30 +262,8 @@
     "translation": "Convert source text to the target language."
   },
   "providerDescriptions": {
-    "caiyun": "Caiyun translation API.",
-    "claude": "Anthropic Claude models.",
-    "deepl": "DeepL translation API.",
-    "deepseek": "DeepSeek language models.",
-    "gemini": "Google Gemini models.",
-    "google-cloud-translation": "Google Cloud Translation API.",
-    "grok": "xAI Grok language models.",
-    "lm-studio": "Models served by LM Studio.",
     "local": "Models running on this device.",
-    "minimax": "MiniMax language models.",
-    "openai": "OpenAI language models.",
-    "openai-compatible": "Any server exposing an OpenAI-compatible API.",
-    "openrouter": "Models routed through OpenRouter."
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "Process utilization",
-    "ram": "RAM",
-    "summary": "RAM {{ram}}%, CPU {{cpu}}%",
-    "title": "System resources",
-    "tooltip": "RAM {{ramUsed}} of {{ramTotal}} · CPU {{cpu}}%",
-    "usedOfTotal": "{{used}} of {{total}} used",
-    "vramUnavailable": "Unavailable",
-    "vramValue": "{{value}} VRAM"
+    "openai-compatible": "Any server exposing an OpenAI-compatible API."
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "Opening Koharu…",
     "status": "Initializing local runtimes",
     "title": "Preparing Koharu"
-  },
-  "status": {
-    "zoom": "Zoom"
   },
   "tools": {
     "brushSize": "Brush size",

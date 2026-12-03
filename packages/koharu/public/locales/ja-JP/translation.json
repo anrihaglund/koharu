@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "作者",
-    "description": "漫画翻訳ツール",
-    "unavailable": "利用不可",
-    "version": "バージョン"
-  },
   "activity": {
     "dismiss": "閉じる",
     "downloadFailed": "ダウンロードに失敗しました。",
@@ -17,41 +11,6 @@
     "processingFailed": "処理に失敗しました。",
     "stop": "停止",
     "title": "アクティビティ"
-  },
-  "agent": {
-    "account": "ChatGPTアカウント",
-    "applying": "プロジェクトの変更を適用中…",
-    "automatic": "自動",
-    "cancel": "キャンセル",
-    "cancelled": "キャンセルしました。",
-    "deviceCode": "デバイスコード",
-    "deviceCodeHint": "ブラウザーが開きました。このコードを入力してKoharuを認証してください。",
-    "emptyDescription": "エージェントにこのプロジェクトの確認、翻訳、編集、処理を依頼できます。ページ画像は必要な場合にのみ表示されます。",
-    "emptyTitle": "Koharuに何をさせますか？",
-    "failed": "エージェントのリクエストに失敗しました。",
-    "loading": "Codexを読み込み中…",
-    "message": "Koharuエージェントにメッセージを送信",
-    "model": "Codexモデル",
-    "placeholder": "Koharuにこのプロジェクトの作業を依頼…",
-    "properties": "プロパティ",
-    "reasoning": "推論",
-    "reasoningLevels": {
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
-      "ultra": "ウルトラ",
-      "xhigh": "最高"
-    },
-    "send": "送信",
-    "signIn": "Codexでサインイン",
-    "signInDescription": "ChatGPTサブスクリプションでサインインします。Koharuはデバイスコード認証を使用し、APIキーを求めることはありません。",
-    "signInTitle": "Codexに接続",
-    "signOut": "サインアウト",
-    "signingIn": "サインインを待機中…",
-    "thinking": "思考中…",
-    "title": "エージェント",
-    "working": "作業中…"
   },
   "canvas": {
     "empty": "ページを選択して開始します。",
@@ -187,7 +146,6 @@
     "fontWeight": "フォントの太さ",
     "horizontal": "横書き",
     "increaseBorderWidth": "縁取り幅を拡大",
-    "opacity": "不透明度",
     "placement": "配置",
     "resetAutoFit": "自動調整に戻す",
     "selectPage": "ページを選択してレイヤーを確認します。",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}}はロックされています",
     "moveDown": "{{name}}を下へ移動",
     "moveUp": "{{name}}を上へ移動",
-    "opacityLabel": "{{name}}の不透明度",
     "originalArtwork": "元のアートワーク",
     "show": "{{name}}を表示",
     "sourceLabel": "{{name}}の原文",
@@ -243,27 +200,11 @@
     "translationLabel": "{{name}}の翻訳"
   },
   "menu": {
-    "about": "Koharuについて",
     "closeProject": "プロジェクトを閉じる",
-    "delete": "選択項目を削除",
-    "discord": "Discord",
-    "edit": "編集",
     "export": "プロジェクトを書き出す",
     "file": "ファイル",
-    "fit": "ウィンドウに合わせる",
-    "github": "GitHub",
-    "help": "ヘルプ",
     "import": "ページを読み込む",
-    "process": "処理",
-    "processLayers": "選択したレイヤーを処理",
-    "processPages": "選択ページを処理",
-    "processProject": "プロジェクトを処理",
-    "redo": "やり直す",
-    "runPhase": "{{phase}}を実行",
-    "selectAllLayers": "すべてのレイヤーを選択",
-    "settings": "設定",
-    "undo": "元に戻す",
-    "view": "表示"
+    "settings": "設定"
   },
   "model": {
     "baseUrl": "ベース URL",
@@ -284,7 +225,6 @@
     "delete": "削除",
     "emptyDescription": "画像ファイルまたはフォルダーを読み込んでページを追加します。",
     "emptyTitle": "ページがまだありません",
-    "filter": "ページを絞り込む",
     "importAction": "読み込む",
     "importFiles": "ファイル…",
     "importFolder": "フォルダー…",
@@ -296,7 +236,6 @@
     "moveDown": "{{page}}を下へ移動",
     "moveUp": "{{page}}を上へ移動",
     "noImage": "画像なし",
-    "noResults": "このフィルターに一致するページはありません。",
     "pageName": "ページ名",
     "pages": "ページ",
     "rename": "名前を変更",
@@ -323,30 +262,8 @@
     "translation": "原文を対象言語に翻訳します。"
   },
   "providerDescriptions": {
-    "caiyun": "Caiyun 翻訳 API。",
-    "claude": "Anthropic Claude モデル。",
-    "deepl": "DeepL 翻訳 API。",
-    "deepseek": "DeepSeek 言語モデル。",
-    "gemini": "Google Gemini モデル。",
-    "google-cloud-translation": "Google Cloud Translation API。",
-    "grok": "xAI Grok 言語モデル。",
-    "lm-studio": "LM Studio で提供されるモデル。",
     "local": "このデバイスで実行するモデル。",
-    "minimax": "MiniMax 言語モデル。",
-    "openai": "OpenAI の言語モデル。",
-    "openai-compatible": "OpenAI 互換 API を公開する任意のサーバー。",
-    "openrouter": "OpenRouter 経由で提供されるモデル。"
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "プロセス使用率",
-    "ram": "RAM",
-    "summary": "RAM {{ram}}%、CPU {{cpu}}%",
-    "title": "システムリソース",
-    "tooltip": "RAM {{ramUsed}} / {{ramTotal}} · CPU {{cpu}}%",
-    "usedOfTotal": "{{total}}中{{used}}を使用",
-    "vramUnavailable": "利用不可",
-    "vramValue": "VRAM {{value}}"
+    "openai-compatible": "OpenAI 互換 API を公開する任意のサーバー。"
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "Koharuを起動中…",
     "status": "ローカルランタイムを初期化しています",
     "title": "Koharu を準備しています"
-  },
-  "status": {
-    "zoom": "ズーム"
   },
   "tools": {
     "brushSize": "ブラシサイズ",

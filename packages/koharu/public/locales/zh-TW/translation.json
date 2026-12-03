@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "作者",
-    "description": "漫畫翻譯工具",
-    "unavailable": "無法使用",
-    "version": "版本"
-  },
   "activity": {
     "dismiss": "關閉",
     "downloadFailed": "下載失敗。",
@@ -17,41 +11,6 @@
     "processingFailed": "處理失敗。",
     "stop": "停止",
     "title": "活動"
-  },
-  "agent": {
-    "account": "ChatGPT 帳戶",
-    "applying": "正在套用專案變更…",
-    "automatic": "自動",
-    "cancel": "取消",
-    "cancelled": "已取消。",
-    "deviceCode": "裝置代碼",
-    "deviceCodeHint": "瀏覽器已開啟。輸入此代碼以授權 Koharu。",
-    "emptyDescription": "讓代理檢查、翻譯、編輯或處理此專案。它只會在需要時查看頁面影像。",
-    "emptyTitle": "要讓 Koharu 做什麼？",
-    "failed": "代理要求失敗。",
-    "loading": "正在載入 Codex…",
-    "message": "傳送訊息給 Koharu 代理",
-    "model": "Codex 模型",
-    "placeholder": "讓 Koharu 處理此專案…",
-    "properties": "屬性",
-    "reasoning": "推理",
-    "reasoningLevels": {
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
-      "ultra": "超強",
-      "xhigh": "超高"
-    },
-    "send": "傳送",
-    "signIn": "使用 Codex 登入",
-    "signInDescription": "使用你的 ChatGPT 訂閱登入。Koharu 使用裝置代碼驗證，絕不會要求提供 API 金鑰。",
-    "signInTitle": "連線 Codex",
-    "signOut": "登出",
-    "signingIn": "正在等待登入…",
-    "thinking": "正在思考…",
-    "title": "代理",
-    "working": "正在工作…"
   },
   "canvas": {
     "empty": "請選擇頁面以開始。",
@@ -187,7 +146,6 @@
     "fontWeight": "字型粗細",
     "horizontal": "橫排",
     "increaseBorderWidth": "增加描邊寬度",
-    "opacity": "不透明度",
     "placement": "位置",
     "resetAutoFit": "重設為自動符合",
     "selectPage": "選擇頁面以檢查其圖層。",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}} 已鎖定",
     "moveDown": "下移 {{name}}",
     "moveUp": "上移 {{name}}",
-    "opacityLabel": "{{name}} 不透明度",
     "originalArtwork": "原始圖稿",
     "show": "顯示 {{name}}",
     "sourceLabel": "{{name}} 的原文",
@@ -243,27 +200,11 @@
     "translationLabel": "{{name}} 的譯文"
   },
   "menu": {
-    "about": "關於",
     "closeProject": "關閉專案",
-    "delete": "刪除所選項目",
-    "discord": "Discord",
-    "edit": "編輯",
     "export": "匯出專案",
     "file": "檔案",
-    "fit": "適應視窗",
-    "github": "GitHub",
-    "help": "說明",
     "import": "匯入頁面",
-    "process": "處理",
-    "processLayers": "處理所選圖層",
-    "processPages": "處理所選頁面",
-    "processProject": "處理專案",
-    "redo": "重做",
-    "runPhase": "執行{{phase}}",
-    "selectAllLayers": "選取所有圖層",
-    "settings": "設定",
-    "undo": "復原",
-    "view": "檢視"
+    "settings": "設定"
   },
   "model": {
     "baseUrl": "基礎 URL",
@@ -284,7 +225,6 @@
     "delete": "刪除",
     "emptyDescription": "匯入影像檔案或資料夾以新增頁面。",
     "emptyTitle": "尚無頁面",
-    "filter": "篩選頁面",
     "importAction": "匯入",
     "importFiles": "檔案…",
     "importFolder": "資料夾…",
@@ -296,7 +236,6 @@
     "moveDown": "下移 {{page}}",
     "moveUp": "上移 {{page}}",
     "noImage": "無影像",
-    "noResults": "沒有符合此篩選條件的頁面。",
     "pageName": "頁面名稱",
     "pages": "頁面",
     "rename": "重新命名",
@@ -323,30 +262,8 @@
     "translation": "將原文翻譯為目標語言。"
   },
   "providerDescriptions": {
-    "caiyun": "Caiyun 翻譯 API。",
-    "claude": "Anthropic Claude 模型。",
-    "deepl": "DeepL 翻譯 API。",
-    "deepseek": "DeepSeek 語言模型。",
-    "gemini": "Google Gemini 模型。",
-    "google-cloud-translation": "Google Cloud Translation API。",
-    "grok": "xAI Grok 語言模型。",
-    "lm-studio": "由 LM Studio 提供的模型。",
     "local": "在此裝置上執行的模型。",
-    "minimax": "MiniMax 語言模型。",
-    "openai": "OpenAI 語言模型。",
-    "openai-compatible": "任何提供 OpenAI 相容 API 的伺服器。",
-    "openrouter": "透過 OpenRouter 路由的模型。"
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "程序使用率",
-    "ram": "RAM",
-    "summary": "記憶體 {{ram}}%，CPU {{cpu}}%",
-    "title": "系統資源",
-    "tooltip": "記憶體 {{ramUsed}} / {{ramTotal}} · CPU {{cpu}}%",
-    "usedOfTotal": "已使用 {{used}}，共 {{total}}",
-    "vramUnavailable": "無法使用",
-    "vramValue": "{{value}} 顯示記憶體"
+    "openai-compatible": "任何提供 OpenAI 相容 API 的伺服器。"
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "正在開啟 Koharu…",
     "status": "正在初始化本機執行環境",
     "title": "正在準備 Koharu"
-  },
-  "status": {
-    "zoom": "縮放"
   },
   "tools": {
     "brushSize": "筆刷大小",
