@@ -110,7 +110,7 @@ export function Inspector() {
   const { t } = useTranslation()
   return (
     <aside className='flex h-full min-h-0 flex-col bg-[var(--surface-panel)]'>
-      <div className='flex h-8 shrink-0 items-center gap-1.5 border-b border-border/80 px-2'>
+      <div className='flex h-10 shrink-0 items-center gap-1.5 border-b border-border/80 px-2'>
         <Type className='size-3 text-primary' />
         <h2 className='text-[10px] font-semibold'>{t('inspector.type')}</h2>
       </div>
