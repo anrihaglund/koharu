@@ -82,7 +82,7 @@ impl ImageProcessor {
         // there can also differ by one level.
         let resized = resized.round();
 
-        let mut canvas = Tensor::full(
+        let canvas = Tensor::full(
             [3, self.resolution, self.resolution],
             255.0,
             (Kind::Float, device),

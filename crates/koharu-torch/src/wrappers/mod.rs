@@ -15,5 +15,7 @@ pub(crate) mod optimizer;
 pub(crate) mod scalar;
 pub(crate) mod stream;
 pub(crate) mod tensor;
+// Generated code: it still names the deprecated `std::f64::NAN`.
+#[allow(deprecated)]
 pub(crate) mod tensor_fallible_generated;
 pub(crate) mod tensor_generated;

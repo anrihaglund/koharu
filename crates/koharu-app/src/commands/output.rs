@@ -5,9 +5,8 @@ use image::{
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use koharu_psd::{PsdExportOptions, export_page};
-use koharu_rasterizer::{Raster, RasterOptions, Rasterizer};
-use koharu_renderer::{Frame, Renderer};
-use koharu_scene::{AssetRole, EntityId, Snapshot};
+use koharu_rasterizer::RasterOptions;
+use koharu_scene::{AssetRole, EntityId};
 use rayon::prelude::*;
 use serde::Deserialize;
 use specta::Type;
@@ -197,36 +196,4 @@ pub(crate) async fn get_thumbnail(
     })
     .await?;
     Ok(ThumbnailBytes(bytes))
-}
-
-pub(crate) async fn rendered_preview(
-    renderer: &Renderer,
-    rasterizer: Arc<Rasterizer>,
-    snapshot: &Snapshot,
-    page: EntityId,
-) -> Result<Vec<u8>> {
-    snapshot.page(page)?;
-    let frame = renderer.render(snapshot, page).await?;
-    let image = rasterize(rasterizer, &frame, RasterOptions::default())
-        .await?
-        .image;
-    tokio_rayon::spawn(move || {
-        let image = image::DynamicImage::ImageRgba8(image)
-            .resize(1024, 1024, image::imageops::FilterType::Lanczos3)
-            .to_rgba8();
-        let encoder = webp::Encoder::from_rgba(image.as_raw(), image.width(), image.height());
-        Ok::<_, anyhow::Error>(encoder.encode(85.0).to_vec())
-    })
-    .await
-}
-
-async fn rasterize(
-    rasterizer: Arc<Rasterizer>,
-    frame: &Frame,
-    options: RasterOptions,
-) -> Result<Raster> {
-    let frame = frame.raster_frame()?;
-    tokio_rayon::spawn(move || rasterizer.rasterize(&frame, options))
-        .await
-        .map_err(Into::into)
 }
