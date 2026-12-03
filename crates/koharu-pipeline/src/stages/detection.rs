@@ -65,7 +65,7 @@ pub(super) struct Processor {
 
 impl Processor {
     pub(super) fn new(mut config: DetectionModel, device: koharu_ml::Device) -> Self {
-        let mut validate = |name: &'static str, value: &mut Option<f32>| {
+        let validate = |name: &'static str, value: &mut Option<f32>| {
             // A stored threshold is only a preference; refusing to start over one
             // leaves the application unusable until the file is edited by hand.
             if let Some(threshold) = *value

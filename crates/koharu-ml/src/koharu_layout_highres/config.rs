@@ -11,7 +11,7 @@ pub(super) struct Config {
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
-pub(super) struct Thresholds {
+pub struct Thresholds {
     pub(super) text: f32,
     pub(super) onomatopoeia: f32,
     pub(super) bubble: f32,
