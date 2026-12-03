@@ -1,4 +1,3 @@
-pub(crate) mod agent;
 pub(crate) mod canvas;
 pub(crate) mod editing;
 pub(crate) mod fonts;
@@ -57,12 +56,6 @@ pub fn bindings() -> tauri_specta::Builder<tauri_runtime_cef::CefRuntime> {
 
     Builder::new()
         .commands(collect_commands![
-            agent::get_agent_status,
-            agent::login_agent,
-            agent::logout_agent,
-            agent::save_agent_config,
-            agent::run_agent,
-            agent::cancel_agent,
             lifecycle::subscribe,
             lifecycle::get_project,
             lifecycle::get_pages,

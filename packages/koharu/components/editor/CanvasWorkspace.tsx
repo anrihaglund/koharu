@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { useColorSampling } from '@/components/controls/ColorSampling'
 import { CanvasCommandBar } from '@/components/editor/CanvasCommandBar'
 import { CanvasOverlay } from '@/components/editor/CanvasOverlay'
-import { StatusBar } from '@/components/editor/StatusBar'
 import { ToolBar } from '@/components/editor/ToolBar'
 import { useCanvas } from '@/components/editor/useCanvas'
 import { call } from '@/lib/backend'
@@ -246,24 +245,6 @@ export function CanvasWorkspace() {
     canvas.resize(bounds.width, bounds.height, window.devicePixelRatio, workspaceColor())
     if (useKoharuStore.getState().camera.fitted) fitCanvas()
   }, [canvas, fitCanvas])
-
-  const setZoom = useCallback((zoom: number) => {
-    const element = surface.current
-    if (!element) return
-    const bounds = element.getBoundingClientRect()
-    const dpr = window.devicePixelRatio
-    const current = useKoharuStore.getState().camera
-    const center = { x: bounds.width * dpr * 0.5, y: bounds.height * dpr * 0.5 }
-    const pageX = (center.x - current.translation[0]) / current.zoom
-    const pageY = (center.y - current.translation[1]) / current.zoom
-    useKoharuStore.setState({
-      camera: {
-        zoom,
-        translation: [center.x - pageX * zoom, center.y - pageY * zoom],
-        fitted: false,
-      },
-    })
-  }, [])
 
   useEffect(() => {
     const element = surface.current
@@ -898,7 +879,6 @@ export function CanvasWorkspace() {
           )}
         </div>
       </div>
-      <StatusBar onZoomChange={setZoom} />
     </main>
   )
 }

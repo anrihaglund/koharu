@@ -9,14 +9,12 @@ import {
   FolderOpen,
   LoaderCircle,
   MoreHorizontal,
-  Search,
   Settings,
   Trash2,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ResourceMonitor } from '@/components/editor/ResourceMonitor'
 import { call } from '@/lib/backend'
 import {
   pageKey,
@@ -82,17 +80,9 @@ export function PageRail() {
   const intentPrefetch = useRef<IntentPrefetchState | null>(null)
   const [dragged, setDragged] = useState<string | null>(null)
   const [movingPage, setMovingPage] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
   const [renaming, setRenaming] = useState<PageSummary | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const normalized = query.trim().toLocaleLowerCase()
-  const visiblePages = useMemo(
-    () =>
-      pages
-        .map((page, index) => ({ page, index }))
-        .filter(({ page }) => !normalized || page.label.toLocaleLowerCase().includes(normalized)),
-    [normalized, pages],
-  )
+  const visiblePages = useMemo(() => pages.map((page, index) => ({ page, index })), [pages])
   const pageList = useRef<HTMLDivElement>(null)
   const pageVirtualizer = useVirtualizer({
     count: visiblePages.length,
@@ -269,21 +259,6 @@ export function PageRail() {
           )}
         </header>
 
-        {pages.length > 0 && (
-          <div className='border-b px-2 py-1.5'>
-            <label className='flex h-6 items-center gap-1.5 rounded-md border border-input bg-background/70 px-1.5'>
-              <Search className='size-3 text-muted-foreground' />
-              <Input
-                value={query}
-                aria-label={t('navigator.filter')}
-                placeholder={t('navigator.filter')}
-                className='h-5 min-w-0 border-0 bg-transparent p-0 text-[11px] shadow-none focus-visible:ring-0 md:text-[11px]'
-                onChange={(event) => setQuery(event.currentTarget.value)}
-              />
-            </label>
-          </div>
-        )}
-
         {pages.length === 0 ? (
           <div className='flex min-h-0 flex-1 flex-col items-center justify-center px-4 text-center'>
             <p className='text-[11px] font-medium'>{t('navigator.emptyTitle')}</p>
@@ -293,10 +268,6 @@ export function PageRail() {
             <div className='mt-3'>
               <PageImportMenu importing={importing} onImport={importPages} />
             </div>
-          </div>
-        ) : visiblePages.length === 0 ? (
-          <div className='grid flex-1 place-items-center px-4 text-center text-[10px] text-muted-foreground'>
-            {t('navigator.noResults')}
           </div>
         ) : (
           <ScrollArea
@@ -365,7 +336,6 @@ export function PageRail() {
             </TooltipTrigger>
             <TooltipContent side='right'>{t('menu.settings')}</TooltipContent>
           </Tooltip>
-          <ResourceMonitor />
         </div>
       </aside>
 

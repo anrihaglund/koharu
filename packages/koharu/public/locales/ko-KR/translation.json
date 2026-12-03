@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "작성자",
-    "description": "만화 번역 도구",
-    "unavailable": "사용할 수 없음",
-    "version": "버전"
-  },
   "activity": {
     "dismiss": "닫기",
     "downloadFailed": "다운로드에 실패했습니다.",
@@ -17,41 +11,6 @@
     "processingFailed": "처리에 실패했습니다.",
     "stop": "중지",
     "title": "활동"
-  },
-  "agent": {
-    "account": "ChatGPT 계정",
-    "applying": "프로젝트 변경 사항 적용 중…",
-    "automatic": "자동",
-    "cancel": "취소",
-    "cancelled": "취소되었습니다.",
-    "deviceCode": "기기 코드",
-    "deviceCodeHint": "브라우저가 열렸습니다. 이 코드를 입력해 Koharu를 승인하세요.",
-    "emptyDescription": "에이전트에게 이 프로젝트의 검사, 번역, 편집 또는 처리를 요청하세요. 페이지 이미지는 필요할 때만 확인합니다.",
-    "emptyTitle": "Koharu에게 무엇을 시킬까요?",
-    "failed": "에이전트 요청에 실패했습니다.",
-    "loading": "Codex 불러오는 중…",
-    "message": "Koharu 에이전트에게 메시지 보내기",
-    "model": "Codex 모델",
-    "placeholder": "Koharu에게 이 프로젝트 작업 요청…",
-    "properties": "속성",
-    "reasoning": "추론",
-    "reasoningLevels": {
-      "high": "높음",
-      "low": "낮음",
-      "max": "최대",
-      "medium": "중간",
-      "ultra": "울트라",
-      "xhigh": "매우 높음"
-    },
-    "send": "보내기",
-    "signIn": "Codex로 로그인",
-    "signInDescription": "ChatGPT 구독으로 로그인하세요. Koharu는 기기 코드 인증을 사용하며 API 키를 요구하지 않습니다.",
-    "signInTitle": "Codex 연결",
-    "signOut": "로그아웃",
-    "signingIn": "로그인 대기 중…",
-    "thinking": "생각 중…",
-    "title": "에이전트",
-    "working": "작업 중…"
   },
   "canvas": {
     "empty": "시작할 페이지를 선택하세요.",
@@ -187,7 +146,6 @@
     "fontWeight": "글꼴 굵기",
     "horizontal": "가로쓰기",
     "increaseBorderWidth": "테두리 너비 늘리기",
-    "opacity": "불투명도",
     "placement": "배치",
     "resetAutoFit": "자동 맞춤으로 초기화",
     "selectPage": "레이어를 확인할 페이지를 선택하세요.",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}}이(가) 잠겨 있습니다",
     "moveDown": "{{name}} 아래로 이동",
     "moveUp": "{{name}} 위로 이동",
-    "opacityLabel": "{{name}} 불투명도",
     "originalArtwork": "원본 아트워크",
     "show": "{{name}} 표시",
     "sourceLabel": "{{name}} 원문",
@@ -243,27 +200,11 @@
     "translationLabel": "{{name}} 번역"
   },
   "menu": {
-    "about": "정보",
     "closeProject": "프로젝트 닫기",
-    "delete": "선택 항목 삭제",
-    "discord": "Discord",
-    "edit": "편집",
     "export": "프로젝트 내보내기",
     "file": "파일",
-    "fit": "창에 맞춤",
-    "github": "GitHub",
-    "help": "도움말",
     "import": "페이지 가져오기",
-    "process": "처리",
-    "processLayers": "선택한 레이어 처리",
-    "processPages": "선택한 페이지 처리",
-    "processProject": "프로젝트 처리",
-    "redo": "다시 실행",
-    "runPhase": "{{phase}} 실행",
-    "selectAllLayers": "모든 레이어 선택",
-    "settings": "설정",
-    "undo": "실행 취소",
-    "view": "보기"
+    "settings": "설정"
   },
   "model": {
     "baseUrl": "기본 URL",
@@ -284,7 +225,6 @@
     "delete": "삭제",
     "emptyDescription": "이미지 파일이나 폴더를 가져와 페이지를 추가하세요.",
     "emptyTitle": "아직 페이지가 없습니다",
-    "filter": "페이지 필터링",
     "importAction": "가져오기",
     "importFiles": "파일…",
     "importFolder": "폴더…",
@@ -296,7 +236,6 @@
     "moveDown": "{{page}} 아래로 이동",
     "moveUp": "{{page}} 위로 이동",
     "noImage": "이미지 없음",
-    "noResults": "필터와 일치하는 페이지가 없습니다.",
     "pageName": "페이지 이름",
     "pages": "페이지",
     "rename": "이름 바꾸기",
@@ -323,30 +262,8 @@
     "translation": "원문을 대상 언어로 번역합니다."
   },
   "providerDescriptions": {
-    "caiyun": "Caiyun 번역 API입니다.",
-    "claude": "Anthropic Claude 모델입니다.",
-    "deepl": "DeepL 번역 API입니다.",
-    "deepseek": "DeepSeek 언어 모델입니다.",
-    "gemini": "Google Gemini 모델입니다.",
-    "google-cloud-translation": "Google Cloud Translation API입니다.",
-    "grok": "xAI Grok 언어 모델입니다.",
-    "lm-studio": "LM Studio에서 제공되는 모델입니다.",
     "local": "이 기기에서 실행되는 모델입니다.",
-    "minimax": "MiniMax 언어 모델입니다.",
-    "openai": "OpenAI 언어 모델입니다.",
-    "openai-compatible": "OpenAI 호환 API를 제공하는 모든 서버입니다.",
-    "openrouter": "OpenRouter를 통해 라우팅되는 모델입니다."
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "프로세스 사용률",
-    "ram": "RAM",
-    "summary": "RAM {{ram}}%, CPU {{cpu}}%",
-    "title": "시스템 리소스",
-    "tooltip": "RAM {{ramUsed}} / {{ramTotal}} · CPU {{cpu}}%",
-    "usedOfTotal": "{{total}} 중 {{used}} 사용",
-    "vramUnavailable": "사용할 수 없음",
-    "vramValue": "VRAM {{value}}"
+    "openai-compatible": "OpenAI 호환 API를 제공하는 모든 서버입니다."
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "Koharu 여는 중…",
     "status": "로컬 런타임 초기화 중",
     "title": "Koharu 준비 중"
-  },
-  "status": {
-    "zoom": "확대/축소"
   },
   "tools": {
     "brushSize": "브러시 크기",

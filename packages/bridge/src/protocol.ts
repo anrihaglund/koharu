@@ -6,12 +6,6 @@ import { invoke as __TAURI_INVOKE, Channel } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	getAgentStatus: () => __TAURI_INVOKE<AgentStatus>("get_agent_status"),
-	loginAgent: (onEvent: Channel<LoginEvent>) => __TAURI_INVOKE<AgentStatus>("login_agent", { onEvent }),
-	logoutAgent: () => __TAURI_INVOKE<AgentStatus>("logout_agent"),
-	saveAgentConfig: (config: Config) => __TAURI_INVOKE<Config>("save_agent_config", { config }),
-	runAgent: (prompt: string, onEvent: Channel<Event>) => __TAURI_INVOKE<RunId>("run_agent", { prompt, onEvent }),
-	cancelAgent: (run: RunId) => __TAURI_INVOKE<null>("cancel_agent", { run }),
 	subscribe: (onCanvas: Channel<CanvasState>, onJob: Channel<Job>, onDownload: Channel<Download>, onResources: Channel<ModelResources>, onProject: Channel<{
 	name: string,
 	revision: Revision,
@@ -79,19 +73,6 @@ export const commands = {
 };
 
 /* Types */
-export type Account = {
-	id: string,
-	email: string | null,
-	plan: string | null,
-};
-
-export type AgentStatus = {
-	account: Account | null,
-	models: CodexModel[],
-	config: Config,
-	running: RunId | null,
-};
-
 export type AnalysisRegion = {
 	id: EntityId,
 	parent: EntityId | null,
@@ -106,8 +87,6 @@ export type Bounds = {
 	width: number,
 	height: number,
 };
-
-export type CaiyunConfig = Record<string, never>;
 
 export type CanvasBytes = number[];
 
@@ -126,30 +105,11 @@ export type CanvasState = {
 	element_frames: TransformFrame[],
 };
 
-export type ClaudeConfig = Record<string, never>;
-
-export type CodexModel = {
-	id: string,
-	name: string,
-	reasoning: Reasoning[],
-};
-
-export type Config = {
-	model: string | null,
-	reasoning: Reasoning,
-};
-
 export type CredentialInput = {
 	configured: boolean,
 	value: string | null,
 	clear: boolean,
 };
-
-export type DeepLConfig = {
-	base_url?: string | null,
-};
-
-export type DeepSeekConfig = Record<string, never>;
 
 export type DetectionModel = {
 	model: "koharu-layout-highres",
@@ -191,8 +151,6 @@ export type EnabledBindings = {
 export type EntityId = string;
 
 export type Error = string;
-
-export type Event = { type: "started"; run: RunId } | { type: "text_delta"; run: RunId; delta: string } | { type: "reasoning_delta"; run: RunId; delta: string } | { type: "tool_started"; run: RunId; call_id: string; name: string } | { type: "tool_finished"; run: RunId; call_id: string; name: string; changed: boolean; output: string } | { type: "completed"; run: RunId; message: string } | { type: "failed"; run: RunId; message: string } | { type: "cancelled"; run: RunId };
 
 export type ExportFormat = "png" | "psd" | "cbz";
 
@@ -238,8 +196,6 @@ export type Frame = {
 	angle_degrees: number,
 };
 
-export type GeminiConfig = Record<string, never>;
-
 export type GenerationConfig = {
 	temperature?: number | null,
 	top_k?: number | null,
@@ -261,10 +217,6 @@ export type GeometryUpdate = {
 	layer: EntityId,
 	points: Point[] | null,
 };
-
-export type GoogleCloudConfig = Record<string, never>;
-
-export type GrokConfig = Record<string, never>;
 
 export type GroupRole = "text";
 
@@ -323,15 +275,7 @@ export type LayerVisibility = {
 	opacity: number,
 };
 
-export type LmStudioConfig = {
-	base_url?: string | null,
-};
-
 export type LocalConfig = Record<string, never>;
-
-export type LoginEvent = { type: "progress"; message: string } | { type: "device_code"; verification_url: string; user_code: string };
-
-export type MiniMaxConfig = Record<string, never>;
 
 export type Model = {
 	provider: Provider,
@@ -367,10 +311,6 @@ export type OcrModel = { model: "hayai-ocr" };
 export type OpenAiCompatibleConfig = {
 	base_url?: string | null,
 };
-
-export type OpenAiConfig = Record<string, never>;
-
-export type OpenRouterConfig = Record<string, never>;
 
 export type Operation = { operation: "full" } | { operation: "through"; stage: Stage } | { operation: "only"; stage: Stage } | { operation: "stages"; stages: Stage[] };
 
@@ -448,9 +388,9 @@ export type ProjectSummary = {
 	name: string,
 };
 
-export type Provider = "local" | "openai" | "gemini" | "claude" | "grok" | "minimax" | "deepseek" | "openai-compatible" | "openrouter" | "lm-studio" | "deepl" | "google-cloud-translation" | "caiyun";
+export type Provider = "local" | "openai-compatible";
 
-export type ProviderConfig = { provider: "local"; settings: LocalConfig } | { provider: "openai"; settings: OpenAiConfig } | { provider: "gemini"; settings: GeminiConfig } | { provider: "claude"; settings: ClaudeConfig } | { provider: "grok"; settings: GrokConfig } | { provider: "minimax"; settings: MiniMaxConfig } | { provider: "deepseek"; settings: DeepSeekConfig } | { provider: "openai-compatible"; settings: OpenAiCompatibleConfig } | { provider: "openrouter"; settings: OpenRouterConfig } | { provider: "lm-studio"; settings: LmStudioConfig } | { provider: "deepl"; settings: DeepLConfig } | { provider: "google-cloud-translation"; settings: GoogleCloudConfig } | { provider: "caiyun"; settings: CaiyunConfig };
+export type ProviderConfig = { provider: "local"; settings: LocalConfig } | { provider: "openai-compatible"; settings: OpenAiCompatibleConfig };
 
 export type ProviderPreference = {
 	name: string,
@@ -470,11 +410,7 @@ export type Quantization = {
 
 export type RasterLayerKind = "cleanup" | "paint";
 
-export type Reasoning = "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
-
 export type Revision = number;
-
-export type RunId = string;
 
 export type Scope = { scope: "project" } | { scope: "pages"; value: EntityId[] } | { scope: "region"; value: {
 	page: EntityId,

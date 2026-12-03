@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "Автор",
-    "description": "Инструменты перевода манги",
-    "unavailable": "Недоступно",
-    "version": "Версия"
-  },
   "activity": {
     "dismiss": "Закрыть",
     "downloadFailed": "Не удалось скачать.",
@@ -17,41 +11,6 @@
     "processingFailed": "Ошибка обработки.",
     "stop": "Остановить",
     "title": "Активность"
-  },
-  "agent": {
-    "account": "Учётная запись ChatGPT",
-    "applying": "Применение изменений проекта…",
-    "automatic": "Автоматически",
-    "cancel": "Отмена",
-    "cancelled": "Отменено.",
-    "deviceCode": "Код устройства",
-    "deviceCodeHint": "Браузер открыт. Введите этот код, чтобы авторизовать Koharu.",
-    "emptyDescription": "Попросите агента проверить, перевести, изменить или обработать проект. Он будет просматривать изображения страниц только при необходимости.",
-    "emptyTitle": "Что должен сделать Koharu?",
-    "failed": "Запрос агента завершился ошибкой.",
-    "loading": "Загрузка Codex…",
-    "message": "Сообщение агенту Koharu",
-    "model": "Модель Codex",
-    "placeholder": "Попросите Koharu поработать над проектом…",
-    "properties": "Свойства",
-    "reasoning": "Рассуждение",
-    "reasoningLevels": {
-      "high": "Высокий",
-      "low": "Низкий",
-      "max": "Максимальный",
-      "medium": "Средний",
-      "ultra": "Ультра",
-      "xhigh": "Очень высокий"
-    },
-    "send": "Отправить",
-    "signIn": "Войти через Codex",
-    "signInDescription": "Войдите с подпиской ChatGPT. Koharu использует авторизацию по коду устройства и никогда не запрашивает ключ API.",
-    "signInTitle": "Подключить Codex",
-    "signOut": "Выйти",
-    "signingIn": "Ожидание входа…",
-    "thinking": "Размышление…",
-    "title": "Агент",
-    "working": "Работа…"
   },
   "canvas": {
     "empty": "Выберите страницу, чтобы начать.",
@@ -187,7 +146,6 @@
     "fontWeight": "Насыщенность шрифта",
     "horizontal": "Горизонтально",
     "increaseBorderWidth": "Увеличить ширину обводки",
-    "opacity": "Непрозрачность",
     "placement": "Размещение",
     "resetAutoFit": "Вернуть автоподгонку",
     "selectPage": "Выберите страницу для просмотра её слоёв.",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}} заблокирован",
     "moveDown": "Переместить {{name}} вниз",
     "moveUp": "Переместить {{name}} вверх",
-    "opacityLabel": "Непрозрачность {{name}}",
     "originalArtwork": "Исходное изображение",
     "show": "Показать {{name}}",
     "sourceLabel": "Исходный текст {{name}}",
@@ -243,27 +200,11 @@
     "translationLabel": "Перевод {{name}}"
   },
   "menu": {
-    "about": "О программе",
     "closeProject": "Закрыть проект",
-    "delete": "Удалить выбранное",
-    "discord": "Discord",
-    "edit": "Правка",
     "export": "Экспорт проекта",
     "file": "Файл",
-    "fit": "Вписать в окно",
-    "github": "GitHub",
-    "help": "Справка",
     "import": "Импортировать страницы",
-    "process": "Обработка",
-    "processLayers": "Обработать выбранные слои",
-    "processPages": "Обработать выбранные страницы",
-    "processProject": "Обработать проект",
-    "redo": "Повторить",
-    "runPhase": "Запустить: {{phase}}",
-    "selectAllLayers": "Выбрать все слои",
-    "settings": "Настройки",
-    "undo": "Отменить",
-    "view": "Вид"
+    "settings": "Настройки"
   },
   "model": {
     "baseUrl": "Базовый URL",
@@ -284,7 +225,6 @@
     "delete": "Удалить",
     "emptyDescription": "Импортируйте изображения или папку, чтобы добавить страницы.",
     "emptyTitle": "Страниц пока нет",
-    "filter": "Фильтровать страницы",
     "importAction": "Импорт",
     "importFiles": "Файлы…",
     "importFolder": "Папка…",
@@ -296,7 +236,6 @@
     "moveDown": "Переместить {{page}} вниз",
     "moveUp": "Переместить {{page}} вверх",
     "noImage": "Нет изображения",
-    "noResults": "Нет страниц, соответствующих фильтру.",
     "pageName": "Название страницы",
     "pages": "Страницы",
     "rename": "Переименовать",
@@ -323,30 +262,8 @@
     "translation": "Переводит исходный текст на целевой язык."
   },
   "providerDescriptions": {
-    "caiyun": "API перевода Caiyun.",
-    "claude": "Модели Anthropic Claude.",
-    "deepl": "API перевода DeepL.",
-    "deepseek": "Языковые модели DeepSeek.",
-    "gemini": "Модели Google Gemini.",
-    "google-cloud-translation": "API Google Cloud Translation.",
-    "grok": "Языковые модели Grok от xAI.",
-    "lm-studio": "Модели, предоставляемые LM Studio.",
     "local": "Модели, работающие на этом устройстве.",
-    "minimax": "Языковые модели MiniMax.",
-    "openai": "Языковые модели OpenAI.",
-    "openai-compatible": "Любой сервер с API, совместимым с OpenAI.",
-    "openrouter": "Модели, маршрутизируемые через OpenRouter."
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "Использование процессом",
-    "ram": "RAM",
-    "summary": "ОЗУ {{ram}}%, ЦП {{cpu}}%",
-    "title": "Ресурсы системы",
-    "tooltip": "ОЗУ {{ramUsed}} из {{ramTotal}} · ЦП {{cpu}}%",
-    "usedOfTotal": "Использовано {{used}} из {{total}}",
-    "vramUnavailable": "Недоступно",
-    "vramValue": "Видеопамять: {{value}}"
+    "openai-compatible": "Любой сервер с API, совместимым с OpenAI."
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "Запуск Koharu…",
     "status": "Инициализация локальных сред выполнения",
     "title": "Подготовка Koharu"
-  },
-  "status": {
-    "zoom": "Масштаб"
   },
   "tools": {
     "brushSize": "Размер кисти",

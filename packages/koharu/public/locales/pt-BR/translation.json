@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "Autor",
-    "description": "Ferramentas de tradução de mangá",
-    "unavailable": "Indisponível",
-    "version": "Versão"
-  },
   "activity": {
     "dismiss": "Dispensar",
     "downloadFailed": "Falha no download.",
@@ -17,41 +11,6 @@
     "processingFailed": "Falha no processamento.",
     "stop": "Parar",
     "title": "Atividade"
-  },
-  "agent": {
-    "account": "Conta do ChatGPT",
-    "applying": "Aplicando alterações ao projeto…",
-    "automatic": "Automático",
-    "cancel": "Cancelar",
-    "cancelled": "Cancelado.",
-    "deviceCode": "Código do dispositivo",
-    "deviceCodeHint": "Seu navegador foi aberto. Digite este código para autorizar o Koharu.",
-    "emptyDescription": "Peça ao agente para inspecionar, traduzir, editar ou processar este projeto. Ele verá as imagens das páginas somente quando necessário.",
-    "emptyTitle": "O que o Koharu deve fazer?",
-    "failed": "A solicitação do agente falhou.",
-    "loading": "Carregando o Codex…",
-    "message": "Enviar mensagem ao agente do Koharu",
-    "model": "Modelo do Codex",
-    "placeholder": "Peça ao Koharu para trabalhar neste projeto…",
-    "properties": "Propriedades",
-    "reasoning": "Raciocínio",
-    "reasoningLevels": {
-      "high": "Alto",
-      "low": "Baixo",
-      "max": "Máximo",
-      "medium": "Médio",
-      "ultra": "Ultra",
-      "xhigh": "Muito alto"
-    },
-    "send": "Enviar",
-    "signIn": "Entrar com o Codex",
-    "signInDescription": "Entre com sua assinatura do ChatGPT. O Koharu usa autenticação por código de dispositivo e nunca solicita uma chave de API.",
-    "signInTitle": "Conectar ao Codex",
-    "signOut": "Sair",
-    "signingIn": "Aguardando o login…",
-    "thinking": "Pensando…",
-    "title": "Agente",
-    "working": "Trabalhando…"
   },
   "canvas": {
     "empty": "Selecione uma página para começar.",
@@ -187,7 +146,6 @@
     "fontWeight": "Peso da fonte",
     "horizontal": "Horizontal",
     "increaseBorderWidth": "Aumentar largura do contorno",
-    "opacity": "Opacidade",
     "placement": "Posicionamento",
     "resetAutoFit": "Redefinir para ajuste automático",
     "selectPage": "Selecione uma página para inspecionar suas camadas.",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}} está bloqueada",
     "moveDown": "Mover {{name}} para baixo",
     "moveUp": "Mover {{name}} para cima",
-    "opacityLabel": "Opacidade de {{name}}",
     "originalArtwork": "Arte original",
     "show": "Mostrar {{name}}",
     "sourceLabel": "Texto de origem de {{name}}",
@@ -243,27 +200,11 @@
     "translationLabel": "Tradução de {{name}}"
   },
   "menu": {
-    "about": "Sobre",
     "closeProject": "Fechar projeto",
-    "delete": "Excluir seleção",
-    "discord": "Discord",
-    "edit": "Editar",
     "export": "Exportar projeto",
     "file": "Arquivo",
-    "fit": "Ajustar à janela",
-    "github": "GitHub",
-    "help": "Ajuda",
     "import": "Importar páginas",
-    "process": "Processar",
-    "processLayers": "Processar camadas selecionadas",
-    "processPages": "Processar páginas selecionadas",
-    "processProject": "Processar projeto",
-    "redo": "Refazer",
-    "runPhase": "Executar {{phase}}",
-    "selectAllLayers": "Selecionar todas as camadas",
-    "settings": "Configurações",
-    "undo": "Desfazer",
-    "view": "Exibir"
+    "settings": "Configurações"
   },
   "model": {
     "baseUrl": "URL base",
@@ -284,7 +225,6 @@
     "delete": "Excluir",
     "emptyDescription": "Importe arquivos de imagem ou uma pasta para adicionar páginas.",
     "emptyTitle": "Ainda não há páginas",
-    "filter": "Filtrar páginas",
     "importAction": "Importar",
     "importFiles": "Arquivos…",
     "importFolder": "Pasta…",
@@ -296,7 +236,6 @@
     "moveDown": "Mover {{page}} para baixo",
     "moveUp": "Mover {{page}} para cima",
     "noImage": "Sem imagem",
-    "noResults": "Nenhuma página corresponde a este filtro.",
     "pageName": "Nome da página",
     "pages": "Páginas",
     "rename": "Renomear",
@@ -323,30 +262,8 @@
     "translation": "Converte o texto original para o idioma de destino."
   },
   "providerDescriptions": {
-    "caiyun": "API de tradução do Caiyun.",
-    "claude": "Modelos Claude da Anthropic.",
-    "deepl": "API de tradução do DeepL.",
-    "deepseek": "Modelos de linguagem da DeepSeek.",
-    "gemini": "Modelos Google Gemini.",
-    "google-cloud-translation": "API do Google Cloud Translation.",
-    "grok": "Modelos de linguagem Grok da xAI.",
-    "lm-studio": "Modelos servidos pelo LM Studio.",
     "local": "Modelos executados neste dispositivo.",
-    "minimax": "Modelos de linguagem da MiniMax.",
-    "openai": "Modelos de linguagem da OpenAI.",
-    "openai-compatible": "Qualquer servidor que ofereça uma API compatível com a OpenAI.",
-    "openrouter": "Modelos roteados pelo OpenRouter."
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "Uso do processo",
-    "ram": "RAM",
-    "summary": "RAM {{ram}}%, CPU {{cpu}}%",
-    "title": "Recursos do sistema",
-    "tooltip": "RAM {{ramUsed}} de {{ramTotal}} · CPU {{cpu}}%",
-    "usedOfTotal": "{{used}} de {{total}} usados",
-    "vramUnavailable": "Indisponível",
-    "vramValue": "{{value}} de VRAM"
+    "openai-compatible": "Qualquer servidor que ofereça uma API compatível com a OpenAI."
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "Abrindo o Koharu…",
     "status": "Inicializando runtimes locais",
     "title": "Preparando o Koharu"
-  },
-  "status": {
-    "zoom": "Zoom"
   },
   "tools": {
     "brushSize": "Tamanho do pincel",

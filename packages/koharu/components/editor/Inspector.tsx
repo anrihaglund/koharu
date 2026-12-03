@@ -37,7 +37,6 @@ import {
 } from '@/lib/document'
 import { pageKey, projectKey, queryClient, refresh, useFonts, usePage } from '@/lib/queries'
 import { useKoharuStore, normalizeShortcuts } from '@/lib/store'
-import { previewCanvasOpacity } from '@koharu/bridge/canvas'
 import {
   commands,
   type EntityId,
@@ -71,7 +70,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@koharu/ui/components/select'
-import { Slider } from '@koharu/ui/components/slider'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@koharu/ui/components/tooltip'
 
 const defaultFont: FontFamily = {
@@ -768,11 +766,6 @@ function LayerRow({
               </button>
             </div>
           )}
-          {!expanded && (
-            <span className='w-7 shrink-0 text-right text-[9px] text-muted-foreground tabular-nums'>
-              {Math.round(layer.visibility.opacity * 100)}%
-            </span>
-          )}
           {locked ? (
             <Tooltip>
               <TooltipTrigger
@@ -818,34 +811,15 @@ function LayerRow({
 function LayerEditor({ layer, onDelete }: { layer: Layer; onDelete?: () => void }) {
   const { t } = useTranslation()
   const name = localizedLayerName(layer, 0, t)
-  const [opacity, setOpacity] = useState(layer.visibility.opacity * 100)
   const translationFocus = useKoharuStore((state) => state.translationFocus)
   const clearTranslationFocus = useKoharuStore((state) => state.clearTranslationFocus)
   const translationRef = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    setOpacity(layer.visibility.opacity * 100)
-  }, [layer.id, layer.visibility.opacity])
 
   useEffect(() => {
     if (translationFocus !== layer.id) return
     translationRef.current?.focus()
     clearTranslationFocus()
   }, [translationFocus, layer.id, clearTranslationFocus])
-
-  const commitOpacity = (next: number) => {
-    void call(commands.setVisibility, [layer.id], null, next / 100)
-      .then(() => refresh(projectKey, pageKey))
-      .catch(() => {
-        setOpacity(layer.visibility.opacity * 100)
-        previewCanvasOpacity(layer.id, null)
-      })
-  }
-
-  const previewOpacity = (next: number) => {
-    setOpacity(next)
-    previewCanvasOpacity(layer.id, next / 100)
-  }
 
   const resetTextFrame = () => {
     if (!isTextLayer(layer) || !layer.automatic_region || !layer.geometry) return
@@ -856,25 +830,7 @@ function LayerEditor({ layer, onDelete }: { layer: Layer; onDelete?: () => void 
 
   return (
     <div className='grid min-w-0 gap-1.5 px-1.5 pt-0.5 pb-1.5'>
-      <div className='flex min-w-0 items-center gap-1.5'>
-        <span className='shrink-0 text-[8px] font-medium text-muted-foreground uppercase'>
-          {t('inspector.opacity')}
-        </span>
-        <div className='flex min-w-0 flex-1 items-center gap-1.5'>
-          <Slider
-            aria-label={t('layers.opacityLabel', { name })}
-            min={0}
-            max={100}
-            step={1}
-            value={opacity}
-            className='[&_[data-slot=slider-thumb]]:size-2'
-            onValueChange={previewOpacity}
-            onValueCommitted={commitOpacity}
-          />
-          <span className='w-7 shrink-0 text-right text-[8px] text-muted-foreground tabular-nums'>
-            {Math.round(opacity)}%
-          </span>
-        </div>
+      <div className='flex min-w-0 items-center justify-end gap-1.5'>
         {onDelete && (
           <Tooltip>
             <TooltipTrigger

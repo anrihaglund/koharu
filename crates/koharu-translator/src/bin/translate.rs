@@ -57,8 +57,6 @@ async fn main() -> Result<()> {
     if let Some(base_url) = args.base_url.clone() {
         match provider {
             Provider::OpenAiCompatible => providers.openai_compatible.base_url = Some(base_url),
-            Provider::LmStudio => providers.lm_studio.base_url = Some(base_url),
-            Provider::DeepL => providers.deepl.base_url = Some(base_url),
             _ => anyhow::bail!("--base-url is not supported by this provider"),
         }
     }
@@ -69,12 +67,7 @@ async fn main() -> Result<()> {
                 .expect("local translation has a default model")
         })
     });
-    if model.is_none()
-        && !matches!(
-            provider,
-            Provider::DeepL | Provider::GoogleCloudTranslation | Provider::Caiyun
-        )
-    {
+    if model.is_none() {
         anyhow::bail!("--model is required for {provider}");
     }
     let translator =
@@ -108,18 +101,7 @@ fn prepare_secret(args: &Args, provider: Provider) -> Result<()> {
     let provider_id: &'static str = provider.into();
     let Some((variable, required)) = (match provider {
         Provider::Local => None,
-        Provider::OpenAi => Some(("OPENAI_API_KEY", true)),
-        Provider::Gemini => Some(("GEMINI_API_KEY", true)),
-        Provider::Claude => Some(("ANTHROPIC_API_KEY", true)),
-        Provider::Grok => Some(("XAI_API_KEY", true)),
-        Provider::MiniMax => Some(("MINIMAX_API_KEY", true)),
-        Provider::DeepSeek => Some(("DEEPSEEK_API_KEY", true)),
         Provider::OpenAiCompatible => Some(("OPENAI_COMPATIBLE_API_KEY", false)),
-        Provider::OpenRouter => Some(("OPENROUTER_API_KEY", true)),
-        Provider::LmStudio => Some(("LM_STUDIO_API_TOKEN", false)),
-        Provider::DeepL => Some(("DEEPL_API_KEY", true)),
-        Provider::GoogleCloudTranslation => Some(("GOOGLE_CLOUD_API_KEY", true)),
-        Provider::Caiyun => Some(("CAIYUN_API_KEY", true)),
     }) else {
         return Ok(());
     };

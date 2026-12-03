@@ -1,10 +1,4 @@
 {
-  "about": {
-    "author": "作者",
-    "description": "漫画翻译工具",
-    "unavailable": "不可用",
-    "version": "版本"
-  },
   "activity": {
     "dismiss": "关闭",
     "downloadFailed": "下载失败。",
@@ -17,41 +11,6 @@
     "processingFailed": "处理失败。",
     "stop": "停止",
     "title": "活动"
-  },
-  "agent": {
-    "account": "ChatGPT 账户",
-    "applying": "正在应用项目更改…",
-    "automatic": "自动",
-    "cancel": "取消",
-    "cancelled": "已取消。",
-    "deviceCode": "设备代码",
-    "deviceCodeHint": "浏览器已打开。输入此代码以授权 Koharu。",
-    "emptyDescription": "让智能体检查、翻译、编辑或处理此项目。它只会在需要时查看页面图像。",
-    "emptyTitle": "需要 Koharu 做什么？",
-    "failed": "智能体请求失败。",
-    "loading": "正在加载 Codex…",
-    "message": "向 Koharu 智能体发送消息",
-    "model": "Codex 模型",
-    "placeholder": "让 Koharu 处理此项目…",
-    "properties": "属性",
-    "reasoning": "推理",
-    "reasoningLevels": {
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
-      "ultra": "超强",
-      "xhigh": "超高"
-    },
-    "send": "发送",
-    "signIn": "使用 Codex 登录",
-    "signInDescription": "使用你的 ChatGPT 订阅登录。Koharu 使用设备代码身份验证，绝不会要求提供 API 密钥。",
-    "signInTitle": "连接 Codex",
-    "signOut": "退出登录",
-    "signingIn": "正在等待登录…",
-    "thinking": "正在思考…",
-    "title": "智能体",
-    "working": "正在工作…"
   },
   "canvas": {
     "empty": "请选择页面以开始。",
@@ -187,7 +146,6 @@
     "fontWeight": "字体粗细",
     "horizontal": "横排",
     "increaseBorderWidth": "增大描边宽度",
-    "opacity": "不透明度",
     "placement": "位置",
     "resetAutoFit": "重置为自动适配",
     "selectPage": "选择一个页面以检查其图层。",
@@ -234,7 +192,6 @@
     "lockedLabel": "{{name}} 已锁定",
     "moveDown": "下移 {{name}}",
     "moveUp": "上移 {{name}}",
-    "opacityLabel": "{{name}} 不透明度",
     "originalArtwork": "原始图稿",
     "show": "显示 {{name}}",
     "sourceLabel": "{{name}} 的原文",
@@ -243,27 +200,11 @@
     "translationLabel": "{{name}} 的译文"
   },
   "menu": {
-    "about": "关于",
     "closeProject": "关闭项目",
-    "delete": "删除所选项",
-    "discord": "Discord",
-    "edit": "编辑",
     "export": "导出项目",
     "file": "文件",
-    "fit": "适应窗口",
-    "github": "GitHub",
-    "help": "帮助",
     "import": "导入页面",
-    "process": "处理",
-    "processLayers": "处理所选图层",
-    "processPages": "处理所选页面",
-    "processProject": "处理项目",
-    "redo": "重做",
-    "runPhase": "运行{{phase}}",
-    "selectAllLayers": "选择所有图层",
-    "settings": "设置",
-    "undo": "撤销",
-    "view": "视图"
+    "settings": "设置"
   },
   "model": {
     "baseUrl": "基础 URL",
@@ -284,7 +225,6 @@
     "delete": "删除",
     "emptyDescription": "导入图像文件或文件夹以添加页面。",
     "emptyTitle": "还没有页面",
-    "filter": "筛选页面",
     "importAction": "导入",
     "importFiles": "文件…",
     "importFolder": "文件夹…",
@@ -296,7 +236,6 @@
     "moveDown": "下移 {{page}}",
     "moveUp": "上移 {{page}}",
     "noImage": "无图像",
-    "noResults": "没有与此筛选条件匹配的页面。",
     "pageName": "页面名称",
     "pages": "页面",
     "rename": "重命名",
@@ -323,30 +262,8 @@
     "translation": "将原文翻译为目标语言。"
   },
   "providerDescriptions": {
-    "caiyun": "Caiyun 翻译 API。",
-    "claude": "Anthropic Claude 模型。",
-    "deepl": "DeepL 翻译 API。",
-    "deepseek": "DeepSeek 语言模型。",
-    "gemini": "Google Gemini 模型。",
-    "google-cloud-translation": "Google Cloud Translation API。",
-    "grok": "xAI Grok 语言模型。",
-    "lm-studio": "由 LM Studio 提供的模型。",
     "local": "在此设备上运行的模型。",
-    "minimax": "MiniMax 语言模型。",
-    "openai": "OpenAI 语言模型。",
-    "openai-compatible": "任何提供 OpenAI 兼容 API 的服务器。",
-    "openrouter": "通过 OpenRouter 路由的模型。"
-  },
-  "resources": {
-    "cpu": "CPU",
-    "processUtilization": "进程利用率",
-    "ram": "RAM",
-    "summary": "内存 {{ram}}%，CPU {{cpu}}%",
-    "title": "系统资源",
-    "tooltip": "内存 {{ramUsed}} / {{ramTotal}} · CPU {{cpu}}%",
-    "usedOfTotal": "已使用 {{used}}，共 {{total}}",
-    "vramUnavailable": "不可用",
-    "vramValue": "{{value}} 显存"
+    "openai-compatible": "任何提供 OpenAI 兼容 API 的服务器。"
   },
   "settings": {
     "appearance": {
@@ -520,9 +437,6 @@
     "opening": "正在打开 Koharu…",
     "status": "正在初始化本地运行时",
     "title": "正在准备 Koharu"
-  },
-  "status": {
-    "zoom": "缩放"
   },
   "tools": {
     "brushSize": "画笔大小",
