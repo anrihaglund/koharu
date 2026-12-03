@@ -1301,7 +1301,7 @@ describe('greenfield editor', () => {
     )
   })
 
-  it('constrains long model names inside the runtime selector', async () => {
+  it('wraps long model names inside the runtime selector', async () => {
     installProject()
     const longName = 'Llama 3.2 8x3b Moe Dark Champion Instruct Uncensored Abliterated 18.4b'
     useKoharuStore.setState({
@@ -1324,7 +1324,7 @@ describe('greenfield editor', () => {
 
     const label = await screen.findByText(longName)
     await waitFor(() => expect(commands.getTranslationModels).toHaveBeenCalled())
-    expect(label).toHaveClass('truncate')
+    expect(label).toHaveClass('wrap-anywhere')
     expect(label.parentElement).toHaveClass('overflow-hidden')
     expect(label.closest('button')).toHaveClass('max-w-full', 'min-w-0', 'overflow-hidden')
     const content = label.closest('[data-slot="scroll-area-content"]')
