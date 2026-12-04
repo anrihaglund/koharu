@@ -29,6 +29,6 @@
   "overrides": {
     "@tauri-apps/api": "3.0.0-alpha.0",
     "react": "^19.3.0",
-    "sharp": "^0.35.4"
+    "sharp": "^0.35.5"
   }
 }
