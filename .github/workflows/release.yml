@@ -171,7 +171,8 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     steps:
-      - uses: vedantmgoyal9/winget-releaser@main
+      # Pinned to a commit: this job runs with the WINGET_TOKEN secret.
+      - uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54
         with:
           identifier: mayocream.koharu
           version: ${{ github.ref_name }}
