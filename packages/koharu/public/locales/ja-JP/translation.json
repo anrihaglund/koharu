@@ -14,7 +14,6 @@
   },
   "canvas": {
     "empty": "ページを選択して開始します。",
-    "fit": "ウィンドウに合わせる",
     "surface": "Koharu キャンバス",
     "unavailable": "WebGPU キャンバスを利用できません"
   },
@@ -305,10 +304,8 @@
       "modelLabel": "{{stage}}モデル",
       "options": {
         "bubbleThreshold": "吹き出ししきい値",
-        "negativePrompt": "ネガティブプロンプト",
         "onomatopoeiaThreshold": "擬音語のしきい値",
         "panelThreshold": "コマしきい値",
-        "prompt": "プロンプト",
         "textThreshold": "テキストしきい値"
       },
       "processing": "処理中",
@@ -387,10 +384,7 @@
       "instructionsPlaceholder": "プロジェクト全体への任意の指示",
       "model": "モデル",
       "modelDescription": "プロバイダー名はモデルの実行場所を示します。接続は別途設定します。",
-      "modelQuantization": "モデル量子化",
       "output": "出力",
-      "quantization": "量子化",
-      "quantizationDescription": "小さい形式はメモリ使用量を抑えますが、通常は品質とのトレードオフがあります。",
       "selectQuantization": "量子化方式を選択",
       "targetLanguageDescription": "テキストの翻訳先言語を選択します。",
       "title": "翻訳",

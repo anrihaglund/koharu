@@ -14,7 +14,6 @@
   },
   "canvas": {
     "empty": "Select a page to begin.",
-    "fit": "Fit Window",
     "surface": "Koharu canvas",
     "unavailable": "WebGPU canvas unavailable"
   },
@@ -305,10 +304,8 @@
       "modelLabel": "{{stage}} model",
       "options": {
         "bubbleThreshold": "Bubble threshold",
-        "negativePrompt": "Negative prompt",
         "onomatopoeiaThreshold": "Onomatopoeia threshold",
         "panelThreshold": "Panel threshold",
-        "prompt": "Prompt",
         "textThreshold": "Text threshold"
       },
       "processing": "Processing",
@@ -387,10 +384,7 @@
       "instructionsPlaceholder": "Optional project-wide guidance",
       "model": "Model",
       "modelDescription": "Provider labels identify where each model runs; connections are configured separately.",
-      "modelQuantization": "Model quantization",
       "output": "Output",
-      "quantization": "Quantization",
-      "quantizationDescription": "Smaller formats use less memory, usually with a quality tradeoff.",
       "selectQuantization": "Select a quantization",
       "targetLanguageDescription": "Choose the language to translate text into.",
       "title": "Translation",

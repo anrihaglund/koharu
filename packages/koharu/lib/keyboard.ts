@@ -22,3 +22,21 @@ if (typeof document !== 'undefined') {
  * click on a tool's button. */
 export const pressesSpace = ({ target }: Pick<KeyboardEvent, 'target'>) =>
   target === keyboardFocused
+
+const editable = (element: Element | null) =>
+  element instanceof HTMLInputElement ||
+  element instanceof HTMLTextAreaElement ||
+  element instanceof HTMLSelectElement ||
+  (element instanceof HTMLElement && element.isContentEditable)
+
+/** Once a key is pressed, Chromium draws the focus ring on whatever a click focused earlier, such
+ * as a page, a tool or a layer row. A shortcut that handles a key calls this first, so the focus
+ * a click left behind goes away with the key press. Focus the keyboard moved there and a field
+ * the person is typing in stay. */
+export const releasePointerFocus = () => {
+  if (typeof document === 'undefined') return
+  const focused = document.activeElement
+  if (!(focused instanceof HTMLElement) || focused === document.body) return
+  if (focused === keyboardFocused || editable(focused)) return
+  focused.blur()
+}

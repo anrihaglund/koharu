@@ -115,7 +115,6 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init())
         .invoke_handler(crate::commands::bindings().invoke_handler())
         .setup(move |application| {
             #[cfg(all(target_os = "windows", not(debug_assertions)))]
@@ -270,6 +269,15 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
                 }
                 processing.stops.lock().clear();
                 processing.jobs.lock().clear();
+            }
+            if matches!(event, WindowEvent::Focused(true)) {
+                // Activating the window does not hand keyboard focus back to the CEF
+                // browser, so shortcuts and typing stay dead after an alt-tab until a
+                // click. `WebviewWindow::set_focus` only activates the window; the
+                // webview has to be focused itself.
+                for webview in window.webviews() {
+                    let _ = webview.set_focus();
+                }
             }
             if matches!(event, WindowEvent::Destroyed) {
                 tracing::info!(

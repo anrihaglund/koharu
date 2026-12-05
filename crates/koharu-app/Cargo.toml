@@ -45,7 +45,6 @@ tauri = { workspace = true }
 tauri-runtime-cef = { workspace = true }
 tauri-plugin-log = { workspace = true }
 tauri-plugin-opener = { workspace = true }
-tauri-plugin-process = { workspace = true }
 tauri-plugin-single-instance = { workspace = true }
 tauri-plugin-window-state = { workspace = true }
 tauri-specta = { workspace = true }

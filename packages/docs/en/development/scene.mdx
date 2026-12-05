@@ -54,4 +54,4 @@ Storage and scene expose a garbage-collection routine that preserves blobs refer
 
 ## Keep application ownership separate
 
-The application owns `.khrproj` directories, names, active-page selection, undo grouping, and UI projection. Renderer, pipeline, and Agent consume snapshots and submit semantic patches; they do not write storage files directly.
+The application owns `.khr` project files, names, active-page selection, undo grouping, and UI projection. Renderer and pipeline consume snapshots and submit semantic patches; they do not write storage files directly.

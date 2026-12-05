@@ -132,7 +132,6 @@ tauri-build = "=3.0.0-alpha.0"
 tauri-runtime-cef = { version = "=3.0.0-alpha.1", features = ["macos-private-api"] }
 tauri-plugin-log = "=3.0.0-alpha.0"
 tauri-plugin-opener = "=3.0.0-alpha.0"
-tauri-plugin-process = "=3.0.0-alpha.0"
 tauri-plugin-single-instance = "=3.0.0-alpha.0"
 tauri-plugin-window-state = "=3.0.0-alpha.0"
 tauri-specta = { git = "https://github.com/koharu-rs/tauri-specta", tag = "v2.0.0-rc.25-koharu.1", features = ["derive", "typescript"] }

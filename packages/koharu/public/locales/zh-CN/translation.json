@@ -14,7 +14,6 @@
   },
   "canvas": {
     "empty": "请选择页面以开始。",
-    "fit": "适应窗口",
     "surface": "Koharu 画布",
     "unavailable": "WebGPU 画布不可用"
   },
@@ -305,10 +304,8 @@
       "modelLabel": "{{stage}}模型",
       "options": {
         "bubbleThreshold": "气泡阈值",
-        "negativePrompt": "负面提示词",
         "onomatopoeiaThreshold": "拟声词阈值",
         "panelThreshold": "分镜阈值",
-        "prompt": "提示词",
         "textThreshold": "文本阈值"
       },
       "processing": "正在处理",
@@ -387,10 +384,7 @@
       "instructionsPlaceholder": "可选的项目级说明",
       "model": "模型",
       "modelDescription": "提供商标签表示各模型的运行位置；连接需单独配置。",
-      "modelQuantization": "模型量化",
       "output": "输出",
-      "quantization": "量化",
-      "quantizationDescription": "较小的格式占用更少内存，但通常会牺牲一些质量。",
       "selectQuantization": "选择量化方式",
       "targetLanguageDescription": "选择文本要翻译成的语言。",
       "title": "译文",

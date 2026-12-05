@@ -4574,7 +4574,6 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
- "tauri-plugin-process",
  "tauri-runtime-cef",
  "tokio",
  "tracing",
@@ -4619,7 +4618,6 @@ dependencies = [
  "tauri",
  "tauri-plugin-log",
  "tauri-plugin-opener",
- "tauri-plugin-process",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tauri-runtime-cef",
@@ -9230,16 +9228,6 @@ dependencies = [
  "url",
  "windows 0.61.3",
  "zbus",
-]
-
-[[package]]
-name = "tauri-plugin-process"
-version = "3.0.0-alpha.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b4034351377fbe8da927e3e3df9e3b6821699619922ae925e64eeaa94bc79ce"
-dependencies = [
- "tauri",
- "tauri-plugin",
 ]
 
 [[package]]
