@@ -19,6 +19,7 @@ import {
   selectableLayer,
   translateFrames,
 } from '@/lib/geometry'
+import { pressesSpace } from '@/lib/keyboard'
 import {
   pageKey,
   pagesKey,
@@ -321,6 +322,8 @@ export function CanvasWorkspace() {
             ? event.altKey
             : event.shiftKey
       if (event.code === 'Space') {
+        // A button, check box or switch the keyboard focused takes Space itself.
+        if (pressesSpace(event)) return
         if (gestures.space_pan.enabled) {
           spaceHeld.current = true
           event.preventDefault()

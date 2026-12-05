@@ -11,6 +11,7 @@ use rayon::prelude::*;
 use strum::{EnumIter, EnumMessage, EnumString};
 
 mod pdf;
+mod profile;
 mod rar;
 mod zip;
 
@@ -48,6 +49,13 @@ pub(super) struct Page {
 
 fn decode(path: &Path, source: EncodedPage) -> Result<Page> {
     let EncodedPage { name, bytes } = source;
+    // Every page is drawn, read by the models and exported as sRGB.
+    let bytes = profile::to_srgb(bytes).with_context(|| {
+        format!(
+            "failed to convert imported image {} ({name}) from its colour profile",
+            path.display()
+        )
+    })?;
     let format = image::guess_format(&bytes).with_context(|| {
         format!(
             "failed to identify imported image {} ({name})",
@@ -72,6 +80,12 @@ fn decode(path: &Path, source: EncodedPage) -> Result<Page> {
 }
 
 pub(super) fn import(mut paths: Vec<PathBuf>) -> Result<Vec<Page>> {
+    // Pages copied from a Mac keep a `._` file beside each, which is not an
+    // image and would fail the whole import. Archives already skip them.
+    paths.retain(|path| {
+        path.file_name()
+            .is_none_or(|name| !name.to_string_lossy().starts_with("._"))
+    });
     alphanumeric_sort::sort_slice_by_os_str_key(&mut paths, |path| {
         path.file_name().unwrap_or_else(|| path.as_os_str())
     });
@@ -143,6 +157,29 @@ mod tests {
                 .map(|page| page.name.as_str())
                 .collect::<Vec<_>>(),
             ["page1.png", "page2.png", "page10.PNG"]
+        );
+    }
+
+    #[test]
+    fn mac_metadata_files_beside_pages_are_skipped() {
+        let directory = tempfile::tempdir().expect("create fixture directory");
+        let image = image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]));
+        let mut encoded = Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut encoded, ImageFormat::Png)
+            .expect("encode fixture");
+        let page = directory.path().join("page1.png");
+        let metadata = directory.path().join("._page1.png");
+        fs::write(&page, encoded.get_ref()).expect("write page");
+        fs::write(&metadata, [0x00, 0x05, 0x16, 0x07]).expect("write metadata");
+
+        let pages = import(vec![metadata, page]).expect("import skips the metadata file");
+        assert_eq!(
+            pages
+                .iter()
+                .map(|page| page.name.as_str())
+                .collect::<Vec<_>>(),
+            ["page1.png"]
         );
     }
 }
