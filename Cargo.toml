@@ -199,3 +199,8 @@ opt-level = 3
 
 [profile.dev.package.libwebp-sys]
 opt-level = 3
+
+# rand 0.7 (no fixed release for RUSTSEC-2026-0097) comes only from this build-time crate,
+# through Tauri's kuchikiki/selectors; see patches/phf_generator/README.md.
+[patch.crates-io]
+phf_generator = { path = "patches/phf_generator" }
