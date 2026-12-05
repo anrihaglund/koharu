@@ -56,7 +56,6 @@ Document only durable, repository-specific constraints here. Do not record curre
 
 ## Release
 
-- Every release follows the same protocol: verify in the running dev app, then build the NSIS installer (`cargo tauri build --bundles nsis`), then deliver both to the Desktop delivery folder and in-place to the installed app (`%LOCALAPPDATA%\koharu\koharu.exe`).
 - The updater must stay removed; the app never auto-updates, and `tauri.windows.conf.json` must keep the Azure `signCommand` removed or NSIS bundling fails.
 
 ## Desktop UI Debugging
