@@ -17,18 +17,18 @@
     "check": "oxfmt --check packages tests package.json .oxfmtrc.json .vscode"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
-    "@types/node": "^26.5.0",
-    "git-cliff": "^2.13.1",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "git-cliff": "^2.14.2",
     "kill-port": "^2.0.1",
-    "oxfmt": "^0.67.0",
-    "playwright": "1.63.0",
+    "oxfmt": "^0.81.0",
+    "playwright": "1.65.2",
     "sponsorkit": "^18.0.0",
     "typescript": "^7.0.2"
   },
   "overrides": {
     "@tauri-apps/api": "3.0.0-alpha.0",
-    "react": "^19.3.0",
-    "sharp": "^0.35.5"
+    "react": "^19.3.1",
+    "sharp": "^0.35.6"
   }
 }
