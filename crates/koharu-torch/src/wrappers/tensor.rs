@@ -11,6 +11,7 @@ use libc::{c_char, c_int, c_void};
 use std::borrow::Borrow;
 use std::io::{Read, Seek, Write};
 use std::path::Path;
+use std::ptr::NonNull;
 
 /// A tensor object.
 #[must_use]
@@ -313,7 +314,8 @@ impl Tensor {
         T1: Borrow<Tensor>,
         T2: Borrow<Tensor>,
     {
-        let mut outputs = vec![std::ptr::null_mut(); inputs.len()];
+        // One slot per input for the shim to fill; `None` until it does.
+        let mut outputs: Vec<Option<NonNull<C_tensor>>> = vec![None; inputs.len()];
         let tensors: Vec<_> = tensors.iter().map(|x| x.borrow().c_tensor).collect();
         let inputs: Vec<_> = inputs.iter().map(|x| x.borrow().c_tensor).collect();
         unsafe_torch_err!(at_run_backward(
@@ -321,22 +323,22 @@ impl Tensor {
             tensors.len() as c_int,
             inputs.as_ptr(),
             inputs.len() as c_int,
-            outputs.as_mut_ptr(),
+            // `Option<NonNull<T>>` is laid out as `*mut T`, with `None` as null.
+            outputs.as_mut_ptr().cast::<*mut C_tensor>(),
             keep_graph as c_int,
             create_graph as c_int,
         ));
-        // The shim fills one gradient per input. Wrapping them first means every
-        // non-null one is freed by `Drop` if a null slips through and we bail out.
-        let gradients: Vec<Tensor> = outputs
+        // The shim fills one gradient per input. A slot left empty fails the call,
+        // and the gradients already wrapped are freed by `Drop`.
+        outputs
             .into_iter()
-            .map(|c_tensor| Tensor { c_tensor })
-            .collect();
-        if gradients.iter().any(|gradient| gradient.c_tensor.is_null()) {
-            return Err(TchError::Torch(
-                "run_backward returned a null gradient".to_owned(),
-            ));
-        }
-        Ok(gradients)
+            .map(|output| {
+                output.map(|c_tensor| Tensor {
+                    c_tensor: c_tensor.as_ptr(),
+                })
+            })
+            .collect::<Option<Vec<Tensor>>>()
+            .ok_or_else(|| TchError::Torch("run_backward returned a null gradient".to_owned()))
     }
 
     pub fn run_backward<T1, T2>(
