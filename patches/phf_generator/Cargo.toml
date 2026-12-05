@@ -1,0 +1,16 @@
+[package]
+edition = "2018"
+name = "phf_generator"
+version = "0.8.0"
+authors = ["Steven Fackler <sfackler@gmail.com>"]
+description = "PHF generation logic (patched: rand 0.7 replaced by rand 0.8, see README.md)"
+license = "MIT"
+repository = "https://github.com/sfackler/rust-phf"
+publish = false
+
+[dependencies]
+phf_shared = "0.8.0"
+rand = { version = "0.8.6", features = ["small_rng"] }
+
+# A vendored patch: not a member of the Koharu workspace.
+[workspace]
