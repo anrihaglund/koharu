@@ -4,7 +4,7 @@ description: 'Keep pages, translations, and artwork together in a portable Kohar
 icon: 'folder-open'
 ---
 
-A project owns its source images, analysis, text, artwork edits, and presentation. Koharu saves your work in a `.khrproj` directory; it does not overwrite imported files.
+A project owns its source images, analysis, text, artwork edits, and presentation. Koharu saves your work in a single `.khr` file; it does not overwrite imported files.
 
 ## Create and reopen projects
 
@@ -13,13 +13,13 @@ The start screen lists projects under your operating system's Documents director
 ```text
 Documents/
   Koharu/
-    My Project.khrproj/
+    My Project.khr
 ```
 
 Create, open, or delete projects here. Names must not contain path separators or characters reserved by the operating system. Close the open project to return to the library.
 
 <Warning>
-  Deleting a project permanently removes its entire directory. Session undo cannot restore it.
+  Deleting a project permanently removes its project file. Session undo cannot restore it.
 </Warning>
 
 ## Import pages
@@ -50,7 +50,7 @@ Only the `.rar` extension is recognized for RAR archives; rename a `.cbr` file b
 
 ## Back up and restore
 
-Close the project, then copy the **entire** `.khrproj` directory. Both state files and blobs are required. To restore it, close Koharu and put the complete directory under `Documents/Koharu`.
+Close the project, then copy its `.khr` file. The file holds the state and every blob, so nothing else is needed. To restore it, close Koharu and put the file under `Documents/Koharu`.
 
 <Note>
   Closing a project preserves its latest saved state but clears session undo and redo history. An

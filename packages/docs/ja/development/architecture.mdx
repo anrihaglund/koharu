@@ -14,7 +14,6 @@ flowchart TB
   app --> scene["koharu-scene"] --> storage["koharu-storage"]
   app --> pipeline["koharu-pipeline"] --> ml["koharu-ml"] --> runtime["koharu-runtime"] --> native["ネイティブランタイム"]
   app --> translator["koharu-translator"]
-  app --> agent["koharu-agent"]
   app --> desktop["koharu-desktop"] --> renderer["koharu-renderer"] --> rasterizer["koharu-rasterizer"]
   bridge --> canvas["koharu-canvas"] --> rasterizer
   app --> psd["koharu-psd"] --> renderer
@@ -25,13 +24,13 @@ flowchart TB
 
 | コンポーネント    | 責務                                                                                                        |
 | ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `packages/koharu` | プロジェクト一覧、ページ一覧、キャンバス操作、インスペクター、設定、アクティビティ、Agent、一時的な操作状態 |
+| `packages/koharu` | プロジェクト一覧、ページ一覧、キャンバス操作、インスペクター、設定、アクティビティ、一時的な操作状態 |
 | `packages/ui`     | 共通 React 部品とスタイル                                                                                   |
 | `packages/bridge` | 生成 Tauri プロトコル、ブラウザーキャンバスアダプター、派生 WASM パッケージ                                 |
 | `crates/koharu`   | 起動、診断、Tauri 設定、ビルド統合                                                                          |
-| `koharu-app`      | Tauri 状態、プロジェクトのライフサイクル、コマンド直列化、ジョブ、同期、Agent ホスト                        |
+| `koharu-app`      | Tauri 状態、プロジェクトのライフサイクル、コマンド直列化、ジョブ、同期                                          |
 
-独立した型付きチャンネルがプロジェクト、キャンバス、ジョブ、ダウンロード、リソースの更新を運びます。Agent のサインインと実行は呼び出しごとのチャンネルでストリーミングします。設定はコマンドで取得・保存します。UI は HTTP クライアントや汎用アプリイベントの封筒を使いません。
+独立した型付きチャンネルがプロジェクト、キャンバス、ジョブ、ダウンロード、リソースの更新を運びます。設定はコマンドで取得・保存します。UI は HTTP クライアントや汎用アプリイベントの封筒を使いません。
 
 <Note>
   `packages/bridge/src/protocol.ts` は Rust 署名から生成します。Rust
@@ -48,7 +47,7 @@ flowchart TB
 
 `koharu-renderer` はページを `koharu-rasterizer` 所有の移植可能な準備済みフレームへ変換します。ブラウザー転送ではマニフェストと内容ハッシュ付きリソースを分けます。ラスターはサンプリング用の余白付きタイルに分割し、コピー、検証、アップロード、解放の単位を制限します。
 
-`koharu-canvas` はページ間でリソースを保持し、依存がそろった段階で WebGPU のフレームを切り替えます。ネイティブ PNG、PSD、フォントと Agent のプレビューも、同じフル解像度リソースをネイティブ読み戻しで合成します。
+`koharu-canvas` はページ間でリソースを保持し、依存がそろった段階で WebGPU のフレームを切り替えます。ネイティブ PNG、PSD、フォントのプレビューも、同じフル解像度リソースをネイティブ読み戻しで合成します。
 
 `koharu-desktop` は最新要求を優先した準備と、厳密な世代のマニフェスト・リソースを管理します。表示ウィンドウの表面は WebView が所有します。
 

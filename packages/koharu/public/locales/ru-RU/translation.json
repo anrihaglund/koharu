@@ -14,7 +14,6 @@
   },
   "canvas": {
     "empty": "Выберите страницу, чтобы начать.",
-    "fit": "Вписать в окно",
     "surface": "Холст Koharu",
     "unavailable": "Холст WebGPU недоступен"
   },
@@ -305,10 +304,8 @@
       "modelLabel": "Модель «{{stage}}»",
       "options": {
         "bubbleThreshold": "Порог пузыря",
-        "negativePrompt": "Негативный промпт",
         "onomatopoeiaThreshold": "Порог звукоподражаний",
         "panelThreshold": "Порог панели",
-        "prompt": "Промпт",
         "textThreshold": "Порог текста"
       },
       "processing": "Обработка",
@@ -387,10 +384,7 @@
       "instructionsPlaceholder": "Необязательные указания для всего проекта",
       "model": "Модель",
       "modelDescription": "Метки провайдеров показывают, где работает модель; подключения настраиваются отдельно.",
-      "modelQuantization": "Квантование модели",
       "output": "Результат",
-      "quantization": "Квантование",
-      "quantizationDescription": "Меньшие форматы используют меньше памяти, обычно за счёт качества.",
       "selectQuantization": "Выбрать квантование",
       "targetLanguageDescription": "Выберите язык, на который нужно перевести текст.",
       "title": "Перевод",

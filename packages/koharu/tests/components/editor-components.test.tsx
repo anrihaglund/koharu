@@ -49,12 +49,8 @@ const nativeWindow = vi.hoisted(() => ({
   startResizeDragging: vi.fn(async () => undefined),
   toggleMaximize: vi.fn(async () => undefined),
 }))
-const nativeOpenUrl = vi.hoisted(() => vi.fn(async () => undefined))
-const nativeGetVersion = vi.hoisted(() => vi.fn(async () => '0.62.0'))
 
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => nativeWindow }))
-vi.mock('@tauri-apps/api/app', () => ({ getVersion: nativeGetVersion }))
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: nativeOpenUrl }))
 
 const emptyCredential = () => ({ configured: false, value: null, clear: false })
 

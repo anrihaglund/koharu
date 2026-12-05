@@ -19,7 +19,7 @@ import {
   selectableLayer,
   translateFrames,
 } from '@/lib/geometry'
-import { pressesSpace } from '@/lib/keyboard'
+import { pressesSpace, releasePointerFocus } from '@/lib/keyboard'
 import {
   pageKey,
   pagesKey,
@@ -337,6 +337,7 @@ export function CanvasWorkspace() {
         !event.shiftKey
       ) {
         event.preventDefault()
+        releasePointerFocus()
         void call(commands.undo)
           .then(() => refresh(projectKey, pagesKey, pageKey))
           .catch(() => undefined)
@@ -349,6 +350,7 @@ export function CanvasWorkspace() {
         event.key.toLowerCase() === 'z'
       ) {
         event.preventDefault()
+        releasePointerFocus()
         void call(commands.redo)
           .then(() => refresh(projectKey, pagesKey, pageKey))
           .catch(() => undefined)
@@ -361,6 +363,7 @@ export function CanvasWorkspace() {
         page
       ) {
         event.preventDefault()
+        releasePointerFocus()
         selectLayers(page.layers.filter(selectableLayer).map((layer) => layer.id))
         return
       }
@@ -370,12 +373,14 @@ export function CanvasWorkspace() {
         state.selectedLayers.length > 0
       ) {
         event.preventDefault()
+        releasePointerFocus()
         void call(commands.deleteLayers, state.selectedLayers)
           .then(() => refresh(projectKey, pagesKey, pageKey))
           .catch(() => undefined)
         return
       }
       if (shortcutEnabled.fit && event.key.toLowerCase() === state.shortcuts.fit) {
+        releasePointerFocus()
         requestCanvasFit()
         return
       }
@@ -384,6 +389,7 @@ export function CanvasWorkspace() {
         page &&
         event.key.toLowerCase() === state.shortcuts.toggle_text
       ) {
+        releasePointerFocus()
         const textGroup = page.layers.find((layer) => isGroupLayer(layer) && layer.role === 'text')
         if (textGroup) {
           void call(commands.setVisibility, [textGroup.id], !textGroup.visibility.visible, null)
@@ -397,6 +403,7 @@ export function CanvasWorkspace() {
         page &&
         event.key.toLowerCase() === state.shortcuts.toggle_cleanup
       ) {
+        releasePointerFocus()
         const cleanup = page.layers.find(
           (layer) => layer.type === 'raster' && layer.kind === 'cleanup',
         )
@@ -408,6 +415,7 @@ export function CanvasWorkspace() {
         return
       }
       if (gestures.cancel_gesture.enabled && event.key === 'Escape') {
+        releasePointerFocus()
         cancelGesture()
         colorSampling?.cancel()
         selectLayers([])
@@ -418,7 +426,10 @@ export function CanvasWorkspace() {
       ).find(
         (action) => shortcutEnabled[action] && state.shortcuts[action] === event.key.toLowerCase(),
       )
-      if (next) setTool(next)
+      if (next) {
+        releasePointerFocus()
+        setTool(next)
+      }
     }
 
     const up = (event: KeyboardEvent) => {

@@ -14,7 +14,6 @@
   },
   "canvas": {
     "empty": "Başlamak için bir sayfa seçin.",
-    "fit": "Pencereye Sığdır",
     "surface": "Koharu tuvali",
     "unavailable": "WebGPU tuvali kullanılamıyor"
   },
@@ -305,10 +304,8 @@
       "modelLabel": "{{stage}} modeli",
       "options": {
         "bubbleThreshold": "Konuşma balonu eşiği",
-        "negativePrompt": "Negatif istem",
         "onomatopoeiaThreshold": "Yansıma eşiği",
         "panelThreshold": "Panel eşiği",
-        "prompt": "İstem",
         "textThreshold": "Metin eşiği"
       },
       "processing": "İşleniyor",
@@ -387,10 +384,7 @@
       "instructionsPlaceholder": "Proje genelinde isteğe bağlı yönergeler",
       "model": "Model",
       "modelDescription": "Sağlayıcı etiketleri her modelin nerede çalıştığını gösterir; bağlantılar ayrı yapılandırılır.",
-      "modelQuantization": "Model niceleme",
       "output": "Çıktı",
-      "quantization": "Niceleme",
-      "quantizationDescription": "Daha küçük biçimler daha az bellek kullanır, ancak genellikle kalite düşer.",
       "selectQuantization": "Niceleme seç",
       "targetLanguageDescription": "Metnin çevrileceği dili seçin.",
       "title": "Çeviri",

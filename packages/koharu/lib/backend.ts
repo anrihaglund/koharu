@@ -29,13 +29,6 @@ export async function call<Args extends unknown[], Result>(
   }
 }
 
-export function dispatch<Args extends unknown[], Result>(
-  command: Command<Args, Result>,
-  ...args: Args
-): void {
-  void call(command, ...args).catch(() => undefined)
-}
-
 export async function refreshPreferences(): Promise<void> {
   const generation = preferencesWriteGeneration
   await preferencesWriteQueue

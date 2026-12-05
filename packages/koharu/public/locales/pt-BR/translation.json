@@ -14,7 +14,6 @@
   },
   "canvas": {
     "empty": "Selecione uma página para começar.",
-    "fit": "Ajustar à janela",
     "surface": "Tela do Koharu",
     "unavailable": "A tela WebGPU não está disponível"
   },
@@ -305,10 +304,8 @@
       "modelLabel": "Modelo de {{stage}}",
       "options": {
         "bubbleThreshold": "Limite de balão",
-        "negativePrompt": "Prompt negativo",
         "onomatopoeiaThreshold": "Limiar de onomatopeias",
         "panelThreshold": "Limite de quadro",
-        "prompt": "Prompt",
         "textThreshold": "Limite de texto"
       },
       "processing": "Processando",
@@ -387,10 +384,7 @@
       "instructionsPlaceholder": "Orientações opcionais para todo o projeto",
       "model": "Modelo",
       "modelDescription": "Os rótulos de provedor indicam onde cada modelo é executado; as conexões são configuradas separadamente.",
-      "modelQuantization": "Quantização do modelo",
       "output": "Saída",
-      "quantization": "Quantização",
-      "quantizationDescription": "Formatos menores usam menos memória, geralmente com perda de qualidade.",
       "selectQuantization": "Selecionar uma quantização",
       "targetLanguageDescription": "Escolha o idioma para o qual o texto será traduzido.",
       "title": "Tradução",

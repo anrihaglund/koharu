@@ -4,7 +4,7 @@ description: '将页面、译文和图像编辑保存在可迁移的 Koharu 项�
 icon: 'folder-open'
 ---
 
-项目保存原图、分析结果、文本、图像编辑和呈现信息。Koharu 将工作写入 `.khrproj` 目录，不会覆盖导入源。
+项目保存原图、分析结果、文本、图像编辑和呈现信息。Koharu 将工作写入单个 `.khr` 文件，不会覆盖导入源。
 
 ## 创建与重新打开
 
@@ -13,12 +13,12 @@ icon: 'folder-open'
 ```text
 Documents/
   Koharu/
-    My Project.khrproj/
+    My Project.khr
 ```
 
 可在这里创建、打开或删除项目。名称不能包含路径分隔符或系统保留字符。关闭当前项目即可返回列表。
 
-<Warning>删除项目会永久移除整个目录，无法用会话撤销恢复。</Warning>
+<Warning>删除项目会永久移除项目文件，无法用会话撤销恢复。</Warning>
 
 ## 导入页面
 
@@ -46,7 +46,7 @@ RAR 压缩包只识别 `.rar` 扩展名，导入 `.cbr` 文件前请先重命名
 
 ## 备份与恢复
 
-关闭项目，再复制**整个** `.khrproj` 目录。状态文件和 blob 缺一不可。恢复时先关闭 Koharu，再将完整目录放回 `Documents/Koharu`。
+关闭项目，再复制它的 `.khr` 文件。状态和所有 blob 都在这个文件里，无需其他文件。恢复时先关闭 Koharu，再将该文件放回 `Documents/Koharu`。
 
 <Note>
   关闭项目会保留最新保存状态，但清空会话内的撤销与重做历史。打开的项目持有独占锁，因此同一项目不能被打开两次。
