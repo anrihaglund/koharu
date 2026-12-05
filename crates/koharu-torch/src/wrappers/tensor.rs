@@ -325,10 +325,18 @@ impl Tensor {
             keep_graph as c_int,
             create_graph as c_int,
         ));
-        Ok(outputs
+        // The shim fills one gradient per input. Wrapping them first means every
+        // non-null one is freed by `Drop` if a null slips through and we bail out.
+        let gradients: Vec<Tensor> = outputs
             .into_iter()
             .map(|c_tensor| Tensor { c_tensor })
-            .collect())
+            .collect();
+        if gradients.iter().any(|gradient| gradient.c_tensor.is_null()) {
+            return Err(TchError::Torch(
+                "run_backward returned a null gradient".to_owned(),
+            ));
+        }
+        Ok(gradients)
     }
 
     pub fn run_backward<T1, T2>(
