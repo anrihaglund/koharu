@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use koharu_rasterizer::{
-    PreparedGlyph, PreparedGlyphRun, PreparedResource, PreparedScene, PreparedSceneCommand,
-    ResourceId,
+    PREPARED_IMAGE_FILL_MAX_SIDE, PreparedGlyph, PreparedGlyphRun, PreparedImageFill,
+    PreparedResource, PreparedScene, PreparedSceneCommand, ResourceId,
 };
 use vello::kurbo::Affine;
 
@@ -14,6 +14,7 @@ use crate::{
     Result as RenderResult, TextAlign, TextLayout, WritingMode,
     bubble::LayoutBox,
     fonts::{Fonts, font_key},
+    images::DecodedImage,
     script::is_chinese_or_japanese_text,
 };
 
@@ -35,6 +36,8 @@ pub(crate) struct TextNodeDescriptor {
     pub(crate) alignment: TextAlign,
     pub(crate) writing_mode: WritingMode,
     pub(crate) foreground_color: [u8; 4],
+    /// An image that paints the glyphs in place of `foreground_color`.
+    pub(crate) fill_blob: Option<koharu_scene::BlobId>,
     pub(crate) stroke: Option<StrokeOptions>,
     pub(crate) line_height: f32,
     pub(crate) letter_spacing: f32,
@@ -73,6 +76,7 @@ pub(crate) struct TextRenderOptions {
     pub padding: f32,
     pub baseline_shift: f32,
     pub stroke: Option<StrokeOptions>,
+    pub fill_image: Option<PreparedImageFill>,
 }
 
 impl Default for TextRenderOptions {
@@ -83,6 +87,7 @@ impl Default for TextRenderOptions {
             padding: 0.0,
             baseline_shift: 0.0,
             stroke: None,
+            fill_image: None,
         }
     }
 }
@@ -128,6 +133,7 @@ impl TextRenderer {
                 GlyphPaint {
                     color: stroke.color,
                     dilation_px: stroke.width_px,
+                    image: None,
                 },
             );
         }
@@ -141,6 +147,7 @@ impl TextRenderer {
             GlyphPaint {
                 color: options.color,
                 dilation_px: 0.0,
+                image: options.fill_image.clone(),
             },
         );
     }
@@ -149,6 +156,7 @@ impl TextRenderer {
         &self,
         descriptor: &TextNodeDescriptor,
         fonts: &Fonts,
+        fill: Option<&DecodedImage>,
     ) -> RenderResult<RenderedTextNode> {
         let is_bubble_text = descriptor.balloon_contour.is_some();
         let frame = LayoutBox {
@@ -247,9 +255,17 @@ impl TextRenderer {
         y += layout.placement_offset_y();
         let transform = Affine::translate((f64::from(x), f64::from(y)));
         let color = descriptor.foreground_color;
+        // The image covers the whole text frame, centered, so the fill stays put as the text
+        // changes. Point text has no frame, so it covers the laid-out text instead.
+        let frame = if descriptor.point_text {
+            (0.0, 0.0, layout.width, layout.height)
+        } else {
+            (-x, -y, descriptor.width, descriptor.height)
+        };
         let mut options = TextRenderOptions {
             color,
             stroke: None,
+            fill_image: fill.and_then(|image| image_fill(image, frame)),
             ..TextRenderOptions::default()
         };
         let mut scene = PreparedScene::default();
@@ -372,10 +388,42 @@ fn placement(rect: LayoutBox, width: f32, height: f32) -> (f32, f32) {
     (x, y)
 }
 
+/// Scales the image to cover `(x, y, width, height)` in the run's local space, centered.
+fn image_fill(
+    image: &DecodedImage,
+    (x, y, width, height): (f32, f32, f32, f32),
+) -> Option<PreparedImageFill> {
+    let side = PREPARED_IMAGE_FILL_MAX_SIDE;
+    if image.width == 0
+        || image.height == 0
+        || image.width > side
+        || image.height > side
+        || !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0)
+    {
+        return None;
+    }
+    let (image_width, image_height) = (f64::from(image.width), f64::from(image.height));
+    let scale = (f64::from(width) / image_width).max(f64::from(height) / image_height);
+    Some(PreparedImageFill {
+        width: image.width,
+        height: image.height,
+        rgba: image.pixels.clone(),
+        transform: [
+            scale,
+            0.0,
+            0.0,
+            scale,
+            f64::from(x) + (f64::from(width) - image_width * scale) / 2.0,
+            f64::from(y) + (f64::from(height) - image_height * scale) / 2.0,
+        ],
+    })
+}
+
 /// Color and outward dilation for one glyph draw pass (border or ordinary fill).
 struct GlyphPaint {
     color: [u8; 4],
     dilation_px: f32,
+    image: Option<PreparedImageFill>,
 }
 
 fn draw_layout(
@@ -439,6 +487,7 @@ fn draw_layout(
                     hint: options.hint_glyphs && paint.dilation_px == 0.0,
                     embolden: [synthetic_bold + paint.dilation_px; 2],
                     color: paint.color,
+                    fill_image: paint.image.clone(),
                     glyphs,
                 }));
             start = end;
@@ -477,6 +526,7 @@ mod tests {
             alignment: TextAlign::Center,
             writing_mode: WritingMode::Horizontal,
             foreground_color: [0, 0, 0, 255],
+            fill_blob: None,
             stroke: None,
             line_height: 1.2,
             letter_spacing: 0.0,
@@ -494,12 +544,19 @@ mod tests {
         // A framed layer fits by its frame; the ceiling bounds huge frames.
         assert_eq!(automatic_maximum(&descriptor, bounds, false), 240.0);
         assert_eq!(automatic_maximum(&descriptor, bounds, true), 240.0);
-        let huge = LayoutBox { width: 2000.0, height: 1500.0, ..bounds };
+        let huge = LayoutBox {
+            width: 2000.0,
+            height: 1500.0,
+            ..bounds
+        };
         assert_eq!(automatic_maximum(&descriptor, huge, false), FIT_CEILING);
 
         let mut point = descriptor.clone();
         point.point_text = true;
-        assert_eq!(automatic_maximum(&point, bounds, false), POINT_DEFAULT_FONT_SIZE);
+        assert_eq!(
+            automatic_maximum(&point, bounds, false),
+            POINT_DEFAULT_FONT_SIZE
+        );
     }
 
     #[test]
@@ -516,7 +573,16 @@ mod tests {
             &mut resources,
             &layout,
             WritingMode::Horizontal,
-            &TextRenderOptions::default(),
+            // An image fill must survive validation, encoding and compilation too.
+            &TextRenderOptions {
+                fill_image: Some(PreparedImageFill {
+                    width: 2,
+                    height: 2,
+                    rgba: Arc::from(vec![255_u8; 16]),
+                    transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                }),
+                ..TextRenderOptions::default()
+            },
             Affine::IDENTITY,
         );
         assert_eq!(resources.len(), 1);

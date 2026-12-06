@@ -221,6 +221,14 @@ function TypeInspector() {
     ? (typography.font_style ?? 'normal')
     : (styles[0] ?? 'normal')
   const weights = usableFontWeights(selectedFamily, style)
+  const fillImage = current?.typography?.fill_image ?? false
+  const toggleFillImage = () => {
+    if (!current) return
+    const action = fillImage ? commands.clearTextFillImage : commands.chooseTextFillImage
+    void call(action, current.id)
+      .then(() => refresh(projectKey, pageKey))
+      .catch(() => undefined)
+  }
   const bold = weight >= 600
   const boldAvailable = bold || weights.some((value) => value >= 600)
   const italicStyle: FontStyle | undefined = styles.includes('italic')
@@ -288,7 +296,7 @@ function TypeInspector() {
           </InspectorField>
         </div>
 
-        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5'>
+        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_6.5rem] gap-1.5'>
           <InspectorField label={t('inspector.size')}>
             {/* Keyed by layer so an uncommitted size draft never carries over
                 when canvas-click selection swaps layers inside one batched
@@ -309,7 +317,7 @@ function TypeInspector() {
             />
           </InspectorField>
           <InspectorField label={t('inspector.style')}>
-            <div className='grid h-6 grid-cols-2 rounded-md border border-input bg-background p-px'>
+            <div className='grid h-6 grid-cols-3 rounded-md border border-input bg-background p-px'>
               {(
                 [
                   ['bold', 'B', t('inspector.bold'), bold, boldAvailable, toggleBold, 'font-bold'],
@@ -338,6 +346,18 @@ function TypeInspector() {
                   {glyph}
                 </button>
               ))}
+              <button
+                type='button'
+                aria-label={fillImage ? t('inspector.removeFillImage') : t('inspector.fillImage')}
+                title={fillImage ? t('inspector.removeFillImage') : t('inspector.fillImage')}
+                aria-pressed={fillImage}
+                disabled={disabled}
+                data-active={fillImage}
+                className='grid place-items-center rounded-[4px] text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                onClick={toggleFillImage}
+              >
+                <ImageIcon className='size-3.5' />
+              </button>
             </div>
           </InspectorField>
         </div>

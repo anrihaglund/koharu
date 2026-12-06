@@ -3,7 +3,8 @@ use koharu_desktop::{CanvasState, Desktop};
 use koharu_scene::EntityId;
 use serde::Deserialize;
 use specta::Type;
-use tauri::State;
+use tauri::{State, WebviewWindow};
+use tauri_runtime_cef::CefRuntime;
 
 use super::{
     ChannelExt as _, Error,
@@ -351,6 +352,103 @@ pub(crate) async fn redo(
         let project = project.as_mut().context("no project is open")?;
         let commit = project.redo().await?;
         project.reconcile_page();
+        (commit, project.active_page())
+    };
+    let canvas = synchronize_canvas(&desktop, &commit, page).await?;
+    canvas_channel.channel.publish(canvas);
+    Ok(())
+}
+
+/// The longest side a fill image keeps; the pixels travel inside every text layer's scene.
+const FILL_IMAGE_MAX_SIDE: u32 = 1024;
+
+fn prepare_fill_image(path: &std::path::Path) -> anyhow::Result<(Vec<u8>, u32, u32)> {
+    use image::{
+        ExtendedColorType, ImageEncoder as _,
+        codecs::png::{CompressionType, FilterType, PngEncoder},
+        imageops::FilterType as ResizeFilter,
+    };
+    let mut image = image::open(path)
+        .with_context(|| format!("failed to read {}", path.display()))?
+        .into_rgba8();
+    if image.width().max(image.height()) > FILL_IMAGE_MAX_SIDE {
+        let scale = f64::from(FILL_IMAGE_MAX_SIDE) / f64::from(image.width().max(image.height()));
+        let width = ((f64::from(image.width()) * scale).round() as u32).max(1);
+        let height = ((f64::from(image.height()) * scale).round() as u32).max(1);
+        image = image::imageops::resize(&image, width, height, ResizeFilter::Lanczos3);
+    }
+    let mut bytes = Vec::new();
+    PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Adaptive)
+        .write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            ExtendedColorType::Rgba8,
+        )?;
+    Ok((bytes, image.width(), image.height()))
+}
+
+#[tracing::instrument(
+    target = "koharu_metrics",
+    name = "text_fill_image_chosen",
+    skip_all,
+    fields(origin = "user")
+)]
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn choose_text_fill_image(
+    window: WebviewWindow<CefRuntime>,
+    layer: EntityId,
+    desktop: State<'_, Desktop>,
+    project: State<'_, CurrentProject>,
+    canvas_channel: State<'_, CanvasChannel>,
+) -> Result<(), Error> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter(
+            "Images",
+            &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"],
+        )
+        .set_parent(&window)
+        .pick_file()
+        .await
+    else {
+        return Ok(());
+    };
+    let path = file.path().to_owned();
+    let image = tokio::task::spawn_blocking(move || prepare_fill_image(&path))
+        .await
+        .context("fill image task failed")??;
+    let (commit, page) = {
+        let mut project = project.project.lock().await;
+        let project = project.as_mut().context("no project is open")?;
+        let commit = project.set_text_fill(layer, Some(image)).await?;
+        project.record_commit(&commit);
+        (commit, project.active_page())
+    };
+    let canvas = synchronize_canvas(&desktop, &commit, page).await?;
+    canvas_channel.channel.publish(canvas);
+    Ok(())
+}
+
+#[tracing::instrument(
+    target = "koharu_metrics",
+    name = "text_fill_image_cleared",
+    skip_all,
+    fields(origin = "user")
+)]
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn clear_text_fill_image(
+    layer: EntityId,
+    desktop: State<'_, Desktop>,
+    project: State<'_, CurrentProject>,
+    canvas_channel: State<'_, CanvasChannel>,
+) -> Result<(), Error> {
+    let (commit, page) = {
+        let mut project = project.project.lock().await;
+        let project = project.as_mut().context("no project is open")?;
+        let commit = project.set_text_fill(layer, None).await?;
+        project.record_commit(&commit);
         (commit, project.active_page())
     };
     let canvas = synchronize_canvas(&desktop, &commit, page).await?;

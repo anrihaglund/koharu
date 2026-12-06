@@ -458,6 +458,7 @@ function ShortcutPreferences({
           [
             ['select', 'settings.shortcuts.select'],
             ['text', 'settings.shortcuts.toolText'],
+            ['ocr_box', 'settings.shortcuts.ocrBox'],
             ['draw', 'settings.shortcuts.draw'],
             ['eraser', 'settings.shortcuts.eraser'],
             ['color_picker', 'settings.shortcuts.colorPicker'],

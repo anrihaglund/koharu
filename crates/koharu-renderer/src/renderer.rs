@@ -49,6 +49,8 @@ const MAX_SURFACE_DIMENSION: u32 = 32_768;
 const MAX_SURFACE_PIXELS: u64 = 268_435_456;
 const DEFAULT_RETAINED_NODES: usize = 2_048;
 const MAX_RESOURCE_READS: usize = 8;
+use koharu_scene::{TEXT_FILL_EXTENSION, TEXT_FILL_ROLE};
+
 const ASSETS_KIND: &str = "dev.koharu.assets";
 const MINIMUM_FONT_SIZE: f32 = 9.0;
 
@@ -291,7 +293,7 @@ impl Renderer {
             .iter()
             .filter_map(|(_, descriptor)| match descriptor {
                 NodeDescriptor::Image(image) => Some(image.blob),
-                NodeDescriptor::Text(_) => None,
+                NodeDescriptor::Text(text) => text.fill_blob,
             })
             .collect::<BTreeSet<_>>();
         let images = Arc::new(self.load_images(snapshot, image_ids).await?);
@@ -793,6 +795,20 @@ impl Traversal<'_> {
         for family in preferred_font.iter().chain(font_families.iter()) {
             dependencies.insert(RenderDependency::Font(family.clone()));
         }
+        let fill_blob = if typography
+            .as_ref()
+            .and_then(|value| value.extensions.get(TEXT_FILL_EXTENSION))
+            .is_some_and(|value| value.starts_with("image"))
+        {
+            self.snapshot
+                .asset(entity, &AssetRole::new(TEXT_FILL_ROLE)?)?
+                .map(|asset| asset.blob)
+        } else {
+            None
+        };
+        if let Some(blob) = fill_blob {
+            dependencies.insert(RenderDependency::Blob(blob));
+        }
         let is_bubble = balloon_contour.is_some();
         let descriptor = TextNodeDescriptor {
             entity,
@@ -817,6 +833,7 @@ impl Traversal<'_> {
                 .as_ref()
                 .and_then(|value| value.color)
                 .unwrap_or([0, 0, 0, 255]),
+            fill_blob,
             stroke: resolve_stroke(typography.as_ref()),
             line_height: 1.2,
             letter_spacing: 0.0,
@@ -1160,7 +1177,11 @@ fn build_node(
             })
         }
         NodeDescriptor::Text(text) => {
-            let rendered = TextRenderer::new().render_descriptor(text, fonts)?;
+            let fill = text
+                .fill_blob
+                .and_then(|blob| images.get(&blob))
+                .map(|image| &**image);
+            let rendered = TextRenderer::new().render_descriptor(text, fonts, fill)?;
             Ok(RetainedNode {
                 descriptor,
                 scene: rendered.scene,
