@@ -181,7 +181,13 @@ impl Model {
             .await?
             .ok_or_else(|| anyhow!("page {page} has no source image"))?;
         let output = self.detect(image.clone()).await?;
-        build_patch(&input, &image, output, &generation(PRODUCER, HIGHRES_MODEL_ID)?).await
+        build_patch(
+            &input,
+            &image,
+            output,
+            &generation(PRODUCER, HIGHRES_MODEL_ID)?,
+        )
+        .await
     }
 
     async fn detect(&self, image: Arc<DynamicImage>) -> Result<PageDetections> {
@@ -398,43 +404,8 @@ async fn write_page(
         width: image_width,
         height: image_height,
     };
-    // The bubble indices run parallel to the detections and refer to ranks in
-    // the bubble sub-list, so a crop filter must remap them over what it keeps.
-    let original_ranks: Vec<Option<usize>> =
-        retained_bubble_ranks(&detections).collect();
     if let Some(region) = input.region {
-        let kept: Vec<usize> = detections
-            .iter()
-            .enumerate()
-            .filter(|(_, detection)| intersects(detection.bbox, region))
-            .map(|(index, _)| index)
-            .collect();
-        let mut new_rank = 0usize;
-        let mut remap = std::collections::HashMap::new();
-        for &index in &kept {
-            if detections[index].label == "bubble" {
-                remap.insert(original_ranks[index].expect("bubble has a rank"), new_rank);
-                new_rank += 1;
-            }
-        }
-        detections = kept
-            .iter()
-            .map(|&index| detections[index].clone())
-            .collect();
-        bubbles = kept
-            .iter()
-            .map(|&index| {
-                if detections[index].label == "bubble" {
-                    // A bubble detection holds no bubble reference of its own.
-                    return None;
-                }
-                // A kept lettering follows its bubble only when that bubble
-                // also survived the filter; otherwise the containment search
-                // takes over.
-                bubbles[index]
-                    .and_then(|rank| remap.get(&rank).copied())
-            })
-            .collect();
+        (detections, bubbles) = crop_to_region(detections, bubbles, region);
     }
     let image = image.to_rgb8();
     let regions = write_regions(
@@ -454,10 +425,50 @@ async fn write_page(
         .context("failed to write detection masks")
 }
 
+/// Keeps the detections that touch `region`. The bubble indices run parallel to the
+/// detections and refer to ranks in the bubble sub-list, so they are remapped over
+/// what is kept.
+fn crop_to_region(
+    detections: Vec<Detection>,
+    bubbles: Vec<Option<usize>>,
+    region: crate::Bounds,
+) -> (Vec<Detection>, Vec<Option<usize>>) {
+    let original_ranks: Vec<Option<usize>> = retained_bubble_ranks(&detections).collect();
+    let kept: Vec<usize> = detections
+        .iter()
+        .enumerate()
+        .filter(|(_, detection)| intersects(detection.bbox, region))
+        .map(|(index, _)| index)
+        .collect();
+    let mut new_rank = 0usize;
+    let mut remap = std::collections::HashMap::new();
+    for &index in &kept {
+        if detections[index].label == "bubble" {
+            remap.insert(original_ranks[index].expect("bubble has a rank"), new_rank);
+            new_rank += 1;
+        }
+    }
+    let cropped_bubbles = kept
+        .iter()
+        .map(|&index| {
+            if detections[index].label == "bubble" {
+                // A bubble detection holds no bubble reference of its own.
+                return None;
+            }
+            // A kept lettering follows its bubble only when that bubble also
+            // survived the filter; otherwise the containment search takes over.
+            bubbles[index].and_then(|rank| remap.get(&rank).copied())
+        })
+        .collect();
+    let cropped = kept
+        .iter()
+        .map(|&index| detections[index].clone())
+        .collect();
+    (cropped, cropped_bubbles)
+}
+
 /// Each bubble detection's rank among the bubble detections, in order.
-fn retained_bubble_ranks(
-    detections: &[Detection],
-) -> impl Iterator<Item = Option<usize>> + '_ {
+fn retained_bubble_ranks(detections: &[Detection]) -> impl Iterator<Item = Option<usize>> + '_ {
     let mut rank = 0usize;
     detections.iter().map(move |detection| {
         if detection.label == "bubble" {
@@ -699,10 +710,7 @@ struct MaskPixel {
 // projection-profile sharpness supplies the line axis. Whole-block PCA is
 // deliberately avoided because a tall multiline horizontal block otherwise
 // looks vertical.
-fn infer_typography(
-    image: &RgbImage,
-    detection: &Detection,
-) -> Option<InferredTypography> {
+fn infer_typography(image: &RgbImage, detection: &Detection) -> Option<InferredTypography> {
     let mask = &detection.mask;
     let width = image.width();
     let height = image.height();
@@ -1814,11 +1822,7 @@ fn intersects([left, top, right, bottom]: [f32; 4], region: crate::Bounds) -> bo
         && bottom > region.y as f32
 }
 
-fn mask_containment(
-    container: &Mask,
-    value: &Mask,
-    bounds: [f32; 4],
-) -> f32 {
+fn mask_containment(container: &Mask, value: &Mask, bounds: [f32; 4]) -> f32 {
     if !valid_mask(container) || !valid_mask(value) {
         return 0.0;
     }
@@ -1875,14 +1879,14 @@ mod tests {
         TextLayout, TextLayoutKind, TextRegion, Typography, WritingMode,
     };
 
-    use crate::stages::KoharuLayoutHighresConfig;
     use super::{
         DIALOGUE_MASK_CONTAINMENT_THRESHOLD, DetectedRegion, DetectedText, Detection,
         DetectionModel, ImageSize, Mask, MaskPixel, PageRegions, Processor, RegionOutput,
         StageInput, StageProcessor, closed_mask_for, color_palette, generation, infer_typography,
-        link_dialogue_regions, mask_containment, mask_for, mask_geometry,
-        normalize_text_color, write_region,
+        link_dialogue_regions, mask_containment, mask_for, mask_geometry, normalize_text_color,
+        write_region,
     };
+    use crate::stages::KoharuLayoutHighresConfig;
 
     #[test]
     fn out_of_range_thresholds_fall_back_to_the_model_defaults() {
@@ -2106,11 +2110,7 @@ mod tests {
         )
     }
 
-    fn outlined_text(
-        stroke_width: u32,
-        fill: [u8; 3],
-        stroke: [u8; 3],
-    ) -> (RgbImage, Detection) {
+    fn outlined_text(stroke_width: u32, fill: [u8; 3], stroke: [u8; 3]) -> (RgbImage, Detection) {
         outlined_text_on_background(stroke_width, fill, stroke, [16, 24, 88])
     }
 
@@ -2151,6 +2151,54 @@ mod tests {
                 },
             },
         )
+    }
+
+    fn detection_at(label: &str, bbox: [f32; 4]) -> Detection {
+        Detection {
+            label: label.to_owned(),
+            score: 1.0,
+            bbox,
+            mask: Mask {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                pixels: Vec::new().into(),
+            },
+            area: 0,
+        }
+    }
+
+    #[test]
+    fn cropping_to_a_region_keeps_bubble_links_and_does_not_index_past_the_kept_list() {
+        // Sixteen detections, with only the last three touching the region: the kept
+        // list is far shorter than the original indices that point into it.
+        let mut detections = (0..13)
+            .map(|index| {
+                detection_at(
+                    "text",
+                    [index as f32 * 10.0, 0.0, index as f32 * 10.0 + 5.0, 5.0],
+                )
+            })
+            .collect::<Vec<_>>();
+        detections.push(detection_at("bubble", [500.0, 500.0, 600.0, 600.0]));
+        detections.push(detection_at("text", [510.0, 510.0, 520.0, 520.0]));
+        detections.push(detection_at("text", [0.0, 700.0, 10.0, 710.0]));
+        let mut bubbles = vec![None; 16];
+        bubbles[14] = Some(0);
+        bubbles[15] = Some(0);
+        let region = crate::Bounds {
+            x: 490.0,
+            y: 490.0,
+            width: 200.0,
+            height: 200.0,
+        };
+
+        let (kept, bubbles) = crop_to_region(detections, bubbles, region);
+
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[0].label, "bubble");
+        assert_eq!(bubbles, vec![None, Some(0)]);
     }
 
     fn region_masked_text(fill: [u8; 3], background: [u8; 3]) -> (RgbImage, Detection) {
@@ -2260,7 +2308,8 @@ mod tests {
         let mut layer = None;
         let patch = snapshot
             .patch(|edit| {
-                let output = write_region(edit, page, &detection, inferred, None, &generation).unwrap();
+                let output =
+                    write_region(edit, page, &detection, inferred, None, &generation).unwrap();
                 let RegionOutput::Text(text) = output else {
                     panic!("expected a text region");
                 };
