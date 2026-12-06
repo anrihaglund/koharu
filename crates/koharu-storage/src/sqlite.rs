@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS blobs(
   hash TEXT PRIMARY KEY,
   bytes BLOB NOT NULL
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS meta(
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
 ";
 
 /// How long opening keeps retrying a project another connection holds. A
@@ -159,9 +163,36 @@ impl Database {
                 u32::try_from(version).unwrap_or(u32::MAX),
             ));
         }
+        // Containers written before the `meta` table existed gain it here;
+        // every statement in `SCHEMA` is `IF NOT EXISTS`.
+        connection.execute_batch(SCHEMA).map_err(Error::from)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
+    }
+
+    /// A project-level setting that lives outside the scene (and its undo
+    /// history), or `None` if it was never set.
+    pub(crate) fn meta(&self, key: &str) -> Result<Option<String>> {
+        self.connection
+            .lock()
+            .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(Error::from)
+    }
+
+    pub(crate) fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.connection
+            .lock()
+            .execute(
+                "INSERT INTO meta(key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = ?2",
+                params![key, value],
+            )
+            .map(drop)
+            .map_err(Error::from)
     }
 
     /// The persisted head, or `None` before the first save.

@@ -77,6 +77,8 @@ pub fn bindings() -> tauri_specta::Builder<tauri_runtime_cef::CefRuntime> {
             editing::set_typography,
             editing::choose_text_fill_image,
             editing::clear_text_fill_image,
+            editing::get_recent_colors,
+            editing::remember_recent_color,
             editing::set_geometry,
             editing::set_visibility,
             editing::delete_layers,

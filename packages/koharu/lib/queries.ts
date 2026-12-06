@@ -18,6 +18,8 @@ export const pagesKey = ['pages'] as const
 export const pageKey = ['page'] as const
 export const preparedPageKey = (page: string) => ['prepared-page', page] as const
 export const fontsKey = ['fonts'] as const
+export const recentColorsKey = (project: string | undefined) =>
+  ['recent-colors', project ?? null] as const
 
 const projectQuery = queryOptions({
   queryKey: projectKey,
@@ -64,6 +66,28 @@ export function usePages(enabled = true) {
 
 export function usePage(enabled = true) {
   return useQuery({ ...pageQuery, enabled })
+}
+
+/** The open project's colour history (kept in its `.khr`), newest first. */
+export function useRecentColors() {
+  const project = useProject().data?.name
+  const key = recentColorsKey(project)
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => call(commands.getRecentColors),
+    enabled: project !== undefined,
+  })
+  const remember = (color: string) => {
+    if (project === undefined) return
+    const normalized = color.toUpperCase()
+    if (!/^#[0-9A-F]{6}([0-9A-F]{2})?$/.test(normalized)) return
+    const previous = queryClient.getQueryData<string[]>(key) ?? []
+    queryClient.setQueryData(key, [normalized, ...previous.filter((c) => c !== normalized)].slice(0, 8))
+    void call(commands.rememberRecentColor, normalized)
+      .then((colors) => queryClient.setQueryData(key, colors))
+      .catch(() => void queryClient.invalidateQueries({ queryKey: key }))
+  }
+  return { colors: query.data ?? [], remember }
 }
 
 export function useFonts(enabled = true) {

@@ -6,6 +6,11 @@ import { ColorSamplingProvider, useColorSampling } from '@/components/controls/C
 import { ColorWell } from '@/components/controls/ColorWell'
 import { useKoharuStore } from '@/lib/store'
 
+// The colour history is the open project's; these tests have no project.
+vi.mock('@/lib/queries', () => ({
+  useRecentColors: () => ({ colors: [], remember: vi.fn() }),
+}))
+
 describe('canvas color sampling', () => {
   beforeEach(() => useKoharuStore.setState({ tool: 'text' }))
 

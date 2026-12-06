@@ -6,7 +6,7 @@ import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { useTranslation } from 'react-i18next'
 
 import { useColorSampling } from '@/components/controls/ColorSampling'
-import { useKoharuStore } from '@/lib/store'
+import { useRecentColors } from '@/lib/queries'
 import { Button } from '@koharu/ui/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@koharu/ui/components/popover'
 import { cn } from '@koharu/ui/lib/utils'
@@ -45,8 +45,7 @@ export function ColorWell(props: ColorWellProps) {
   const [open, setOpen] = useState(false)
   const sampling = useColorSampling()
   const accessibleLabel = label ?? t('colorPicker.brushColor')
-  const recentColors = useKoharuStore((state) => state.recentColors)
-  const rememberRecentColor = useKoharuStore((state) => state.rememberRecentColor)
+  const { colors: recentColors, remember: rememberRecentColor } = useRecentColors()
 
   useEffect(() => {
     if (value === null) {
@@ -61,8 +60,8 @@ export function ColorWell(props: ColorWellProps) {
     const normalized = normalize(color)
     setDraft(normalized)
     setTransparent(false)
-    // A complete colour is recalled by every well; partial codes are ignored
-    // by the store (upstream 0.90.0's recent colours).
+    // A complete colour is recalled by every well of the open project; partial
+    // codes are ignored by the backend.
     rememberRecentColor(normalized)
     if (props.allowTransparent) props.onChange(normalized)
     else props.onChange(normalized)
@@ -154,7 +153,7 @@ export function ColorWell(props: ColorWellProps) {
             <Button
               type='button'
               size='icon'
-              variant={image.active ? 'secondary' : 'outline'}
+              variant={image.active ? 'default' : 'outline'}
               aria-label={image.label}
               title={image.label}
               aria-pressed={image.active}
