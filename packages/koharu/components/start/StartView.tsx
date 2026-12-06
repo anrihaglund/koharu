@@ -1,6 +1,6 @@
 'use client'
 
-import { Folder, FolderPlus, Plus, Settings, Trash2 } from 'lucide-react'
+import { Copy, Folder, FolderPlus, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -31,6 +31,7 @@ export function StartView() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState<string | null>('list')
   const [projectToDelete, setProjectToDelete] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<{ name: string; value: string } | null>(null)
 
   const reload = useCallback(async () => {
     setBusy('list')
@@ -65,6 +66,35 @@ export function StartView() {
     try {
       await call(commands.openProject, projectName)
       await refresh(projectKey, pagesKey, pageKey)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const renameProject = async () => {
+    if (!renaming || busy) return
+    const { name: from } = renaming
+    const next = renaming.value.trim()
+    if (!next || next === from) {
+      setRenaming(null)
+      return
+    }
+    setBusy(from)
+    try {
+      await call(commands.renameProject, from, next)
+      setRenaming(null)
+      await reload()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const duplicateProject = async (projectName: string) => {
+    if (busy) return
+    setBusy(projectName)
+    try {
+      await call(commands.duplicateProject, projectName)
+      await reload()
     } finally {
       setBusy(null)
     }
@@ -210,24 +240,78 @@ export function StartView() {
                           key={project.name}
                           className='group flex min-w-0 items-center rounded-lg hover:bg-foreground/[0.045]'
                         >
-                          <button
+                          {renaming?.name === project.name ? (
+                            <div className='flex min-w-0 flex-1 items-center gap-3 px-3 py-2'>
+                              <span className='grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground'>
+                                <Folder className='size-4' />
+                              </span>
+                              <Input
+                                autoFocus
+                                value={renaming.value}
+                                aria-label={t('start.renameLabel', { name: project.name })}
+                                autoComplete='off'
+                                disabled={busy !== null}
+                                className='h-8 min-w-0 bg-background text-[11px]'
+                                onFocus={(event) => event.currentTarget.select()}
+                                onChange={(event) =>
+                                  setRenaming({ name: project.name, value: event.target.value })
+                                }
+                                onBlur={() => {
+                                  if (busy === null) setRenaming(null)
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') {
+                                    event.preventDefault()
+                                    void renameProject().catch(() => undefined)
+                                  } else if (event.key === 'Escape') {
+                                    event.preventDefault()
+                                    setRenaming(null)
+                                  }
+                                }}
+                              />
+                            </div>
+                          ) : (
+                            <button
+                              type='button'
+                              className='flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+                              onClick={() => void openProject(project.name).catch(() => undefined)}
+                              disabled={busy !== null}
+                            >
+                              <span className='grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground'>
+                                <Folder className='size-4' />
+                              </span>
+                              <span className='min-w-0'>
+                                <span className='block truncate text-[11px] font-medium'>
+                                  {project.name}
+                                </span>
+                                <span className='mt-0.5 block text-[9px] text-muted-foreground'>
+                                  {t('start.projectKind')}
+                                </span>
+                              </span>
+                            </button>
+                          )}
+                          <Button
                             type='button'
-                            className='flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
-                            onClick={() => void openProject(project.name).catch(() => undefined)}
+                            size='icon-sm'
+                            variant='ghost'
+                            className='size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100'
+                            aria-label={t('start.renameLabel', { name: project.name })}
+                            onClick={() => setRenaming({ name: project.name, value: project.name })}
                             disabled={busy !== null}
                           >
-                            <span className='grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground'>
-                              <Folder className='size-4' />
-                            </span>
-                            <span className='min-w-0'>
-                              <span className='block truncate text-[11px] font-medium'>
-                                {project.name}
-                              </span>
-                              <span className='mt-0.5 block text-[9px] text-muted-foreground'>
-                                {t('start.projectKind')}
-                              </span>
-                            </span>
-                          </button>
+                            <Pencil className='size-3.5' />
+                          </Button>
+                          <Button
+                            type='button'
+                            size='icon-sm'
+                            variant='ghost'
+                            className='size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100'
+                            aria-label={t('start.copyLabel', { name: project.name })}
+                            onClick={() => void duplicateProject(project.name).catch(() => undefined)}
+                            disabled={busy !== null}
+                          >
+                            <Copy className='size-3.5' />
+                          </Button>
                           <Button
                             type='button'
                             size='icon-sm'

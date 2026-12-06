@@ -126,6 +126,7 @@
     "alignment": "对齐",
     "auto": "自动",
     "autoFit": "自动适配",
+    "bold": "粗体",
     "border": "描边",
     "borderColor": "描边颜色",
     "borderWidth": "描边宽度",
@@ -136,15 +137,9 @@
     "direction": "方向",
     "font": "字体",
     "fontSize": "字体大小",
-    "fontStyle": "字体样式",
-    "fontStyles": {
-      "italic": "斜体",
-      "normal": "常规",
-      "oblique": "倾斜"
-    },
-    "fontWeight": "字体粗细",
     "horizontal": "横排",
     "increaseBorderWidth": "增大描边宽度",
+    "italic": "斜体",
     "placement": "位置",
     "resetAutoFit": "重置为自动适配",
     "selectPage": "选择一个页面以检查其图层。",
@@ -157,7 +152,6 @@
     "type": "排版",
     "unplaced": "未放置",
     "vertical": "竖排",
-    "weight": "字重",
     "width": "宽度"
   },
   "languages": {
@@ -406,6 +400,7 @@
     }
   },
   "start": {
+    "copyLabel": "复制 {{name}}",
     "create": "创建",
     "deleteAction": "删除项目",
     "deleteDescription": "这将永久删除“{{name}}”及其所有页面。此操作无法撤销。",
@@ -422,6 +417,7 @@
     "projectList": "项目",
     "projectName": "项目名称",
     "projectNamePlaceholder": "我的新项目",
+    "renameLabel": "重命名 {{name}}",
     "storageHint": "项目存储在本地“文档”文件夹中。",
     "title": "项目",
     "yourProjects": "你的项目"

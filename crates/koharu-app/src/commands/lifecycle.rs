@@ -315,6 +315,57 @@ pub(crate) async fn delete_project(
     name: String,
     handle: AppHandle<CefRuntime>,
 ) -> std::result::Result<(), Error> {
+    close_if_active(&handle, &name).await?;
+    let library = handle.state::<ProjectLibrary>().inner().clone();
+    tokio::task::spawn_blocking(move || library.delete(&name))
+        .await
+        .context("project deletion task failed")??;
+    Ok(())
+}
+
+#[tracing::instrument(
+    target = "koharu_metrics",
+    name = "project_renamed",
+    skip_all,
+    fields(origin = "user")
+)]
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn rename_project(
+    name: String,
+    new_name: String,
+    handle: AppHandle<CefRuntime>,
+) -> std::result::Result<(), Error> {
+    close_if_active(&handle, &name).await?;
+    let library = handle.state::<ProjectLibrary>().inner().clone();
+    tokio::task::spawn_blocking(move || library.rename(&name, &new_name))
+        .await
+        .context("project rename task failed")??;
+    Ok(())
+}
+
+#[tracing::instrument(
+    target = "koharu_metrics",
+    name = "project_duplicated",
+    skip_all,
+    fields(origin = "user")
+)]
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn duplicate_project(
+    name: String,
+    handle: AppHandle<CefRuntime>,
+) -> std::result::Result<String, Error> {
+    close_if_active(&handle, &name).await?;
+    let library = handle.state::<ProjectLibrary>().inner().clone();
+    Ok(tokio::task::spawn_blocking(move || library.duplicate(&name))
+        .await
+        .context("project copy task failed")??)
+}
+
+/// An open project holds its file locked, so it closes before the file is
+/// deleted, renamed or copied.
+async fn close_if_active(handle: &AppHandle<CefRuntime>, name: &str) -> Result<()> {
     let active = handle
         .state::<CurrentProject>()
         .project
@@ -323,12 +374,8 @@ pub(crate) async fn delete_project(
         .as_ref()
         .is_some_and(|project| project.name == name);
     if active {
-        close_current_project(&handle).await?;
+        close_current_project(handle).await?;
     }
-    let library = handle.state::<ProjectLibrary>().inner().clone();
-    tokio::task::spawn_blocking(move || library.delete(&name))
-        .await
-        .context("project deletion task failed")??;
     Ok(())
 }
 

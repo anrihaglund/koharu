@@ -100,4 +100,38 @@ describe('StartView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete project' }))
     await waitFor(() => expect(remove).toHaveBeenCalledWith('Blue Archive'))
   })
+
+  it('renames a project inline', async () => {
+    vi.spyOn(commands, 'listProjects')
+      .mockResolvedValueOnce([{ name: 'Blue Archive' }])
+      .mockResolvedValueOnce([{ name: 'Volume 2' }])
+    const rename = vi.spyOn(commands, 'renameProject').mockResolvedValue(null)
+    render(<StartView />)
+
+    const button = await screen.findByRole('button', { name: 'Rename Blue Archive' })
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+
+    const input = await screen.findByRole('textbox', { name: 'Rename Blue Archive' })
+    fireEvent.change(input, { target: { value: 'Volume 2' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() => expect(rename).toHaveBeenCalledWith('Blue Archive', 'Volume 2'))
+    expect(await screen.findByText('Volume 2')).toBeInTheDocument()
+  })
+
+  it('copies a project', async () => {
+    vi.spyOn(commands, 'listProjects')
+      .mockResolvedValueOnce([{ name: 'Blue Archive' }])
+      .mockResolvedValueOnce([{ name: 'Blue Archive' }, { name: 'Blue Archive copy' }])
+    const duplicate = vi.spyOn(commands, 'duplicateProject').mockResolvedValue('Blue Archive copy')
+    render(<StartView />)
+
+    const button = await screen.findByRole('button', { name: 'Copy Blue Archive' })
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+
+    await waitFor(() => expect(duplicate).toHaveBeenCalledWith('Blue Archive'))
+    expect(await screen.findByText('Blue Archive copy')).toBeInTheDocument()
+  })
 })

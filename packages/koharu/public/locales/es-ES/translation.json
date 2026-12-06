@@ -126,6 +126,7 @@
     "alignment": "Alineación",
     "auto": "Automático",
     "autoFit": "Ajuste automático",
+    "bold": "Negrita",
     "border": "Contorno",
     "borderColor": "Color del contorno",
     "borderWidth": "Ancho del contorno",
@@ -136,15 +137,9 @@
     "direction": "Dirección",
     "font": "Fuente",
     "fontSize": "Tamaño de fuente",
-    "fontStyle": "Estilo de fuente",
-    "fontStyles": {
-      "italic": "Cursiva",
-      "normal": "Regular",
-      "oblique": "Oblicua"
-    },
-    "fontWeight": "Grosor de fuente",
     "horizontal": "Horizontal",
     "increaseBorderWidth": "Aumentar ancho del contorno",
+    "italic": "Cursiva",
     "placement": "Colocación",
     "resetAutoFit": "Restablecer ajuste automático",
     "selectPage": "Selecciona una página para inspeccionar sus capas.",
@@ -157,7 +152,6 @@
     "type": "Tipografía",
     "unplaced": "Sin colocar",
     "vertical": "Vertical",
-    "weight": "Peso",
     "width": "Anchura"
   },
   "languages": {
@@ -406,6 +400,7 @@
     }
   },
   "start": {
+    "copyLabel": "Copiar {{name}}",
     "create": "Crear",
     "deleteAction": "Eliminar proyecto",
     "deleteDescription": "Esto elimina permanentemente “{{name}}” y todas sus páginas. Esta acción no se puede deshacer.",
@@ -422,6 +417,7 @@
     "projectList": "Proyectos",
     "projectName": "Nombre del proyecto",
     "projectNamePlaceholder": "Mi nuevo proyecto",
+    "renameLabel": "Renombrar {{name}}",
     "storageHint": "Los proyectos se guardan localmente en tu carpeta Documentos.",
     "title": "Proyectos",
     "yourProjects": "Tus proyectos"

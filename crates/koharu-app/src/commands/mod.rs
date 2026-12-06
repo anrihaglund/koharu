@@ -64,6 +64,8 @@ pub fn bindings() -> tauri_specta::Builder<tauri_runtime_cef::CefRuntime> {
             lifecycle::create_project,
             lifecycle::open_project,
             lifecycle::delete_project,
+            lifecycle::rename_project,
+            lifecycle::duplicate_project,
             lifecycle::close_project,
             lifecycle::import,
             lifecycle::select_page,

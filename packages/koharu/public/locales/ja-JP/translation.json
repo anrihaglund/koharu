@@ -126,6 +126,7 @@
     "alignment": "文字揃え",
     "auto": "自動",
     "autoFit": "自動フィット",
+    "bold": "太字",
     "border": "縁取り",
     "borderColor": "縁取りの色",
     "borderWidth": "縁取り幅",
@@ -136,15 +137,9 @@
     "direction": "方向",
     "font": "フォント",
     "fontSize": "フォントサイズ",
-    "fontStyle": "フォントスタイル",
-    "fontStyles": {
-      "italic": "斜体",
-      "normal": "標準",
-      "oblique": "オブリーク"
-    },
-    "fontWeight": "フォントの太さ",
     "horizontal": "横書き",
     "increaseBorderWidth": "縁取り幅を拡大",
+    "italic": "斜体",
     "placement": "配置",
     "resetAutoFit": "自動調整に戻す",
     "selectPage": "ページを選択してレイヤーを確認します。",
@@ -157,7 +152,6 @@
     "type": "タイポグラフィ",
     "unplaced": "未配置",
     "vertical": "縦書き",
-    "weight": "太さ",
     "width": "幅"
   },
   "languages": {
@@ -406,6 +400,7 @@
     }
   },
   "start": {
+    "copyLabel": "{{name}} をコピー",
     "create": "作成",
     "deleteAction": "プロジェクトを削除",
     "deleteDescription": "「{{name}}」とその全ページを完全に削除します。この操作は元に戻せません。",
@@ -422,6 +417,7 @@
     "projectList": "プロジェクト",
     "projectName": "プロジェクト名",
     "projectNamePlaceholder": "新しいプロジェクト",
+    "renameLabel": "{{name}} の名前を変更",
     "storageHint": "プロジェクトは「ドキュメント」フォルダーにローカル保存されます。",
     "title": "プロジェクト",
     "yourProjects": "プロジェクト一覧"

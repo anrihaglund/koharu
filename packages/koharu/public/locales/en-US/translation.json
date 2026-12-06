@@ -126,6 +126,7 @@
     "alignment": "Alignment",
     "auto": "Auto",
     "autoFit": "Auto fit",
+    "bold": "Bold",
     "border": "Border",
     "borderColor": "Border color",
     "borderWidth": "Border width",
@@ -136,15 +137,9 @@
     "direction": "Direction",
     "font": "Font",
     "fontSize": "Font size",
-    "fontStyle": "Font style",
-    "fontStyles": {
-      "italic": "Italic",
-      "normal": "Regular",
-      "oblique": "Oblique"
-    },
-    "fontWeight": "Font weight",
     "horizontal": "Horizontal",
     "increaseBorderWidth": "Increase border width",
+    "italic": "Italic",
     "placement": "Placement",
     "resetAutoFit": "Reset to auto fit",
     "selectPage": "Select a page to inspect its layers.",
@@ -157,7 +152,6 @@
     "type": "Type",
     "unplaced": "Unplaced",
     "vertical": "Vertical",
-    "weight": "Weight",
     "width": "Width"
   },
   "languages": {
@@ -406,6 +400,7 @@
     }
   },
   "start": {
+    "copyLabel": "Copy {{name}}",
     "create": "Create",
     "deleteAction": "Delete project",
     "deleteDescription": "This permanently deletes “{{name}}” and all of its pages. This action cannot be undone.",
@@ -422,6 +417,7 @@
     "projectList": "Projects",
     "projectName": "Project name",
     "projectNamePlaceholder": "My new project",
+    "renameLabel": "Rename {{name}}",
     "storageHint": "Projects are stored locally in your Documents folder.",
     "title": "Projects",
     "yourProjects": "Your projects"

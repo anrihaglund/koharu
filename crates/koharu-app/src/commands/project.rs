@@ -277,6 +277,76 @@ impl ProjectLibrary {
         Ok(())
     }
 
+    fn exists(&self, name: &str) -> bool {
+        self.root.join(format!("{name}.khr")).exists()
+            || self.root.join(format!("{name}.khrproj")).exists()
+    }
+
+    /// Renames a closed project's file (or pre-container folder). Callers close
+    /// the project first: an open `.khr` holds an exclusive SQLite lock.
+    pub(crate) fn rename(&self, name: &str, new_name: &str) -> Result<()> {
+        let (name, path) = self.resolve(name)?;
+        let new_name = validate_project_name(new_name)?;
+        if new_name == name {
+            return Ok(());
+        }
+        // A change of letter case alone points at the same file on Windows.
+        if new_name.to_lowercase() != name.to_lowercase() && self.exists(&new_name) {
+            bail!("a project named {new_name:?} already exists");
+        }
+        let legacy = self.root.join(format!("{name}.khrproj"));
+        if path.is_file() {
+            let target = self.root.join(format!("{new_name}.khr"));
+            std::fs::rename(&path, &target)
+                .with_context(|| format!("failed to rename {}", path.display()))?;
+            std::fs::remove_file(self.root.join(format!("{name}.khr.lock"))).ok();
+        } else if legacy.is_dir() {
+            let target = self.root.join(format!("{new_name}.khrproj"));
+            std::fs::rename(&legacy, &target)
+                .with_context(|| format!("failed to rename {}", legacy.display()))?;
+        } else {
+            bail!("project {name:?} does not exist");
+        }
+        Ok(())
+    }
+
+    /// Copies a closed project under a free "<name> copy" name and returns it.
+    /// The copy keeps the original's internal document id; the app opens one
+    /// project at a time, so the two never meet.
+    pub(crate) fn duplicate(&self, name: &str) -> Result<String> {
+        let (name, path) = self.resolve(name)?;
+        let copy = (1u32..)
+            .map(|number| match number {
+                1 => format!("{name} copy"),
+                number => format!("{name} copy {number}"),
+            })
+            .find(|candidate| !self.exists(candidate))
+            .context("no free name for the copy")?;
+        let legacy = self.root.join(format!("{name}.khrproj"));
+        if path.is_file() {
+            // Stage under a name `list` ignores, so a partial copy never shows up.
+            let staged = self.root.join(format!("{copy}.khr.copying"));
+            let target = self.root.join(format!("{copy}.khr"));
+            let result = std::fs::copy(&path, &staged)
+                .and_then(|_| std::fs::rename(&staged, &target))
+                .with_context(|| format!("failed to copy {}", path.display()));
+            if result.is_err() {
+                std::fs::remove_file(&staged).ok();
+            }
+            result?;
+        } else if legacy.is_dir() {
+            let target = self.root.join(format!("{copy}.khrproj"));
+            let result = copy_directory(&legacy, &target);
+            if result.is_err() {
+                std::fs::remove_dir_all(&target).ok();
+            }
+            result?;
+        } else {
+            bail!("project {name:?} does not exist");
+        }
+        Ok(copy)
+    }
+
     fn resolve(&self, name: &str) -> Result<(String, PathBuf)> {
         let name = validate_project_name(name)?;
         Ok((name.clone(), self.root.join(format!("{name}.khr"))))
@@ -1299,6 +1369,20 @@ impl Project {
             .into(),
         })
     }
+}
+
+fn copy_directory(source: &std::path::Path, target: &std::path::Path) -> Result<()> {
+    for entry in walkdir::WalkDir::new(source) {
+        let entry = entry?;
+        let relative = entry.path().strip_prefix(source)?;
+        let destination = target.join(relative);
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&destination)?;
+        } else {
+            std::fs::copy(entry.path(), &destination)?;
+        }
+    }
+    Ok(())
 }
 
 fn validate_project_name(name: &str) -> Result<String> {

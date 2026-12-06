@@ -777,7 +777,7 @@ describe('greenfield editor', () => {
     )
   })
 
-  it('only offers styles and weights available for the selected font family', async () => {
+  it('toggles bold and italic using the faces available for the selected font family', async () => {
     const user = userEvent.setup()
     installProject()
     const setTypography = vi.spyOn(commands, 'setTypography').mockResolvedValue(null)
@@ -817,17 +817,24 @@ describe('greenfield editor', () => {
     ])
     const { unmount } = render(<Inspector />)
 
-    fireEvent.click(screen.getByRole('combobox', { name: 'Font weight' }))
-
-    expect(screen.getByRole('option', { name: '400' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: '700' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: '100' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Font weight' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Font style' })).not.toBeInTheDocument()
+    const bold = screen.getByRole('button', { name: 'Bold' })
+    expect(bold).toHaveAttribute('aria-pressed', 'false')
+    await user.click(bold)
+    await waitFor(() =>
+      expect(setTypography).toHaveBeenCalledWith([
+        expect.objectContaining({
+          layer: 'element',
+          typography: expect.objectContaining({ font_style: 'normal', font_weight: 700 }),
+        }),
+      ]),
+    )
 
     unmount()
+    setTypography.mockClear()
     render(<Inspector />)
-    fireEvent.click(screen.getByRole('combobox', { name: 'Font style' }))
-    expect(screen.getByRole('option', { name: 'Regular' })).toBeInTheDocument()
-    await user.click(screen.getByRole('option', { name: 'Italic' }))
+    await user.click(screen.getByRole('button', { name: 'Italic' }))
     await waitFor(() =>
       expect(setTypography).toHaveBeenCalledWith([
         expect.objectContaining({

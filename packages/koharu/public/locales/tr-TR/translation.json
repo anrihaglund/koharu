@@ -126,6 +126,7 @@
     "alignment": "Hizalama",
     "auto": "Otomatik",
     "autoFit": "Otomatik sığdır",
+    "bold": "Kalın",
     "border": "Kenarlık",
     "borderColor": "Kenarlık rengi",
     "borderWidth": "Kenarlık genişliği",
@@ -136,15 +137,9 @@
     "direction": "Yön",
     "font": "Yazı tipi",
     "fontSize": "Yazı tipi boyutu",
-    "fontStyle": "Yazı tipi stili",
-    "fontStyles": {
-      "italic": "İtalik",
-      "normal": "Normal",
-      "oblique": "Eğik"
-    },
-    "fontWeight": "Yazı tipi kalınlığı",
     "horizontal": "Yatay",
     "increaseBorderWidth": "Kenarlık genişliğini artır",
+    "italic": "İtalik",
     "placement": "Yerleşim",
     "resetAutoFit": "Otomatik sığdırmaya sıfırla",
     "selectPage": "Katmanlarını incelemek için bir sayfa seçin.",
@@ -157,7 +152,6 @@
     "type": "Tipografi",
     "unplaced": "Yerleştirilmedi",
     "vertical": "Dikey",
-    "weight": "Kalınlık",
     "width": "Genişlik"
   },
   "languages": {
@@ -406,6 +400,7 @@
     }
   },
   "start": {
+    "copyLabel": "{{name}} projesini kopyala",
     "create": "Oluştur",
     "deleteAction": "Projeyi sil",
     "deleteDescription": "“{{name}}” ve tüm sayfaları kalıcı olarak silinir. Bu işlem geri alınamaz.",
@@ -422,6 +417,7 @@
     "projectList": "Projeler",
     "projectName": "Proje adı",
     "projectNamePlaceholder": "Yeni projem",
+    "renameLabel": "{{name}} adını değiştir",
     "storageHint": "Projeler Belgeler klasörünüzde yerel olarak saklanır.",
     "title": "Projeler",
     "yourProjects": "Projeleriniz"
