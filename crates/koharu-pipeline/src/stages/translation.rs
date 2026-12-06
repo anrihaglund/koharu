@@ -1,6 +1,6 @@
 use anyhow::Result;
 use async_trait::async_trait;
-use koharu_scene::{Authored, LanguageTag, Origin, SourceText, Translation};
+use koharu_scene::{Authored, EntityId, FitsTo, LanguageTag, Origin, SourceText, Translation};
 use koharu_translator::{TranslationRequest, Translator};
 
 use crate::TranslationConfig;
@@ -18,6 +18,20 @@ impl Processor {
     pub(super) fn new(config: TranslationConfig, translator: Translator) -> Self {
         Self { config, translator }
     }
+}
+
+/// Whether a text layer belongs to the run. A detected layer has no geometry of its
+/// own (it fits the region it was detected as), so a region run looks at that region.
+fn layer_in_scope(input: &StageInput, layer: EntityId) -> Result<bool> {
+    if input.contains_entity(layer)? {
+        return Ok(true);
+    }
+    for relation in input.scene.relations_from_as::<FitsTo>(layer) {
+        if input.contains_entity(relation.value().target)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[async_trait]
@@ -38,7 +52,7 @@ impl StageProcessor for Processor {
         let mut targets = Vec::new();
         if let Some(group) = input.scene.page(input.page)?.text_group()? {
             for layer in group.text_layers()? {
-                if !input.contains_entity(layer.id())? {
+                if !layer_in_scope(&input, layer.id())? {
                     continue;
                 }
                 let content = layer.content()?;

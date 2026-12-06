@@ -198,6 +198,18 @@ impl Model {
                 output = self.detect(image.clone(), options).await?;
             }
         }
+        if let Some(region) = input.region
+            && !has_lettering_in(&output, region)
+            && let Some(detection) =
+                region_detection(region, output.image_width, output.image_height)
+        {
+            // The detector found nothing even at the lowest floor, so the drawn box
+            // itself stands in for the lettering: OCR reads it and the cleaning
+            // stage fills it.
+            tracing::info!("no text found in the region; using the drawn box as the text");
+            output.detections.push(detection);
+            output.bubbles.push(None);
+        }
         build_patch(
             &input,
             &image,
@@ -246,6 +258,38 @@ fn relaxed_options(
         text: lowered(options.text),
         onomatopoeia: lowered(options.onomatopoeia),
         ..options
+    })
+}
+
+/// A text detection that covers `region` itself (clipped to the page), or `None` when
+/// the region lies outside the page.
+fn region_detection(
+    region: crate::Bounds,
+    image_width: u32,
+    image_height: u32,
+) -> Option<Detection> {
+    let left = region.x.floor().max(0.0);
+    let top = region.y.floor().max(0.0);
+    let right = (region.x + region.width).ceil().min(f64::from(image_width));
+    let bottom = (region.y + region.height)
+        .ceil()
+        .min(f64::from(image_height));
+    if right <= left || bottom <= top {
+        return None;
+    }
+    let (width, height) = ((right - left) as u32, (bottom - top) as u32);
+    Some(Detection {
+        label: "text".to_owned(),
+        score: 1.0,
+        bbox: [left as f32, top as f32, right as f32, bottom as f32],
+        mask: Mask {
+            x: left as u32,
+            y: top as u32,
+            width,
+            height,
+            pixels: vec![255; width as usize * height as usize],
+        },
+        area: width * height,
     })
 }
 
@@ -1935,7 +1979,7 @@ mod tests {
         PageRegions, Processor, RegionOutput, StageInput, StageProcessor, closed_mask_for,
         color_palette, crop_to_region, generation, has_lettering_in, infer_typography,
         link_dialogue_regions, mask_containment, mask_for, mask_geometry, normalize_text_color,
-        relaxed_options, write_region,
+        region_detection, relaxed_options, write_region,
     };
     use crate::stages::KoharuLayoutHighresConfig;
 
@@ -2243,6 +2287,39 @@ mod tests {
             (Some(0.1), Some(0.25))
         );
         assert!(relaxed_options(lowered, 0.25).is_none());
+    }
+
+    #[test]
+    fn a_box_with_no_detected_text_becomes_a_text_detection_clipped_to_the_page() {
+        let region = crate::Bounds {
+            x: 90.5,
+            y: -10.0,
+            width: 50.0,
+            height: 30.0,
+        };
+        let detection = region_detection(region, 100, 200).unwrap();
+        assert_eq!(detection.label, "text");
+        assert_eq!(detection.bbox, [90.0, 0.0, 100.0, 20.0]);
+        assert_eq!(
+            (
+                detection.mask.x,
+                detection.mask.y,
+                detection.mask.width,
+                detection.mask.height
+            ),
+            (90, 0, 10, 20)
+        );
+        assert_eq!(detection.mask.pixels.len(), 200);
+        assert!(detection.mask.pixels.iter().all(|pixel| *pixel == 255));
+        assert_eq!(detection.area, 200);
+
+        let outside = crate::Bounds {
+            x: 150.0,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+        };
+        assert!(region_detection(outside, 100, 200).is_none());
     }
 
     #[test]

@@ -4,6 +4,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use super::{StageInput, StageProcessor, finish, generation};
+use crate::{InpaintingModel, ModelCell};
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use async_trait::async_trait;
 use image::{
@@ -16,8 +18,6 @@ use koharu_scene::{
     AssetInput, AssetMetadata, AssetRole, At, BubbleRegion, EntityOrigin, Geometry, Origin,
     RasterLayer, RasterLayerKind, Region, RegionSpec,
 };
-use super::{StageInput, StageProcessor, finish, generation};
-use crate::{InpaintingModel, ModelCell};
 
 const PRODUCER: &str = "dev.koharu.pipeline.inpainting";
 
@@ -44,7 +44,8 @@ impl StageProcessor for Processor {
     }
 
     fn skip(&self, input: &StageInput) -> Result<bool> {
-        if input.inpainting_mask.is_some() {
+        // A drawn box is a request for that spot, whatever the page already holds.
+        if input.inpainting_mask.is_some() || input.region.is_some() {
             return Ok(false);
         }
         let source = AssetRole::new("source")?;
@@ -838,6 +839,19 @@ mod tests {
             Arc::new(crate::ImageCache::default()),
             None,
         );
+        let regional = StageInput::new(
+            snapshot.clone(),
+            page,
+            None,
+            Some(crate::Bounds {
+                x: 0.0,
+                y: 0.0,
+                width: 4.0,
+                height: 4.0,
+            }),
+            Arc::new(crate::ImageCache::default()),
+            None,
+        );
         let manual = StageInput::new(
             snapshot,
             page,
@@ -853,6 +867,7 @@ mod tests {
 
         assert!(processor.skip(&automatic).unwrap());
         assert!(!processor.skip(&manual).unwrap());
+        assert!(!processor.skip(&regional).unwrap());
     }
 
     fn rectangle_region([left, top, right, bottom]: [u32; 4]) -> FlatFillRegion {
