@@ -349,7 +349,7 @@
       "horizontalPanWheel": "Horizontal Pan (+ Scroll)",
       "inputLabel": "{{action}} shortcut",
       "modifierLabel": "{{action}} modifier key",
-      "ocrBox": "OCR box",
+      "ocrBox": "OCR Box",
       "panTool": "Pan",
       "redo": "Redo (+ Shift + Z)",
       "remove": "Remove",
