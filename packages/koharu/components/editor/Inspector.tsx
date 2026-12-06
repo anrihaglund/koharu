@@ -221,6 +221,26 @@ function TypeInspector() {
     ? (typography.font_style ?? 'normal')
     : (styles[0] ?? 'normal')
   const weights = usableFontWeights(selectedFamily, style)
+  const bold = weight >= 600
+  const boldAvailable = bold || weights.some((value) => value >= 600)
+  const italicStyle: FontStyle | undefined = styles.includes('italic')
+    ? 'italic'
+    : styles.includes('oblique')
+      ? 'oblique'
+      : undefined
+  const italic = style !== 'normal'
+  const italicAvailable = italic || italicStyle !== undefined
+  const toggleBold = () =>
+    apply((value) => ({ ...value, font_weight: nearestFontWeight(weights, bold ? 400 : 700) }))
+  const toggleItalic = () => {
+    const nextStyle: FontStyle = italic ? 'normal' : (italicStyle ?? 'normal')
+    const nextWeights = usableFontWeights(selectedFamily, nextStyle)
+    apply((value) => ({
+      ...value,
+      font_style: nextStyle,
+      font_weight: nearestFontWeight(nextWeights, weight),
+    }))
+  }
   const strokeWidth = typography.stroke_width ?? 0
   const strokeColor = typography.stroke_color ?? defaultTypography.stroke_color!
   const strokeEnabled = strokeWidth > 0 && strokeColor[3] > 0
@@ -268,7 +288,7 @@ function TypeInspector() {
           </InspectorField>
         </div>
 
-        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_4.25rem_4.75rem] gap-1.5'>
+        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5'>
           <InspectorField label={t('inspector.size')}>
             {/* Keyed by layer so an uncommitted size draft never carries over
                 when canvas-click selection swaps layers inside one batched
@@ -288,62 +308,37 @@ function TypeInspector() {
               }
             />
           </InspectorField>
-          <InspectorField label={t('inspector.weight')}>
-            <Select
-              disabled={disabled}
-              value={String(weight)}
-              onValueChange={(font_weight) =>
-                apply((value) => ({
-                  ...value,
-                  font_weight: Number(font_weight),
-                }))
-              }
-            >
-              <SelectTrigger
-                size='sm'
-                aria-label={t('inspector.fontWeight')}
-                className='w-full min-w-0'
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {weights.map((value) => (
-                  <SelectItem key={value} value={String(value)}>
-                    {value}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </InspectorField>
           <InspectorField label={t('inspector.style')}>
-            <Select
-              disabled={disabled}
-              value={style}
-              onValueChange={(font_style) => {
-                const nextStyle = font_style as FontStyle
-                const nextWeights = usableFontWeights(selectedFamily, nextStyle)
-                apply((value) => ({
-                  ...value,
-                  font_style: nextStyle,
-                  font_weight: nearestFontWeight(nextWeights, weight),
-                }))
-              }}
-            >
-              <SelectTrigger
-                size='sm'
-                aria-label={t('inspector.fontStyle')}
-                className='w-full min-w-0'
-              >
-                <SelectValue>{t(`inspector.fontStyles.${style}`)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent align='end'>
-                {styles.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {t(`inspector.fontStyles.${value}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className='grid h-6 grid-cols-2 rounded-md border border-input bg-background p-px'>
+              {(
+                [
+                  ['bold', 'B', t('inspector.bold'), bold, boldAvailable, toggleBold, 'font-bold'],
+                  [
+                    'italic',
+                    'I',
+                    t('inspector.italic'),
+                    italic,
+                    italicAvailable,
+                    toggleItalic,
+                    'italic',
+                  ],
+                ] as const
+              ).map(([key, glyph, label, active, available, toggle, face]) => (
+                <button
+                  key={key}
+                  type='button'
+                  aria-label={label}
+                  title={label}
+                  aria-pressed={active}
+                  disabled={disabled || !available}
+                  data-active={active}
+                  className={`grid place-items-center rounded-[4px] text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face}`}
+                  onClick={toggle}
+                >
+                  {glyph}
+                </button>
+              ))}
+            </div>
           </InspectorField>
         </div>
 

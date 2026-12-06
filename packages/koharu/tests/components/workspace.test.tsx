@@ -588,6 +588,11 @@ describe('canvas interaction adapter', () => {
     fireEvent.pointerUp(surface, { pointerId: 13, clientX: 30, clientY: 40 })
     await waitFor(() => expect(point).toHaveBeenCalledWith({ x: 20, y: 20 }))
 
+    // The click after a created box only commits it; it never creates another.
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 20, clientX: 300, clientY: 300 })
+    fireEvent.pointerUp(surface, { pointerId: 20, clientX: 300, clientY: 300 })
+    expect(point).toHaveBeenCalledOnce()
+
     fireEvent.pointerDown(surface, { button: 0, pointerId: 14, clientX: 40, clientY: 50 })
     fireEvent.pointerMove(surface, { pointerId: 14, clientX: 140, clientY: 110 })
     fireEvent.pointerUp(surface, { pointerId: 14, clientX: 140, clientY: 110 })

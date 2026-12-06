@@ -126,6 +126,7 @@
     "alignment": "對齊",
     "auto": "自動",
     "autoFit": "自動調整",
+    "bold": "粗體",
     "border": "描邊",
     "borderColor": "描邊色彩",
     "borderWidth": "描邊寬度",
@@ -136,15 +137,9 @@
     "direction": "方向",
     "font": "字體",
     "fontSize": "字型大小",
-    "fontStyle": "字型樣式",
-    "fontStyles": {
-      "italic": "斜體",
-      "normal": "正規",
-      "oblique": "傾斜"
-    },
-    "fontWeight": "字型粗細",
     "horizontal": "橫排",
     "increaseBorderWidth": "增加描邊寬度",
+    "italic": "斜體",
     "placement": "位置",
     "resetAutoFit": "重設為自動符合",
     "selectPage": "選擇頁面以檢查其圖層。",
@@ -157,7 +152,6 @@
     "type": "排版",
     "unplaced": "未放置",
     "vertical": "直排",
-    "weight": "字重",
     "width": "寬度"
   },
   "languages": {
@@ -406,6 +400,7 @@
     }
   },
   "start": {
+    "copyLabel": "複製 {{name}}",
     "create": "建立",
     "deleteAction": "刪除專案",
     "deleteDescription": "這將永久刪除「{{name}}」及其所有頁面。此操作無法復原。",
@@ -422,6 +417,7 @@
     "projectList": "專案",
     "projectName": "專案名稱",
     "projectNamePlaceholder": "我的新專案",
+    "renameLabel": "重新命名 {{name}}",
     "storageHint": "專案會儲存在本機的「文件」資料夾中。",
     "title": "專案",
     "yourProjects": "你的專案"
