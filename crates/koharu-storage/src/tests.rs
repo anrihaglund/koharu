@@ -250,3 +250,22 @@ async fn a_project_is_a_single_file() {
         .collect::<Vec<_>>();
     assert_eq!(names, vec![file.file_name().unwrap().to_owned()]);
 }
+
+#[tokio::test]
+async fn project_settings_persist_in_the_file() {
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::from_static(b"initial"))
+        .await
+        .unwrap();
+    assert_eq!(session.meta("recent_colors").await.unwrap(), None);
+    session.set_meta("recent_colors", r##"["#FF0000"]"##).await.unwrap();
+    session.set_meta("recent_colors", r##"["#00FF00"]"##).await.unwrap();
+    drop(session);
+
+    let reopened = Session::open(&file).await.unwrap();
+    assert_eq!(
+        reopened.meta("recent_colors").await.unwrap().as_deref(),
+        Some(r##"["#00FF00"]"##)
+    );
+}

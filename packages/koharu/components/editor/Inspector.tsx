@@ -257,8 +257,10 @@ function TypeInspector() {
   const displayedStrokeWidth = strokeWidth > 0 ? strokeWidth : 1.5
   const writingMode = typography.writing_mode ?? 'Horizontal'
   const writingModeChoice = typography.writing_mode ?? 'Auto'
-  const effectiveAlignment =
-    typography.alignment ?? (writingMode === 'Vertical' ? 'Start' : 'Center')
+  // No highlight without a selection, like Bold and Italic.
+  const effectiveAlignment = disabled
+    ? null
+    : (typography.alignment ?? (writingMode === 'Vertical' ? 'Start' : 'Center'))
 
   return (
     <div className='min-w-0 p-2' data-testid='type-inspector' aria-disabled={disabled}>

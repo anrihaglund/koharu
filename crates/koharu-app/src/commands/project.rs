@@ -356,6 +356,17 @@ impl ProjectLibrary {
     }
 }
 
+const RECENT_COLORS_KEY: &str = "recent_colors";
+const RECENT_COLORS_LIMIT: usize = 8;
+
+/// `#RRGGBB` or `#RRGGBBAA`, upper-cased; anything else is not a colour.
+fn normalize_color(color: &str) -> Option<String> {
+    let color = color.to_ascii_uppercase();
+    let digits = color.strip_prefix('#')?;
+    (matches!(digits.len(), 6 | 8) && digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then_some(color)
+}
+
 pub(crate) struct Project {
     pub(crate) session: Session,
     pub(crate) name: String,
@@ -392,6 +403,36 @@ impl Project {
 
     pub(crate) fn snapshot(&self) -> Snapshot {
         self.session.snapshot()
+    }
+
+    /// The colour history of this project, newest first. It lives in the
+    /// `.khr` beside the scene, so it is neither undoable nor shared with
+    /// other projects.
+    pub(crate) async fn recent_colors(&self) -> Result<Vec<String>> {
+        let stored = self.session.meta(RECENT_COLORS_KEY).await?;
+        Ok(stored
+            .and_then(|json| serde_json::from_str::<Vec<String>>(&json).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|color| normalize_color(&color))
+            .take(RECENT_COLORS_LIMIT)
+            .collect())
+    }
+
+    /// Moves `color` to the front of the history (a partial colour code is
+    /// ignored) and returns the new history.
+    pub(crate) async fn remember_color(&self, color: &str) -> Result<Vec<String>> {
+        let mut colors = self.recent_colors().await?;
+        let Some(color) = normalize_color(color) else {
+            return Ok(colors);
+        };
+        colors.retain(|existing| *existing != color);
+        colors.insert(0, color);
+        colors.truncate(RECENT_COLORS_LIMIT);
+        self.session
+            .set_meta(RECENT_COLORS_KEY, &serde_json::to_string(&colors)?)
+            .await?;
+        Ok(colors)
     }
 
     pub(crate) fn revision(&self) -> Revision {

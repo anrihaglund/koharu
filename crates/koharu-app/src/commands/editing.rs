@@ -461,3 +461,24 @@ pub(crate) async fn clear_text_fill_image(
     canvas_channel.channel.publish(canvas);
     Ok(())
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn get_recent_colors(
+    project: State<'_, CurrentProject>,
+) -> Result<Vec<String>, Error> {
+    let project = project.project.lock().await;
+    let project = project.as_ref().context("no project is open")?;
+    Ok(project.recent_colors().await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn remember_recent_color(
+    color: String,
+    project: State<'_, CurrentProject>,
+) -> Result<Vec<String>, Error> {
+    let project = project.project.lock().await;
+    let project = project.as_ref().context("no project is open")?;
+    Ok(project.remember_color(&color).await?)
+}

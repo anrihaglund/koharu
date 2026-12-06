@@ -100,7 +100,6 @@ beforeEach(() => {
     shortcuts: defaultShortcuts,
     shortcutEnabled: defaultShortcutEnabled,
     gestures: defaultGestures,
-    recentColors: [],
   })
 })
 

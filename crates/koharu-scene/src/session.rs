@@ -179,6 +179,16 @@ impl Session {
         self.commit(patch).await
     }
 
+    /// A project-level setting stored in the `.khr` beside the scene; it is
+    /// not part of the scene's revisions or undo history.
+    pub async fn meta(&self, key: &str) -> Result<Option<String>> {
+        self.storage.meta(key).await.map_err(Into::into)
+    }
+
+    pub async fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.storage.set_meta(key, value).await.map_err(Into::into)
+    }
+
     pub async fn collect_garbage(&self) -> Result<koharu_storage::GcReport> {
         self.storage.collect_garbage().await.map_err(Into::into)
     }

@@ -148,6 +148,24 @@ impl Session {
         self.inner.head.read().stored.revision
     }
 
+    /// Reads a project-level setting kept beside the scene (not part of undo
+    /// history or revisions).
+    pub async fn meta(&self, key: &str) -> Result<Option<String>> {
+        let database = self.inner.blobs.database().clone();
+        let key = key.to_owned();
+        tokio::task::spawn_blocking(move || database.meta(&key))
+            .await
+            .context("project setting read task failed")?
+    }
+
+    pub async fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        let database = self.inner.blobs.database().clone();
+        let (key, value) = (key.to_owned(), value.to_owned());
+        tokio::task::spawn_blocking(move || database.set_meta(&key, &value))
+            .await
+            .context("project setting write task failed")?
+    }
+
     pub async fn load(&self) -> Result<State> {
         let stored = self.inner.head.read().stored.clone();
         let referenced = stored.blobs.iter().copied().collect();
