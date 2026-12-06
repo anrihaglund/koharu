@@ -1931,10 +1931,11 @@ mod tests {
 
     use super::{
         DIALOGUE_MASK_CONTAINMENT_THRESHOLD, DetectedRegion, DetectedText, Detection,
-        DetectionModel, ImageSize, Mask, MaskPixel, PageRegions, Processor, RegionOutput,
-        StageInput, StageProcessor, closed_mask_for, color_palette, crop_to_region, generation,
-        has_lettering_in, infer_typography, link_dialogue_regions, mask_containment, mask_for,
-        mask_geometry, normalize_text_color, relaxed_options, write_region,
+        DetectionModel, HighresThresholdOverrides, ImageSize, Mask, MaskPixel, PageDetections,
+        PageRegions, Processor, RegionOutput, StageInput, StageProcessor, closed_mask_for,
+        color_palette, crop_to_region, generation, has_lettering_in, infer_typography,
+        link_dialogue_regions, mask_containment, mask_for, mask_geometry, normalize_text_color,
+        relaxed_options, write_region,
     };
     use crate::stages::KoharuLayoutHighresConfig;
 
