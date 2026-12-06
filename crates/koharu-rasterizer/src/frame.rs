@@ -5,7 +5,9 @@ use std::{collections::HashMap, sync::Arc};
 use vello::{
     FontEmbolden, Glyph, Scene,
     kurbo::{Affine, BezPath, Diagonal2, Join, Rect},
-    peniko::{Blob, Color, Fill, FontData, Mix},
+    peniko::{
+        Blob, Color, Fill, FontData, ImageAlphaType, ImageBrush, ImageData, ImageFormat, Mix,
+    },
 };
 
 use crate::{
@@ -489,7 +491,20 @@ fn compile_scene(
                     x: glyph.x,
                     y: glyph.y,
                 });
-                run.brush(rgba(prepared.color)).draw(Fill::NonZero, glyphs);
+                if let Some(fill) = &prepared.fill_image {
+                    let image = ImageBrush::new(ImageData {
+                        data: Blob::new(Arc::new(Arc::clone(&fill.rgba))),
+                        format: ImageFormat::Rgba8,
+                        alpha_type: ImageAlphaType::Alpha,
+                        width: fill.width,
+                        height: fill.height,
+                    });
+                    run.brush_transform(Some(Affine::new(fill.transform)))
+                        .brush(&image)
+                        .draw(Fill::NonZero, glyphs);
+                } else {
+                    run.brush(rgba(prepared.color)).draw(Fill::NonZero, glyphs);
+                }
             }
             PreparedSceneCommand::FillPath(prepared) => {
                 let path = compile_path(prepared);

@@ -40,7 +40,13 @@ import {
   type ShortcutModifier,
 } from '@/lib/store'
 import { prefetchCanvasPages, workspaceColor, type CanvasColor } from '@koharu/bridge/canvas'
-import { commands, type Frame, type Point, type TransformFrame } from '@koharu/bridge/protocol'
+import {
+  commands,
+  type Frame,
+  type Operation,
+  type Point,
+  type TransformFrame,
+} from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
 
 const BRUSH_DIAMETER_STEP = 4
@@ -48,6 +54,7 @@ const BRUSH_DIAMETER_STEP = 4
 const canvasCursors = {
   select: undefined,
   text: 'text',
+  ocr_box: 'crosshair',
   draw: 'none',
   eraser: 'none',
   color_picker: 'crosshair',
@@ -59,6 +66,7 @@ type Gesture =
   | { kind: 'pan'; pointer: number; start: Point; translation: [number, number] }
   | { kind: 'move'; pointer: number; start: Point; originals: TransformFrame[] }
   | { kind: 'text'; pointer: number; start: Point; frame: Frame }
+  | { kind: 'ocr'; pointer: number; start: Point; frame: Frame; operation: Operation }
   | StrokeGesture
 
 interface StrokeGesture {
@@ -88,7 +96,7 @@ export function CanvasWorkspace() {
   const gesture = useRef<Gesture | null>(null)
   const previousPageIndex = useRef<number | null>(null)
   const spaceHeld = useRef(false)
-  // Set when the text tool has just drawn a box: the next click selects instead of drawing another.
+  // Set when the text or OCR box tool has just drawn a box: the next click selects instead of drawing another.
   const commitNext = useRef(false)
   const transformActive = useRef(false)
   const transformRevision = useRef<number | null>(null)
@@ -428,7 +436,7 @@ export function CanvasWorkspace() {
         return
       }
       const next = (
-        ['select', 'text', 'draw', 'eraser', 'color_picker', 'remove', 'pan'] as const
+        ['select', 'text', 'ocr_box', 'draw', 'eraser', 'color_picker', 'remove', 'pan'] as const
       ).find(
         (action) => shortcutEnabled[action] && state.shortcuts[action] === event.key.toLowerCase(),
       )
@@ -523,7 +531,7 @@ export function CanvasWorkspace() {
           y: point.y - current.start.y,
         }),
       )
-    } else if (current.kind === 'text') {
+    } else if (current.kind === 'text' || current.kind === 'ocr') {
       current.frame = draftFrame(current.start, point)
       setDraft(current.frame)
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
@@ -556,6 +564,29 @@ export function CanvasWorkspace() {
         .catch(() => {
           commitNext.current = false
         })
+    } else if (current.kind === 'ocr') {
+      setDraft(null)
+      const { frame } = current
+      if (frame.width < 4 / camera.zoom || frame.height < 4 / camera.zoom) return
+      commitNext.current = true
+      const x = Math.max(0, frame.x)
+      const y = Math.max(0, frame.y)
+      const bounds = {
+        x,
+        y,
+        width: Math.min(page.size.width, frame.x + frame.width) - x,
+        height: Math.min(page.size.height, frame.y + frame.height) - y,
+      }
+      if (bounds.width <= 0 || bounds.height <= 0) return
+      const running = Object.values(useKoharuStore.getState().jobs).some(
+        (job) => job.state === 'running',
+      )
+      if (running) return
+      void call(
+        commands.process,
+        { scope: 'region', value: { page: page.id, bounds } },
+        current.operation,
+      ).catch(() => undefined)
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
       strokeUpdates.commit()
       try {
@@ -632,7 +663,8 @@ export function CanvasWorkspace() {
             setCursor(physical)
 
             const panning = event.button === 1 || tool === 'pan' || spaceHeld.current
-            const commitClick = tool === 'text' && commitNext.current && !panning
+            const commitClick =
+              (tool === 'text' || tool === 'ocr_box') && commitNext.current && !panning
             if (!panning) commitNext.current = false
 
             if (panning) {
@@ -665,6 +697,22 @@ export function CanvasWorkspace() {
             } else if (tool === 'text') {
               const frame = draftFrame(point, point)
               gesture.current = { kind: 'text', pointer: event.pointerId, start: point, frame }
+              setDraft(frame)
+            } else if (tool === 'ocr_box') {
+              // Plain drag reads and translates; Alt only reads; Shift runs the whole pipeline.
+              const operation: Operation = event.altKey
+                ? { operation: 'through', stage: 'ocr' }
+                : event.shiftKey
+                  ? { operation: 'full' }
+                  : { operation: 'through', stage: 'translation' }
+              const frame = draftFrame(point, point)
+              gesture.current = {
+                kind: 'ocr',
+                pointer: event.pointerId,
+                start: point,
+                frame,
+                operation,
+              }
               setDraft(frame)
             } else if (tool === 'draw') {
               if (cleanupLayer && !selected.includes(cleanupLayer.id)) {

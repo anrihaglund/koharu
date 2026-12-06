@@ -7,8 +7,8 @@ use koharu_scene::{
     AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin,
     Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft, Point as ScenePoint,
     Presents, RasterLayer as SceneRasterLayer, RasterLayerKind, Region as SceneRegion,
-    RemovePolicy, Revision, Session, Snapshot, SourceText as SceneSourceText,
-    TextGroup as SceneTextGroup, TextLayout as SceneTextLayout, TextLayoutKind,
+    RemovePolicy, Revision, Session, Snapshot, SourceText as SceneSourceText, TEXT_FILL_EXTENSION,
+    TEXT_FILL_ROLE, TextGroup as SceneTextGroup, TextLayout as SceneTextLayout, TextLayoutKind,
     Translation as SceneTranslation, Typography as SceneTypography, Visibility as SceneVisibility,
 };
 use serde::Serialize;
@@ -169,6 +169,9 @@ pub struct Typography {
     pub stroke_width: Option<f32>,
     pub alignment: Option<koharu_scene::TextAlignment>,
     pub writing_mode: Option<koharu_scene::WritingMode>,
+    /// Whether an image paints the text. Read-only: edits never change it.
+    #[serde(default)]
+    pub fill_image: bool,
 }
 
 pub(crate) struct CurrentProject {
@@ -211,16 +214,12 @@ impl ProjectLibrary {
                         (path.is_file(), last_used)
                     }
                     Some("khrproj") if path.is_dir() => {
-                        let is_project =
-                            path.join("state-a.khr").is_file()
-                                || path.join("state-b.khr").is_file();
+                        let is_project = path.join("state-a.khr").is_file()
+                            || path.join("state-b.khr").is_file();
                         let last_used = ["state-a.khr", "state-b.khr"]
                             .into_iter()
                             .filter_map(|file| {
-                                std::fs::metadata(path.join(file))
-                                    .ok()?
-                                    .modified()
-                                    .ok()
+                                std::fs::metadata(path.join(file)).ok()?.modified().ok()
                             })
                             .max()
                             .unwrap_or(std::time::UNIX_EPOCH);
@@ -631,11 +630,16 @@ impl Project {
             .into_iter()
             .map(|update| {
                 let content = Self::text_content(&snapshot, update.layer)?;
-                Ok((update, content))
+                // The inspector never sends extensions, so keep what the layer has (an image fill).
+                let extensions = snapshot
+                    .component::<SceneTypography>(update.layer)?
+                    .map(|existing| existing.extensions)
+                    .unwrap_or_default();
+                Ok((update, content, extensions))
             })
             .collect::<Result<Vec<_>>>()?;
         let patch = snapshot.patch(|edit| {
-            for (update, content) in updates {
+            for (update, content, extensions) in updates {
                 edit.promote_entity_to_user(update.layer)?;
                 edit.promote_entity_to_user(content)?;
                 // A manual intent without a usable size is not representable
@@ -665,10 +669,74 @@ impl Project {
                         stroke_width: update.typography.stroke_width,
                         alignment: update.typography.alignment,
                         writing_mode: update.typography.writing_mode,
-                        extensions: Default::default(),
+                        extensions,
                     },
                 )?;
             }
+            Ok(())
+        })?;
+        self.commit(patch).await
+    }
+
+    /// Fills a text layer's glyphs with a PNG `(bytes, width, height)`, or with its own
+    /// color again when `image` is `None`.
+    pub(crate) async fn set_text_fill(
+        &mut self,
+        layer: EntityId,
+        image: Option<(Vec<u8>, u32, u32)>,
+    ) -> Result<Commit> {
+        let snapshot = self.snapshot();
+        Self::text_content(&snapshot, layer)?;
+        let mut typography = snapshot
+            .component::<SceneTypography>(layer)?
+            .unwrap_or_else(|| SceneTypography {
+                origin: Origin::User,
+                preferred_font: None,
+                font_weight: None,
+                font_style: None,
+                size: None,
+                auto_fit: true,
+                color: None,
+                stroke_color: None,
+                stroke_width: None,
+                alignment: None,
+                writing_mode: None,
+                extensions: Default::default(),
+            });
+        let role = AssetRole::new(TEXT_FILL_ROLE)?;
+        let had_image = snapshot.asset(layer, &role)?.is_some();
+        let patch = snapshot.patch(|edit| {
+            edit.promote_entity_to_user(layer)?;
+            typography.origin = Origin::User;
+            match image {
+                Some((bytes, width, height)) => {
+                    // A fresh value every time, so the layer redraws even for the same file.
+                    typography.extensions.insert(
+                        TEXT_FILL_EXTENSION.to_owned(),
+                        format!("image:{}", EntityId::new()),
+                    );
+                    edit.set_asset(
+                        layer,
+                        &role,
+                        AssetInput::new(
+                            bytes,
+                            "image/png",
+                            AssetMetadata {
+                                width: Some(width),
+                                height: Some(height),
+                                attributes: Default::default(),
+                            },
+                        ),
+                    )?;
+                }
+                None => {
+                    typography.extensions.remove(TEXT_FILL_EXTENSION);
+                    if had_image {
+                        edit.remove_asset(layer, &role)?;
+                    }
+                }
+            }
+            edit.set(layer, &typography)?;
             Ok(())
         })?;
         self.commit(patch).await
@@ -850,8 +918,7 @@ impl Project {
                         // Keep the stored auto_fit intent so the inspector
                         // still shows "Auto" exactly like a resized text box;
                         // point text renders from the explicit size either way.
-                        resized.size =
-                            Some(((size * scale).clamp(0.5, 300.0) * 2.0).round() / 2.0);
+                        resized.size = Some(((size * scale).clamp(0.5, 300.0) * 2.0).round() / 2.0);
                         Some(resized)
                     })
                     .flatten();
@@ -1243,6 +1310,10 @@ impl Project {
             stroke_width: typography.stroke_width,
             alignment: typography.alignment,
             writing_mode,
+            fill_image: typography
+                .extensions
+                .get(TEXT_FILL_EXTENSION)
+                .is_some_and(|value| value.starts_with("image")),
         }
     }
 
@@ -1508,6 +1579,45 @@ fn point_text_resize_scale(previous: &[ScenePoint], next: &[ScenePoint]) -> Opti
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn project_files_rename_and_duplicate() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = ProjectLibrary {
+            root: directory.path().to_owned(),
+        };
+        std::fs::write(directory.path().join("A.khr"), b"data").unwrap();
+
+        assert_eq!(library.duplicate("A").unwrap(), "A copy");
+        assert_eq!(library.duplicate("A").unwrap(), "A copy 2");
+        assert_eq!(
+            std::fs::read(directory.path().join("A copy.khr")).unwrap(),
+            b"data"
+        );
+
+        library.rename("A", "B").unwrap();
+        assert!(!directory.path().join("A.khr").exists());
+        assert!(directory.path().join("B.khr").exists());
+        assert!(library.rename("B", "A copy").is_err());
+        assert!(library.rename("B", "bad/name").is_err());
+        assert!(library.rename("missing", "other").is_err());
+    }
+
+    #[test]
+    fn legacy_project_folders_rename_and_duplicate() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = ProjectLibrary {
+            root: directory.path().to_owned(),
+        };
+        let folder = directory.path().join("L.khrproj");
+        std::fs::create_dir_all(folder.join("pages")).unwrap();
+        std::fs::write(folder.join("pages/file"), b"x").unwrap();
+
+        assert_eq!(library.duplicate("L").unwrap(), "L copy");
+        assert!(directory.path().join("L copy.khrproj/pages/file").exists());
+        library.rename("L", "M").unwrap();
+        assert!(directory.path().join("M.khrproj/pages/file").exists());
+    }
+
     use koharu_scene::{Generation, ProducerId, WritingMode};
 
     use super::*;
@@ -1552,6 +1662,7 @@ mod tests {
                     stroke_width: None,
                     alignment: None,
                     writing_mode: None,
+                    fill_image: false,
                 },
             }])
             .await
@@ -1581,6 +1692,7 @@ mod tests {
                     stroke_width: None,
                     alignment: None,
                     writing_mode: None,
+                    fill_image: false,
                 },
             }])
             .await

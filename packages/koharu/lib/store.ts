@@ -17,7 +17,15 @@ import type {
 } from '@koharu/bridge/protocol'
 import { toast } from '@koharu/ui/components/toast'
 
-export type CanvasTool = 'select' | 'text' | 'draw' | 'eraser' | 'color_picker' | 'remove' | 'pan'
+export type CanvasTool =
+  | 'select'
+  | 'text'
+  | 'ocr_box'
+  | 'draw'
+  | 'eraser'
+  | 'color_picker'
+  | 'remove'
+  | 'pan'
 export const MIN_BRUSH_DIAMETER = 1
 export const MAX_BRUSH_DIAMETER = 128
 
@@ -77,6 +85,7 @@ export const defaultGestures: GestureBindings = {
 export const defaultShortcutEnabled: Record<ShortcutAction, boolean> = {
   select: true,
   text: true,
+  ocr_box: true,
   draw: true,
   eraser: true,
   color_picker: true,
@@ -165,6 +174,7 @@ interface KoharuStore {
 export const defaultShortcuts: Shortcuts = {
   select: 'v',
   text: 't',
+  ocr_box: 'o',
   draw: 'b',
   eraser: 'e',
   color_picker: 'i',
@@ -320,6 +330,7 @@ export function hydrateShortcuts(config?: ShortcutsConfig): void {
   const actions: ShortcutAction[] = [
     'select',
     'text',
+    'ocr_box',
     'draw',
     'eraser',
     'color_picker',

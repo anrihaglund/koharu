@@ -11,7 +11,7 @@ use crate::{Error, Result};
 
 const MANIFEST_MAGIC: [u8; 8] = *b"KHRMANF\0";
 const RESOURCE_MAGIC: [u8; 8] = *b"KHRRSRC\0";
-pub const PREPARED_FRAME_MANIFEST_VERSION: u16 = 4;
+pub const PREPARED_FRAME_MANIFEST_VERSION: u16 = 5;
 pub const PREPARED_RESOURCE_FORMAT_VERSION: u16 = 3;
 /// Logical raster tile edge used by portable frames. The one-pixel sampling
 /// gutter is stored outside this logical extent where adjacent pixels exist.
@@ -651,7 +651,42 @@ pub struct PreparedGlyphRun {
     pub hint: bool,
     pub embolden: [f32; 2],
     pub color: [u8; 4],
+    /// Paints the glyphs with this image instead of `color`.
+    pub fill_image: Option<PreparedImageFill>,
     pub glyphs: Vec<PreparedGlyph>,
+}
+
+/// Largest side of an image fill, in pixels. The pixels travel inside the scene.
+pub const PREPARED_IMAGE_FILL_MAX_SIDE: u32 = 1024;
+
+/// Straight-alpha RGBA8 pixels that paint a glyph run, placed by `transform`
+/// (image pixels to the run's local space, before the run transform).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PreparedImageFill {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Arc<[u8]>,
+    pub transform: [f64; 6],
+}
+
+impl PreparedImageFill {
+    fn validate(&self) -> Result<()> {
+        if self.width == 0
+            || self.height == 0
+            || self.width > PREPARED_IMAGE_FILL_MAX_SIDE
+            || self.height > PREPARED_IMAGE_FILL_MAX_SIDE
+        {
+            return Err(Error::invalid("image fill dimensions are invalid"));
+        }
+        if u64::try_from(self.rgba.len()).ok()
+            != Some(u64::from(self.width) * u64::from(self.height) * 4)
+        {
+            return Err(Error::invalid(
+                "image fill byte length does not match its dimensions",
+            ));
+        }
+        finite_affine(self.transform, "image fill transform")
+    }
 }
 
 impl PreparedGlyphRun {
@@ -662,6 +697,9 @@ impl PreparedGlyphRun {
         finite_affine(self.transform, "glyph run transform")?;
         if let Some(transform) = self.glyph_transform {
             finite_affine(transform, "glyph transform")?;
+        }
+        if let Some(fill) = &self.fill_image {
+            fill.validate()?;
         }
         if self
             .embolden

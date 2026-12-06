@@ -113,6 +113,12 @@ pub enum FontStyle {
     Oblique,
 }
 
+/// Typography extension that switches a text layer's fill to an image. Its value
+/// is `image:<blob id>`, so it changes whenever the image does.
+pub const TEXT_FILL_EXTENSION: &str = "dev.koharu.text.fill";
+/// Asset role of the image on a text layer whose fill is an image.
+pub const TEXT_FILL_ROLE: &str = "text-fill";
+
 #[revisioned(revision = 1)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct Typography {

@@ -75,6 +75,8 @@ pub fn bindings() -> tauri_specta::Builder<tauri_runtime_cef::CefRuntime> {
             editing::set_source_text,
             editing::set_translation,
             editing::set_typography,
+            editing::choose_text_fill_image,
+            editing::clear_text_fill_image,
             editing::set_geometry,
             editing::set_visibility,
             editing::delete_layers,

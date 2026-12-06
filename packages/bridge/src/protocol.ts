@@ -42,6 +42,8 @@ export const commands = {
 	movePage: (page: EntityId, index: number) => __TAURI_INVOKE<null>("move_page", { page, index }),
 	setSourceText: (layer: EntityId, text: string) => __TAURI_INVOKE<null>("set_source_text", { layer, text }),
 	setTranslation: (layer: EntityId, text: string | null) => __TAURI_INVOKE<null>("set_translation", { layer, text }),
+	chooseTextFillImage: (layer: EntityId) => __TAURI_INVOKE<null>("choose_text_fill_image", { layer }),
+	clearTextFillImage: (layer: EntityId) => __TAURI_INVOKE<null>("clear_text_fill_image", { layer }),
 	setTypography: (updates: TypographyUpdate[]) => __TAURI_INVOKE<null>("set_typography", { updates: updates.map(i=>({...i,typography:({...i.typography,size:i.typography.size==null?i.typography.size:i.typography.size,stroke_width:i.typography.stroke_width==null?i.typography.stroke_width:i.typography.stroke_width})})) }),
 	setGeometry: (updates: GeometryUpdate[]) => __TAURI_INVOKE<null>("set_geometry", { updates: updates.map(i=>({...i,points:i.points==null?i.points:i.points.map(i=>i)})) }),
 	setVisibility: (layers: EntityId[], visible: boolean | null, opacity: number | null) => __TAURI_INVOKE<null>("set_visibility", { layers, visible, opacity: opacity==null?opacity:opacity }),
@@ -140,6 +142,7 @@ export type DownloadState = "running" | "finished" | "failed";
 export type EnabledBindings = {
 	select?: boolean,
 	text?: boolean,
+	ocr_box?: boolean,
 	draw?: boolean,
 	eraser?: boolean,
 	color_picker?: boolean,
@@ -243,6 +246,7 @@ export type JobState = "running" | "finished" | "failed" | "stopped";
 export type KeyBindings = {
 	select?: string,
 	text?: string,
+	ocr_box?: string,
 	draw?: string,
 	eraser?: string,
 	color_picker?: string,
@@ -499,6 +503,8 @@ export type Typography = {
 	stroke_width: number | null,
 	alignment: TextAlignment | null,
 	writing_mode: WritingMode | null,
+	/**  Whether an image paints the text. Read-only: edits never change it. */
+	fill_image?: boolean,
 };
 
 export type TypographyUpdate = {
