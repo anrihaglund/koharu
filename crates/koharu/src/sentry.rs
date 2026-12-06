@@ -1,5 +1,13 @@
-use sentry::{ClientOptions, IntoDsn};
-use tracing_subscriber::registry::LookupSpan;
+use sentry::{
+    ClientOptions, IntoDsn,
+    integrations::tracing::{BreadcrumbLayer, ErrorLayer, SpanLayer},
+};
+use tracing::Level;
+use tracing_subscriber::{
+    Layer as _,
+    filter::{LevelFilter, filter_fn},
+    registry::LookupSpan,
+};
 
 pub fn initialize() -> sentry::ClientInitGuard {
     let mut options = ClientOptions::new()
@@ -17,5 +25,13 @@ pub fn tracing_layer<S>() -> impl tracing_subscriber::Layer<S>
 where
     S: tracing::Subscriber + for<'span> LookupSpan<'span>,
 {
-    sentry::integrations::tracing::layer()
+    // The same selection the deprecated combined layer made by default: INFO and above
+    // become spans, WARN and INFO events become breadcrumbs, and ERROR events become
+    // Sentry events.
+    SpanLayer::new()
+        .with_filter(LevelFilter::INFO)
+        .and_then(BreadcrumbLayer::new().with_filter(filter_fn(|metadata| {
+            matches!(*metadata.level(), Level::WARN | Level::INFO)
+        })))
+        .and_then(ErrorLayer::new().with_filter(LevelFilter::ERROR))
 }
