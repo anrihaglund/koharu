@@ -1,6 +1,6 @@
 'use client'
 
-import { Pipette, SquareSlash } from 'lucide-react'
+import { Image as ImageIcon, Pipette, SquareSlash } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +15,8 @@ type ColorWellProps = {
   label?: string
   size?: 'default' | 'sm'
   disabled?: boolean
+  /** Adds a button that paints with an image instead of this color. */
+  image?: { active: boolean; label: string; onToggle: () => void }
 } & (
   | {
       value: string
@@ -30,7 +32,14 @@ type ColorWellProps = {
 
 export function ColorWell(props: ColorWellProps) {
   const { t } = useTranslation()
-  const { value, label, size = 'default', disabled = false, allowTransparent = false } = props
+  const {
+    value,
+    label,
+    size = 'default',
+    disabled = false,
+    allowTransparent = false,
+    image,
+  } = props
   const [draft, setDraft] = useState(value ?? '#000000')
   const [transparent, setTransparent] = useState(value === null)
   const [open, setOpen] = useState(false)
@@ -75,7 +84,12 @@ export function ColorWell(props: ColorWellProps) {
           size === 'sm' ? 'size-6 rounded-md' : 'size-8 rounded-lg',
         )}
       >
-        {transparent ? (
+        {image?.active ? (
+          <ImageIcon
+            aria-hidden='true'
+            className={cn('text-muted-foreground', size === 'sm' ? 'size-3.5' : 'size-4')}
+          />
+        ) : transparent ? (
           <SquareSlash
             aria-hidden='true'
             className={cn('text-muted-foreground', size === 'sm' ? 'size-3.5' : 'size-4')}
@@ -116,13 +130,6 @@ export function ColorWell(props: ColorWellProps) {
           </div>
         )}
         <div className='mt-3 flex gap-2'>
-          <HexColorInput
-            prefixed
-            color={draft}
-            aria-label={t('colorPicker.hexCode')}
-            className='h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 font-mono text-[11px] uppercase outline-none focus:border-ring'
-            onChange={set}
-          />
           {sampling && (
             <Button
               size='icon'
@@ -134,6 +141,26 @@ export function ColorWell(props: ColorWellProps) {
               }}
             >
               <Pipette />
+            </Button>
+          )}
+          <HexColorInput
+            prefixed
+            color={draft}
+            aria-label={t('colorPicker.hexCode')}
+            className='h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 font-mono text-[11px] uppercase outline-none focus:border-ring'
+            onChange={set}
+          />
+          {image && (
+            <Button
+              type='button'
+              size='icon'
+              variant={image.active ? 'secondary' : 'outline'}
+              aria-label={image.label}
+              title={image.label}
+              aria-pressed={image.active}
+              onClick={image.onToggle}
+            >
+              <ImageIcon />
             </Button>
           )}
         </div>

@@ -1,6 +1,6 @@
 ---
 title: 'Write and publish docs'
-description: 'Preview Mintlify, maintain translated MDX, and connect the repository for publishing.'
+description: 'Preview Mintlify, maintain MDX, and connect the repository for publishing.'
 icon: 'book'
 ---
 
@@ -33,11 +33,11 @@ Use **Steps** for ordered tasks, **Tabs** for platform or model choices, **Note*
 
 Use root-relative internal links with no file extension, such as `/en/guides/export`. Shared images live outside the locale folders and need descriptive alt text.
 
-## Keep translations aligned
+## Where pages live
 
-English, Japanese, and Simplified Chinese live in `en/`, `ja/`, and `zh/`. Maintain matching page slugs, instructions, examples, and technical coverage in all three languages. Translate headings, descriptions, component labels, navigation, and image descriptions as well as prose.
+The documentation is English only and lives in `en/`.
 
-`packages/docs/docs.json` owns themes and navigation. Add a page to every language's navigation when it is introduced. The site uses Mintlify's language switcher and does not keep old Zensical routes or redirects.
+`packages/docs/docs.json` owns themes and navigation. Add a page to the navigation when it is introduced. The site does not keep old Zensical routes or redirects.
 
 ## Connect publishing
 

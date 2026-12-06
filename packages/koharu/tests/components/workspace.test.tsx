@@ -618,7 +618,7 @@ describe('canvas interaction adapter', () => {
     await waitFor(() => expect(process).toHaveBeenCalledOnce())
     expect(process).toHaveBeenCalledWith(
       { scope: 'region', value: { page: 'page', bounds: { x: 30, y: 30, width: 100, height: 60 } } },
-      { operation: 'through', stage: 'translation' },
+      { operation: 'full' },
     )
 
     // The next click only commits; a drag after it draws a new box.

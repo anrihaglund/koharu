@@ -38,6 +38,8 @@ pub(crate) struct TextNodeDescriptor {
     pub(crate) foreground_color: [u8; 4],
     /// An image that paints the glyphs in place of `foreground_color`.
     pub(crate) fill_blob: Option<koharu_scene::BlobId>,
+    /// An image that paints the border in place of the stroke color.
+    pub(crate) stroke_fill_blob: Option<koharu_scene::BlobId>,
     pub(crate) stroke: Option<StrokeOptions>,
     pub(crate) line_height: f32,
     pub(crate) letter_spacing: f32,
@@ -77,6 +79,7 @@ pub(crate) struct TextRenderOptions {
     pub baseline_shift: f32,
     pub stroke: Option<StrokeOptions>,
     pub fill_image: Option<PreparedImageFill>,
+    pub stroke_image: Option<PreparedImageFill>,
 }
 
 impl Default for TextRenderOptions {
@@ -88,6 +91,7 @@ impl Default for TextRenderOptions {
             baseline_shift: 0.0,
             stroke: None,
             fill_image: None,
+            stroke_image: None,
         }
     }
 }
@@ -133,7 +137,7 @@ impl TextRenderer {
                 GlyphPaint {
                     color: stroke.color,
                     dilation_px: stroke.width_px,
-                    image: None,
+                    image: options.stroke_image.clone(),
                 },
             );
         }
@@ -157,6 +161,7 @@ impl TextRenderer {
         descriptor: &TextNodeDescriptor,
         fonts: &Fonts,
         fill: Option<&DecodedImage>,
+        stroke_fill: Option<&DecodedImage>,
     ) -> RenderResult<RenderedTextNode> {
         let is_bubble_text = descriptor.balloon_contour.is_some();
         let frame = LayoutBox {
@@ -266,6 +271,7 @@ impl TextRenderer {
             color,
             stroke: None,
             fill_image: fill.and_then(|image| image_fill(image, frame)),
+            stroke_image: stroke_fill.and_then(|image| image_fill(image, frame)),
             ..TextRenderOptions::default()
         };
         let mut scene = PreparedScene::default();
@@ -527,6 +533,7 @@ mod tests {
             writing_mode: WritingMode::Horizontal,
             foreground_color: [0, 0, 0, 255],
             fill_blob: None,
+            stroke_fill_blob: None,
             stroke: None,
             line_height: 1.2,
             letter_spacing: 0.0,
