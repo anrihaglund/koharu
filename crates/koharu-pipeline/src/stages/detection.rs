@@ -180,7 +180,24 @@ impl Model {
             .get(&input.scene, page, "source")
             .await?
             .ok_or_else(|| anyhow!("page {page} has no source image"))?;
-        let output = self.detect(image.clone()).await?;
+        let mut output = self.detect(image.clone(), self.options).await?;
+        if let Some(region) = input.region {
+            // A drawn box means the person sees lettering there, so a detector that
+            // finds none is retried at lower confidence floors until it does.
+            for floor in RELAXED_TEXT_THRESHOLDS {
+                if has_lettering_in(&output, region) {
+                    break;
+                }
+                let Some(options) = relaxed_options(self.options, floor) else {
+                    continue;
+                };
+                tracing::info!(
+                    floor,
+                    "no text in the region; detecting again at a lower threshold"
+                );
+                output = self.detect(image.clone(), options).await?;
+            }
+        }
         build_patch(
             &input,
             &image,
@@ -190,9 +207,12 @@ impl Model {
         .await
     }
 
-    async fn detect(&self, image: Arc<DynamicImage>) -> Result<PageDetections> {
+    async fn detect(
+        &self,
+        image: Arc<DynamicImage>,
+        options: HighresThresholdOverrides,
+    ) -> Result<PageDetections> {
         let network = Arc::clone(&self.network);
-        let options = self.options;
         let device = self.device.clone();
         tokio_rayon::spawn(move || {
             koharu_ml::make_current(&device);
@@ -205,6 +225,36 @@ impl Model {
         })
         .await
     }
+}
+
+/// Text confidence floors a region run tries in turn, highest first, until the detector
+/// finds lettering in the region.
+const RELAXED_TEXT_THRESHOLDS: [f32; 4] = [0.25, 0.15, 0.08, 0.04];
+
+/// `options` with the text and onomatopoeia floors lowered to `floor`, or `None` when
+/// both already sit at or below it, so the run would repeat an earlier one.
+fn relaxed_options(
+    options: HighresThresholdOverrides,
+    floor: f32,
+) -> Option<HighresThresholdOverrides> {
+    let at_or_below = |threshold: Option<f32>| threshold.is_some_and(|value| value <= floor);
+    if at_or_below(options.text) && at_or_below(options.onomatopoeia) {
+        return None;
+    }
+    let lowered = |threshold: Option<f32>| Some(threshold.map_or(floor, |value| value.min(floor)));
+    Some(HighresThresholdOverrides {
+        text: lowered(options.text),
+        onomatopoeia: lowered(options.onomatopoeia),
+        ..options
+    })
+}
+
+/// Whether any lettering (text or onomatopoeia) touches `region`.
+fn has_lettering_in(output: &PageDetections, region: crate::Bounds) -> bool {
+    output.detections.iter().any(|detection| {
+        matches!(detection.label.as_str(), "text" | "onomatopoeia")
+            && intersects(detection.bbox, region)
+    })
 }
 
 /// Flattens the highres layout into the common detection shape: bubbles and
@@ -1882,9 +1932,9 @@ mod tests {
     use super::{
         DIALOGUE_MASK_CONTAINMENT_THRESHOLD, DetectedRegion, DetectedText, Detection,
         DetectionModel, ImageSize, Mask, MaskPixel, PageRegions, Processor, RegionOutput,
-        StageInput, StageProcessor, closed_mask_for, color_palette, generation, infer_typography,
-        link_dialogue_regions, mask_containment, mask_for, mask_geometry, normalize_text_color,
-        write_region,
+        StageInput, StageProcessor, closed_mask_for, color_palette, crop_to_region, generation,
+        has_lettering_in, infer_typography, link_dialogue_regions, mask_containment, mask_for,
+        mask_geometry, normalize_text_color, relaxed_options, write_region,
     };
     use crate::stages::KoharuLayoutHighresConfig;
 
@@ -2167,6 +2217,58 @@ mod tests {
             },
             area: 0,
         }
+    }
+
+    #[test]
+    fn a_region_run_retries_only_where_it_lowers_the_floors() {
+        let defaults = HighresThresholdOverrides::default();
+        let lowered = relaxed_options(defaults, 0.25).unwrap();
+        assert_eq!(
+            (lowered.text, lowered.onomatopoeia),
+            (Some(0.25), Some(0.25))
+        );
+        assert_eq!((lowered.bubble, lowered.panel), (None, None));
+
+        // A floor the person already set below the step is kept, and a step that
+        // would not lower anything is skipped.
+        let strict = HighresThresholdOverrides {
+            text: Some(0.1),
+            onomatopoeia: Some(0.6),
+            ..defaults
+        };
+        let lowered = relaxed_options(strict, 0.25).unwrap();
+        assert_eq!(
+            (lowered.text, lowered.onomatopoeia),
+            (Some(0.1), Some(0.25))
+        );
+        assert!(relaxed_options(lowered, 0.25).is_none());
+    }
+
+    #[test]
+    fn lettering_is_only_found_where_it_touches_the_region() {
+        let output = PageDetections {
+            detections: vec![
+                detection_at("bubble", [0.0, 0.0, 100.0, 100.0]),
+                detection_at("text", [300.0, 300.0, 320.0, 320.0]),
+            ],
+            bubbles: vec![None, None],
+            image_width: 400,
+            image_height: 400,
+        };
+        let region = |x: f64| crate::Bounds {
+            x,
+            y: 0.0,
+            width: 50.0,
+            height: 50.0,
+        };
+        assert!(!has_lettering_in(&output, region(0.0)));
+        let around_text = crate::Bounds {
+            x: 290.0,
+            y: 290.0,
+            width: 50.0,
+            height: 50.0,
+        };
+        assert!(has_lettering_in(&output, around_text));
     }
 
     #[test]

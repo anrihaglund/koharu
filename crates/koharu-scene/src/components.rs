@@ -20,9 +20,9 @@ pub(crate) use assets::Assets;
 pub use assets::{Asset, AssetInput, AssetMetadata, AssetRole};
 pub use groups::{Group, TextGroup};
 pub use layers::{
-    FontStyle, RasterLayer, RasterLayerKind, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TextAlignment,
-    TextLayout, TextLayoutKind, Typography,
-    WritingMode,
+    FontStyle, RasterLayer, RasterLayerKind, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE,
+    TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TextAlignment, TextLayout, TextLayoutKind,
+    Typography, WritingMode,
 };
 pub use provenance::{Authored, Generation, Origin};
 pub use spatial::{Geometry, Point, Visibility};

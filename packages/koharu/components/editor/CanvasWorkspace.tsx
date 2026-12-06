@@ -699,12 +699,8 @@ export function CanvasWorkspace() {
               gesture.current = { kind: 'text', pointer: event.pointerId, start: point, frame }
               setDraft(frame)
             } else if (tool === 'ocr_box') {
-              // Plain drag reads and translates; Alt only reads; Shift runs the whole pipeline.
-              const operation: Operation = event.altKey
-                ? { operation: 'through', stage: 'ocr' }
-                : event.shiftKey
-                  ? { operation: 'full' }
-                  : { operation: 'through', stage: 'translation' }
+              // The drawn box always runs the whole pipeline: detect, OCR, translate, clean.
+              const operation: Operation = { operation: 'full' }
               const frame = draftFrame(point, point)
               gesture.current = {
                 kind: 'ocr',

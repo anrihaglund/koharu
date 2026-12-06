@@ -8,8 +8,9 @@ use koharu_scene::{
     Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft, Point as ScenePoint,
     Presents, RasterLayer as SceneRasterLayer, RasterLayerKind, Region as SceneRegion,
     RemovePolicy, Revision, Session, Snapshot, SourceText as SceneSourceText, TEXT_FILL_EXTENSION,
-    TEXT_FILL_ROLE, TextGroup as SceneTextGroup, TextLayout as SceneTextLayout, TextLayoutKind,
-    Translation as SceneTranslation, Typography as SceneTypography, Visibility as SceneVisibility,
+    TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TextGroup as SceneTextGroup,
+    TextLayout as SceneTextLayout, TextLayoutKind, Translation as SceneTranslation,
+    Typography as SceneTypography, Visibility as SceneVisibility,
 };
 use serde::Serialize;
 use specta::Type;
@@ -172,6 +173,9 @@ pub struct Typography {
     /// Whether an image paints the text. Read-only: edits never change it.
     #[serde(default)]
     pub fill_image: bool,
+    /// Whether an image paints the border. Read-only: edits never change it.
+    #[serde(default)]
+    pub stroke_image: bool,
 }
 
 pub(crate) struct CurrentProject {
@@ -678,11 +682,12 @@ impl Project {
         self.commit(patch).await
     }
 
-    /// Fills a text layer's glyphs with a PNG `(bytes, width, height)`, or with its own
-    /// color again when `image` is `None`.
+    /// Paints a text layer's glyphs (or, with `stroke`, its border) with a PNG
+    /// `(bytes, width, height)`, or with its own color again when `image` is `None`.
     pub(crate) async fn set_text_fill(
         &mut self,
         layer: EntityId,
+        stroke: bool,
         image: Option<(Vec<u8>, u32, u32)>,
     ) -> Result<Commit> {
         let snapshot = self.snapshot();
@@ -703,7 +708,12 @@ impl Project {
                 writing_mode: None,
                 extensions: Default::default(),
             });
-        let role = AssetRole::new(TEXT_FILL_ROLE)?;
+        let (extension, role) = if stroke {
+            (TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE)
+        } else {
+            (TEXT_FILL_EXTENSION, TEXT_FILL_ROLE)
+        };
+        let role = AssetRole::new(role)?;
         let had_image = snapshot.asset(layer, &role)?.is_some();
         let patch = snapshot.patch(|edit| {
             edit.promote_entity_to_user(layer)?;
@@ -711,10 +721,13 @@ impl Project {
             match image {
                 Some((bytes, width, height)) => {
                     // A fresh value every time, so the layer redraws even for the same file.
-                    typography.extensions.insert(
-                        TEXT_FILL_EXTENSION.to_owned(),
-                        format!("image:{}", EntityId::new()),
-                    );
+                    if stroke && typography.stroke_width.is_none_or(|width| width <= 0.0) {
+                        // A border with no width draws nothing.
+                        typography.stroke_width = Some(1.5);
+                    }
+                    typography
+                        .extensions
+                        .insert(extension.to_owned(), format!("image:{}", EntityId::new()));
                     edit.set_asset(
                         layer,
                         &role,
@@ -730,7 +743,7 @@ impl Project {
                     )?;
                 }
                 None => {
-                    typography.extensions.remove(TEXT_FILL_EXTENSION);
+                    typography.extensions.remove(extension);
                     if had_image {
                         edit.remove_asset(layer, &role)?;
                     }
@@ -1314,6 +1327,10 @@ impl Project {
                 .extensions
                 .get(TEXT_FILL_EXTENSION)
                 .is_some_and(|value| value.starts_with("image")),
+            stroke_image: typography
+                .extensions
+                .get(TEXT_STROKE_FILL_EXTENSION)
+                .is_some_and(|value| value.starts_with("image")),
         }
     }
 
@@ -1663,6 +1680,7 @@ mod tests {
                     alignment: None,
                     writing_mode: None,
                     fill_image: false,
+                    stroke_image: false,
                 },
             }])
             .await
@@ -1693,6 +1711,7 @@ mod tests {
                     alignment: None,
                     writing_mode: None,
                     fill_image: false,
+                    stroke_image: false,
                 },
             }])
             .await

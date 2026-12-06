@@ -359,6 +359,13 @@ pub(crate) async fn redo(
     Ok(())
 }
 
+/// Every format the `image` crate here can decode (it picks the decoder from the file's
+/// content, so a wrong extension still opens).
+const FILL_IMAGE_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "jpe", "jfif", "webp", "gif", "bmp", "dib", "tif", "tiff", "ico", "tga",
+    "qoi", "exr", "hdr", "pbm", "pgm", "ppm", "pnm", "pam", "dds", "ff",
+];
+
 /// The longest side a fill image keeps; the pixels travel inside every text layer's scene.
 const FILL_IMAGE_MAX_SIDE: u32 = 1024;
 
@@ -399,15 +406,13 @@ fn prepare_fill_image(path: &std::path::Path) -> anyhow::Result<(Vec<u8>, u32, u
 pub(crate) async fn choose_text_fill_image(
     window: WebviewWindow<CefRuntime>,
     layer: EntityId,
+    stroke: bool,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
 ) -> Result<(), Error> {
     let Some(file) = rfd::AsyncFileDialog::new()
-        .add_filter(
-            "Images",
-            &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"],
-        )
+        .add_filter("Images", FILL_IMAGE_EXTENSIONS)
         .set_parent(&window)
         .pick_file()
         .await
@@ -421,7 +426,7 @@ pub(crate) async fn choose_text_fill_image(
     let (commit, page) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        let commit = project.set_text_fill(layer, Some(image)).await?;
+        let commit = project.set_text_fill(layer, stroke, Some(image)).await?;
         project.record_commit(&commit);
         (commit, project.active_page())
     };
@@ -440,6 +445,7 @@ pub(crate) async fn choose_text_fill_image(
 #[specta::specta]
 pub(crate) async fn clear_text_fill_image(
     layer: EntityId,
+    stroke: bool,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
@@ -447,7 +453,7 @@ pub(crate) async fn clear_text_fill_image(
     let (commit, page) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        let commit = project.set_text_fill(layer, None).await?;
+        let commit = project.set_text_fill(layer, stroke, None).await?;
         project.record_commit(&commit);
         (commit, project.active_page())
     };

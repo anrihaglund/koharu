@@ -118,6 +118,10 @@ pub enum FontStyle {
 pub const TEXT_FILL_EXTENSION: &str = "dev.koharu.text.fill";
 /// Asset role of the image on a text layer whose fill is an image.
 pub const TEXT_FILL_ROLE: &str = "text-fill";
+/// Like [`TEXT_FILL_EXTENSION`], for the border (stroke) of the text.
+pub const TEXT_STROKE_FILL_EXTENSION: &str = "dev.koharu.text.stroke-fill";
+/// Like [`TEXT_FILL_ROLE`], for the border (stroke) of the text.
+pub const TEXT_STROKE_FILL_ROLE: &str = "text-stroke-fill";
 
 #[revisioned(revision = 1)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
