@@ -100,7 +100,7 @@ export function Inspector() {
         <h2 className='text-[10px] font-semibold'>{t('inspector.type')}</h2>
       </div>
 
-      <section className='h-48 min-w-0 shrink-0 overflow-hidden border-b'>
+      <section className='min-w-0 shrink-0 overflow-hidden border-b'>
         <TypeInspector />
       </section>
 
@@ -247,7 +247,7 @@ function TypeInspector() {
     : (typography.alignment ?? (writingMode === 'Vertical' ? 'Start' : 'Center'))
 
   return (
-    <div className='min-w-0 p-2' data-testid='type-inspector' aria-disabled={disabled}>
+    <div className='min-w-0 p-2 pb-3' data-testid='type-inspector' aria-disabled={disabled}>
       <div className='grid min-w-0 gap-1.5'>
         <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_2.5rem_2.5rem] gap-1.5'>
           <InspectorField label={t('inspector.font')}>
@@ -273,7 +273,7 @@ function TypeInspector() {
               }}
             />
           </InspectorField>
-          <InspectorField label={t('inspector.color')}>
+          <InspectorField label={t('inspector.color')} centered>
             <ColorWell
               label={t('inspector.textColor')}
               size='sm'
@@ -287,7 +287,7 @@ function TypeInspector() {
               }}
             />
           </InspectorField>
-          <InspectorField label={t('inspector.border')}>
+          <InspectorField label={t('inspector.border')} centered>
             <ColorWell
               label={t('inspector.borderColor')}
               size='sm'
@@ -343,7 +343,9 @@ function TypeInspector() {
           </InspectorField>
         </div>
 
-        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5'>
+        {/* Style holds two buttons, so its column is two thirds of an Alignment or
+            Direction column: its buttons come out the same width as theirs. */}
+        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_calc((100%_-_0.375rem)_/_3_+_1.333px)] gap-1.5'>
           <InspectorField label={t('inspector.size')}>
             {/* Keyed by layer so an uncommitted size draft never carries over
                 when canvas-click selection swaps layers inside one batched
@@ -397,7 +399,7 @@ function TypeInspector() {
           </InspectorField>
         </div>
 
-        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(6.5rem,1fr)] gap-1.5'>
+        <div className='grid min-w-0 grid-cols-2 gap-1.5'>
           <InspectorField label={t('inspector.alignment')}>
             <div className='grid h-6 grid-cols-3 rounded-md border border-input bg-background p-px'>
               {(
@@ -929,9 +931,17 @@ function LayerEditor({ layer, onDelete }: { layer: Layer; onDelete?: () => void 
   )
 }
 
-function InspectorField({ label, children }: { label: string; children: React.ReactNode }) {
+function InspectorField({
+  label,
+  children,
+  centered = false,
+}: {
+  label: string
+  children: React.ReactNode
+  centered?: boolean
+}) {
   return (
-    <div className='grid min-w-0 gap-0.5'>
+    <div className={`grid min-w-0 gap-0.5 ${centered ? 'justify-items-center' : ''}`}>
       <span className='text-[8px] font-medium tracking-[0.06em] text-muted-foreground uppercase'>
         {label}
       </span>
