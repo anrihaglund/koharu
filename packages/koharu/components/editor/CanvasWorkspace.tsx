@@ -1,3 +1,12 @@
+      void call(commands.addOcrBox, {
+        ...frame,
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+      })
+        .then(() => refresh(projectKey, pagesKey, pageKey))
+        .catch(() => undefined)
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -43,7 +52,6 @@ import { prefetchCanvasPages, workspaceColor, type CanvasColor } from '@koharu/b
 import {
   commands,
   type Frame,
-  type Operation,
   type Point,
   type TransformFrame,
 } from '@koharu/bridge/protocol'
@@ -66,7 +74,7 @@ type Gesture =
   | { kind: 'pan'; pointer: number; start: Point; translation: [number, number] }
   | { kind: 'move'; pointer: number; start: Point; originals: TransformFrame[] }
   | { kind: 'text'; pointer: number; start: Point; frame: Frame }
-  | { kind: 'ocr'; pointer: number; start: Point; frame: Frame; operation: Operation }
+  | { kind: 'ocr'; pointer: number; start: Point; frame: Frame }
   | StrokeGesture
 
 interface StrokeGesture {
@@ -699,15 +707,12 @@ export function CanvasWorkspace() {
               gesture.current = { kind: 'text', pointer: event.pointerId, start: point, frame }
               setDraft(frame)
             } else if (tool === 'ocr_box') {
-              // The drawn box always runs the whole pipeline: detect, OCR, translate, clean.
-              const operation: Operation = { operation: 'full' }
               const frame = draftFrame(point, point)
               gesture.current = {
                 kind: 'ocr',
                 pointer: event.pointerId,
                 start: point,
                 frame,
-                operation,
               }
               setDraft(frame)
             } else if (tool === 'draw') {

@@ -606,20 +606,25 @@ describe('canvas interaction adapter', () => {
     })
   })
 
-  it('runs the pipeline inside a box drawn with the OCR box tool, then commits on the next click', async () => {
+  it('reads, translates and cleans a box drawn with the OCR box tool, then commits on the next click', async () => {
     installProject()
     useKoharuStore.setState({ tool: 'ocr_box', jobs: {} })
-    const process = vi.spyOn(commands, 'process').mockResolvedValue('job')
+    const process = vi
+      .spyOn(commands, 'addOcrBox')
+      .mockResolvedValue({ revision: 1, layer: 'layer' })
     const surface = renderWorkspace()
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 30, clientX: 40, clientY: 50 })
     fireEvent.pointerMove(surface, { pointerId: 30, clientX: 140, clientY: 110 })
     fireEvent.pointerUp(surface, { pointerId: 30, clientX: 140, clientY: 110 })
     await waitFor(() => expect(process).toHaveBeenCalledOnce())
-    expect(process).toHaveBeenCalledWith(
-      { scope: 'region', value: { page: 'page', bounds: { x: 30, y: 30, width: 100, height: 60 } } },
-      { operation: 'full' },
-    )
+    expect(process).toHaveBeenCalledWith({
+      x: 30,
+      y: 30,
+      width: 100,
+      height: 60,
+      angle_degrees: 0,
+    })
 
     // The next click only commits; a drag after it draws a new box.
     fireEvent.pointerDown(surface, { button: 0, pointerId: 31, clientX: 300, clientY: 300 })

@@ -6,10 +6,10 @@ use koharu_desktop::Frame;
 use koharu_scene::{
     AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin,
     Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft, Point as ScenePoint,
-    Presents, RasterLayer as SceneRasterLayer, RasterLayerKind, Region as SceneRegion,
+    FitsTo, Presents, RasterLayer as SceneRasterLayer, RecognizedFrom, RasterLayerKind, Region as SceneRegion,
     RemovePolicy, Revision, Session, Snapshot, SourceText as SceneSourceText, TEXT_FILL_EXTENSION,
     TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TextGroup as SceneTextGroup,
-    TextLayout as SceneTextLayout, TextLayoutKind, Translation as SceneTranslation,
+    TextLayout as SceneTextLayout, TextLayoutKind, TextRegion, Translation as SceneTranslation,
     Typography as SceneTypography, Visibility as SceneVisibility,
 };
 use serde::Serialize;
@@ -612,6 +612,58 @@ impl Project {
         Ok((
             self.commit(patch).await?,
             layer.expect("text layer was added while building the patch"),
+        ))
+    }
+
+    /// A user-drawn OCR box: a user-owned text region and layer with no source text yet,
+    /// so the OCR stage reads the box and translation can follow, without detection.
+    pub(crate) async fn add_ocr_box(
+        &mut self,
+        page: EntityId,
+        frame: Frame,
+    ) -> Result<(Commit, EntityId)> {
+        let snapshot = self.snapshot();
+        let geometry = Self::geometry_from_frame(frame)?;
+        let mut layer = None;
+        let patch = snapshot.patch(|edit| {
+            let region =
+                edit.add_analysis_region::<TextRegion>(page, At::End, &geometry, None)?;
+            let content = edit.add_text_content(page, At::End)?;
+            let added_layer = edit.add_text_layer(
+                page,
+                At::End,
+                content,
+                &SceneTextLayout {
+                    origin: Origin::User,
+                    kind: TextLayoutKind::Paragraph,
+                    angle_degrees: None,
+                },
+            )?;
+            edit.set(
+                added_layer,
+                &SceneTypography {
+                    origin: Origin::User,
+                    preferred_font: None,
+                    font_weight: None,
+                    font_style: None,
+                    size: None,
+                    auto_fit: true,
+                    color: None,
+                    stroke_color: None,
+                    stroke_width: None,
+                    alignment: None,
+                    writing_mode: None,
+                    extensions: Default::default(),
+                },
+            )?;
+            edit.relate::<RecognizedFrom>(content, region)?;
+            edit.relate::<FitsTo>(added_layer, region)?;
+            layer = Some(added_layer);
+            Ok(())
+        })?;
+        Ok((
+            self.commit(patch).await?,
+            layer.expect("OCR box layer was added while building the patch"),
         ))
     }
 
