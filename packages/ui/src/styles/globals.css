@@ -3,6 +3,10 @@
 @import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
+/* Plain :hover, not Tailwind's `(hover: hover)` media query: Chromium answers that query from the
+   system's input devices and reports no hover on some Windows machines with a mouse, such as a
+   touch screen or pen as the primary pointer. */
+@custom-variant hover (&:hover);
 @source '../../../koharu/**/*.{ts,tsx}';
 @source '../**/*.{ts,tsx}';
 
