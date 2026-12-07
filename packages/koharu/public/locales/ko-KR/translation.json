@@ -173,7 +173,6 @@
     "delete": "{{name}} 삭제",
     "edit": "{{name}} 편집",
     "empty": "이 페이지에는 레이어가 없습니다.",
-    "hide": "{{name}} 숨기기",
     "imageName": "이미지 {{index}}",
     "kinds": {
       "cleanup": "정리",
@@ -185,12 +184,7 @@
       "text": "텍스트",
       "textGroup": "텍스트 그룹"
     },
-    "locked": "잠김",
-    "lockedLabel": "{{name}}이(가) 잠겨 있습니다",
-    "moveDown": "{{name}} 아래로 이동",
-    "moveUp": "{{name}} 위로 이동",
     "originalArtwork": "원본 아트워크",
-    "show": "{{name}} 표시",
     "sourceLabel": "{{name}} 원문",
     "textName": "텍스트 {{index}}",
     "title": "레이어",

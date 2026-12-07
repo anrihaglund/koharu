@@ -173,7 +173,6 @@
     "delete": "{{name}} öğesini sil",
     "edit": "{{name}} öğesini düzenle",
     "empty": "Bu sayfada katman yok.",
-    "hide": "{{name}} öğesini gizle",
     "imageName": "Görüntü {{index}}",
     "kinds": {
       "cleanup": "Temizleme",
@@ -185,12 +184,7 @@
       "text": "Metin",
       "textGroup": "Metin grubu"
     },
-    "locked": "Kilitli",
-    "lockedLabel": "{{name}} kilitli",
-    "moveDown": "{{name}} öğesini aşağı taşı",
-    "moveUp": "{{name}} öğesini yukarı taşı",
     "originalArtwork": "Orijinal çizim",
-    "show": "{{name}} öğesini göster",
     "sourceLabel": "{{name}} kaynak metni",
     "textName": "Metin {{index}}",
     "title": "Katmanlar",

@@ -9,7 +9,6 @@ import {
   FolderOpen,
   LoaderCircle,
   MoreHorizontal,
-  Settings,
   Trash2,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -55,7 +54,6 @@ import {
 } from '@koharu/ui/components/dropdown-menu'
 import { Input } from '@koharu/ui/components/input'
 import { ScrollArea } from '@koharu/ui/components/scroll-area'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@koharu/ui/components/tooltip'
 import { cn } from '@koharu/ui/lib/utils'
 
 const emptyPages: PageSummary[] = []
@@ -73,7 +71,6 @@ export function PageRail() {
   const selected = useKoharuStore((state) => state.selectedPages)
   const selectPages = useKoharuStore((state) => state.selectPages)
   const selectLayers = useKoharuStore((state) => state.selectLayers)
-  const setSettingsOpen = useKoharuStore((state) => state.setSettingsOpen)
   const { importPages, importing } = useImportPages()
   const anchor = useRef<number | null>(null)
   const selectionRequest = useRef(0)
@@ -317,26 +314,6 @@ export function PageRail() {
             </div>
           </ScrollArea>
         )}
-
-        <div className='mt-auto flex shrink-0 items-center gap-2 px-2 py-2'>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='icon'
-                  className='size-8 text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground'
-                  aria-label={t('menu.settings')}
-                  onClick={() => setSettingsOpen(true)}
-                />
-              }
-            >
-              <Settings className='size-4' />
-            </TooltipTrigger>
-            <TooltipContent side='right'>{t('menu.settings')}</TooltipContent>
-          </Tooltip>
-        </div>
       </aside>
 
       <Dialog

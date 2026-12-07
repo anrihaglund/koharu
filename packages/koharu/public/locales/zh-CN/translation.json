@@ -173,7 +173,6 @@
     "delete": "删除 {{name}}",
     "edit": "编辑 {{name}}",
     "empty": "此页面上没有图层。",
-    "hide": "隐藏 {{name}}",
     "imageName": "图像 {{index}}",
     "kinds": {
       "cleanup": "清理",
@@ -185,12 +184,7 @@
       "text": "文本",
       "textGroup": "文本组"
     },
-    "locked": "已锁定",
-    "lockedLabel": "{{name}} 已锁定",
-    "moveDown": "下移 {{name}}",
-    "moveUp": "上移 {{name}}",
     "originalArtwork": "原始图稿",
-    "show": "显示 {{name}}",
     "sourceLabel": "{{name}} 的原文",
     "textName": "文本 {{index}}",
     "title": "图层",

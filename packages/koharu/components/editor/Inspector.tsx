@@ -5,16 +5,11 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
-  ArrowDown,
-  ArrowUp,
   Brush,
   ChevronDown,
-  Eye,
-  EyeOff,
   Folder,
   Image as ImageIcon,
   Layers3,
-  Lock,
   RotateCcw,
   Trash2,
   Type,
@@ -33,7 +28,7 @@ import {
   isTextLayer,
   layerChildren,
 } from '@/lib/document'
-import { pageKey, projectKey, queryClient, refresh, useFonts, usePage } from '@/lib/queries'
+import { pageKey, projectKey, refresh, useFonts, usePage } from '@/lib/queries'
 import { useKoharuStore, normalizeShortcuts } from '@/lib/store'
 import {
   commands,
@@ -205,13 +200,20 @@ function TypeInspector() {
     ? (typography.font_style ?? 'normal')
     : (styles[0] ?? 'normal')
   const weights = usableFontWeights(selectedFamily, style)
-  const fillImage = current?.typography?.fill_image ?? false
-  const strokeImage = current?.typography?.stroke_image ?? false
+  // Image fills act on one layer only: the topmost selected text layer in the Layers panel.
+  const topmostRow = page
+    ? displayedLayers(page.layers, page.id).find(({ layer }) =>
+        selected.some((candidate) => candidate.id === layer.id),
+      )
+    : undefined
+  const topmost = topmostRow?.layer ?? current
+  const fillImage = (topmost && isTextLayer(topmost) && topmost.typography?.fill_image) || false
+  const strokeImage = (topmost && isTextLayer(topmost) && topmost.typography?.stroke_image) || false
   const toggleImage = (stroke: boolean) => {
-    if (!current) return
-    const active = stroke ? strokeImage : fillImage
+    if (!topmost || !isTextLayer(topmost)) return
+    const active = stroke ? topmost.typography?.stroke_image : topmost.typography?.fill_image
     const action = active ? commands.clearTextFillImage : commands.chooseTextFillImage
-    void call(action, current.id, stroke)
+    void call(action, topmost.id, stroke)
       .then(() => refresh(projectKey, pageKey))
       .catch(() => undefined)
   }
@@ -273,20 +275,6 @@ function TypeInspector() {
               }}
             />
           </InspectorField>
-          <InspectorField label={t('inspector.color')} centered>
-            <ColorWell
-              label={t('inspector.textColor')}
-              size='sm'
-              disabled={disabled}
-              value={rgbaToHex(typography.color ?? defaultTypography.color!)}
-              onChange={(color) => apply((value) => ({ ...value, color: hexToRgba(color) }))}
-              image={{
-                active: fillImage,
-                label: fillImage ? t('inspector.removeFillImage') : t('inspector.fillImage'),
-                onToggle: () => toggleImage(false),
-              }}
-            />
-          </InspectorField>
           <InspectorField label={t('inspector.border')} centered>
             <ColorWell
               label={t('inspector.borderColor')}
@@ -341,6 +329,20 @@ function TypeInspector() {
               }}
             />
           </InspectorField>
+          <InspectorField label={t('inspector.color')} centered>
+            <ColorWell
+              label={t('inspector.textColor')}
+              size='sm'
+              disabled={disabled}
+              value={rgbaToHex(typography.color ?? defaultTypography.color!)}
+              onChange={(color) => apply((value) => ({ ...value, color: hexToRgba(color) }))}
+              image={{
+                active: fillImage,
+                label: fillImage ? t('inspector.removeFillImage') : t('inspector.fillImage'),
+                onToggle: () => toggleImage(false),
+              }}
+            />
+          </InspectorField>
         </div>
 
         {/* Style holds two buttons, so its column is two thirds of an Alignment or
@@ -366,7 +368,7 @@ function TypeInspector() {
             />
           </InspectorField>
           <InspectorField label={t('inspector.style')}>
-            <div className='grid h-6 grid-cols-2 rounded-md border border-input bg-background p-px'>
+            <div className={`grid h-6 grid-cols-2 ${segmentedGroup}`}>
               {(
                 [
                   ['bold', 'B', t('inspector.bold'), bold, boldAvailable, toggleBold, 'font-bold'],
@@ -389,7 +391,7 @@ function TypeInspector() {
                   aria-pressed={active}
                   disabled={disabled || !available}
                   data-active={active}
-                  className={`grid place-items-center rounded-[4px] text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face}`}
+                  className={`grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face}`}
                   onClick={toggle}
                 >
                   {glyph}
@@ -401,7 +403,7 @@ function TypeInspector() {
 
         <div className='grid min-w-0 grid-cols-2 gap-1.5'>
           <InspectorField label={t('inspector.alignment')}>
-            <div className='grid h-6 grid-cols-3 rounded-md border border-input bg-background p-px'>
+            <div className={`grid h-6 grid-cols-3 ${segmentedGroup}`}>
               {(
                 [
                   [
@@ -432,7 +434,7 @@ function TypeInspector() {
                   aria-pressed={effectiveAlignment === alignment}
                   disabled={disabled}
                   data-active={effectiveAlignment === alignment}
-                  className='grid place-items-center rounded-[4px] text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                  className='grid place-items-center rounded-[4px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                   onClick={() =>
                     apply((value) => ({
                       ...value,
@@ -449,7 +451,7 @@ function TypeInspector() {
             <div
               role='group'
               aria-label={t('inspector.textDirection')}
-              className='grid h-6 grid-cols-3 rounded-md border border-input bg-background p-px'
+              className={`grid h-6 grid-cols-3 ${segmentedGroup}`}
             >
               {(
                 [
@@ -468,7 +470,7 @@ function TypeInspector() {
                     aria-pressed={active}
                     disabled={disabled}
                     data-active={active}
-                    className='grid place-items-center rounded-[4px] text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                    className='grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                     onClick={() =>
                       apply((value) => ({
                         ...value,
@@ -487,6 +489,12 @@ function TypeInspector() {
     </div>
   )
 }
+
+// Segmented button groups share the Font/Size/Color/Border fields' border behaviour:
+// the border takes the ring colour while a button inside has keyboard focus and
+// fades back to the input colour otherwise.
+const segmentedGroup =
+  'rounded-md border border-input bg-background p-px transition-all has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50 dark:bg-input/30'
 
 function findFontFamily(families: FontFamily[], name: string): FontFamily | undefined {
   return families.find((family) => normalizeFontName(family.name) === normalizeFontName(name))
@@ -554,7 +562,6 @@ function LayersInspector() {
   const [expandedLayer, setExpandedLayer] = useState<EntityId | null>(
     selected.length === 1 ? (selected[0] ?? null) : null,
   )
-  const [movingLayer, setMovingLayer] = useState<EntityId | null>(null)
   const anchor = useRef<EntityId | null>(null)
 
   useEffect(() => {
@@ -564,34 +571,6 @@ function LayersInspector() {
   const layers = useMemo(() => (page ? displayedLayers(page.layers, page.id) : []), [page])
 
   if (!page) return <EmptyInspector>{t('inspector.selectPage')}</EmptyInspector>
-
-  const move = (layer: Layer, displayDelta: number) => {
-    if (movingLayer !== null || isLockedLayer(layer)) return
-    const parent = layer.parent ?? page.id
-    const storedSiblings = page.layers.filter(
-      (candidate) => !isLockedLayer(candidate) && (candidate.parent ?? page.id) === parent,
-    )
-    const parentLayer = page.layers.find((candidate) => candidate.id === parent)
-    const shownSiblings =
-      parentLayer && isGroupLayer(parentLayer) && parentLayer.role === 'text'
-        ? storedSiblings
-        : [...storedSiblings].reverse()
-    const shownSource = shownSiblings.findIndex((candidate) => candidate.id === layer.id)
-    const shownTarget = shownSource + displayDelta
-    const targetLayer = shownSiblings[shownTarget]
-    if (shownSource < 0 || !targetLayer) return
-    const target = storedSiblings.findIndex((candidate) => candidate.id === targetLayer.id)
-
-    setMovingLayer(layer.id)
-    void call(commands.moveLayer, layer.id, parent, target).then(
-      (next) => {
-        queryClient.setQueryData(pageKey, next)
-        setMovingLayer(null)
-        void refresh(projectKey)
-      },
-      () => setMovingLayer(null),
-    )
-  }
 
   const deleteLayer = (layer: EntityId) =>
     void call(commands.deleteLayers, [layer])
@@ -653,17 +632,6 @@ function LayersInspector() {
         <div className='py-0.5'>
           {layers.map(({ layer, index, depth }) => {
             const locked = isLockedLayer(layer)
-            const storedSiblings = page.layers.filter(
-              (candidate) =>
-                !isLockedLayer(candidate) &&
-                (candidate.parent ?? page.id) === (layer.parent ?? page.id),
-            )
-            const parentLayer = page.layers.find((candidate) => candidate.id === layer.parent)
-            const siblings =
-              parentLayer && isGroupLayer(parentLayer) && parentLayer.role === 'text'
-                ? storedSiblings
-                : [...storedSiblings].reverse()
-            const position = siblings.findIndex((candidate) => candidate.id === layer.id)
             return (
               <LayerRow
                 key={`${layer.type}:${layer.id}`}
@@ -676,15 +644,6 @@ function LayersInspector() {
                 onSelect={(event) =>
                   selectLayer(layer.id, event.ctrlKey || event.metaKey, event.shiftKey)
                 }
-                onToggle={() =>
-                  void call(commands.setVisibility, [layer.id], !layer.visibility.visible, null)
-                    .then(() => refresh(projectKey, pageKey))
-                    .catch(() => undefined)
-                }
-                onMove={(delta) => move(layer, delta)}
-                canMoveUp={!locked && position > 0}
-                canMoveDown={!locked && position >= 0 && position < siblings.length - 1}
-                reordering={movingLayer !== null}
                 onDelete={isGroupLayer(layer) ? undefined : () => deleteLayer(layer.id)}
               />
             )
@@ -704,11 +663,6 @@ function LayerRow({
   expanded,
   locked,
   onSelect,
-  onToggle,
-  onMove,
-  canMoveUp,
-  canMoveDown,
-  reordering,
   onDelete,
 }: {
   layer: Layer
@@ -718,11 +672,6 @@ function LayerRow({
   expanded: boolean
   locked: boolean
   onSelect: (event: MouseEvent<HTMLButtonElement>) => void
-  onToggle: () => void
-  onMove: (delta: number) => void
-  canMoveUp: boolean
-  canMoveDown: boolean
-  reordering: boolean
   onDelete?: () => void
 }) {
   const { t } = useTranslation()
@@ -753,65 +702,29 @@ function LayerRow({
               </span>
             </span>
           </button>
-          {!locked && (
-            <div
-              className={`pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 rounded-md bg-background/80 p-0.5 opacity-0 shadow-sm ring-1 ring-border/40 backdrop-blur-md transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none ${expanded ? 'right-7' : 'right-[3.25rem]'}`}
-            >
-              <button
-                type='button'
-                aria-label={t('layers.moveUp', { name })}
-                disabled={reordering || !canMoveUp}
-                className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
-                onClick={() => onMove(-1)}
-              >
-                <ArrowUp className='size-3' />
-              </button>
-              <button
-                type='button'
-                aria-label={t('layers.moveDown', { name })}
-                disabled={reordering || !canMoveDown}
-                className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
-                onClick={() => onMove(1)}
-              >
-                <ArrowDown className='size-3' />
-              </button>
-            </div>
-          )}
-          {locked ? (
+          {expanded && onDelete && (
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <span
-                    role='img'
-                    className='grid size-6 shrink-0 place-items-center text-muted-foreground'
-                    aria-label={t('layers.lockedLabel', { name })}
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='icon-xs'
+                    aria-label={t('layers.delete', { name })}
+                    className='size-6 shrink-0 rounded-md text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground'
+                    onClick={onDelete}
                   />
                 }
               >
-                <Lock className='size-3.5' />
+                <Trash2 className='size-3.5' />
               </TooltipTrigger>
-              <TooltipContent side='left'>{t('layers.locked')}</TooltipContent>
+              <TooltipContent side='left'>{t('layers.delete', { name })}</TooltipContent>
             </Tooltip>
-          ) : (
-            <button
-              type='button'
-              aria-label={
-                layer.visibility.visible ? t('layers.hide', { name }) : t('layers.show', { name })
-              }
-              className='grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25'
-              onClick={onToggle}
-            >
-              {layer.visibility.visible ? (
-                <Eye className='size-3.5' />
-              ) : (
-                <EyeOff className='size-3.5' />
-              )}
-            </button>
           )}
         </div>
         {expanded && (
           <div className='animate-in duration-150 fade-in slide-in-from-top-1 motion-reduce:animate-none'>
-            <LayerEditor layer={layer} onDelete={onDelete} />
+            <LayerEditor layer={layer} />
           </div>
         )}
       </div>
@@ -819,7 +732,7 @@ function LayerRow({
   )
 }
 
-function LayerEditor({ layer, onDelete }: { layer: Layer; onDelete?: () => void }) {
+function LayerEditor({ layer }: { layer: Layer }) {
   const { t } = useTranslation()
   const name = localizedLayerName(layer, 0, t)
   const translationFocus = useKoharuStore((state) => state.translationFocus)
@@ -840,28 +753,7 @@ function LayerEditor({ layer, onDelete }: { layer: Layer; onDelete?: () => void 
   }
 
   return (
-    <div className='grid min-w-0 gap-1.5 px-1.5 pt-0.5 pb-1.5'>
-      <div className='flex min-w-0 items-center justify-end gap-1.5'>
-        {onDelete && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='icon-xs'
-                  aria-label={t('layers.delete', { name })}
-                  className='size-5 rounded-md text-muted-foreground hover:text-foreground'
-                  onClick={onDelete}
-                />
-              }
-            >
-              <Trash2 className='size-3' />
-            </TooltipTrigger>
-            <TooltipContent side='left'>{t('layers.delete', { name })}</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
+    <div className='grid min-w-0 gap-1 px-1.5 pb-1'>
       {isTextLayer(layer) && (
         <>
           <div className='flex h-5 min-w-0 items-center gap-1.5'>
@@ -901,7 +793,7 @@ function LayerEditor({ layer, onDelete }: { layer: Layer; onDelete?: () => void 
               data-testid={`edit-source-${layer.id}`}
               aria-label={t('layers.sourceLabel', { name })}
               wrap='soft'
-              className='max-h-14 min-h-8 w-full max-w-full min-w-0 resize-y overflow-y-auto rounded-md bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
+              className='max-h-12 min-h-7 w-full max-w-full min-w-0 resize-y overflow-y-auto rounded-md bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
               value={layer.content.source?.text ?? ''}
               onCommit={(text) =>
                 void call(commands.setSourceText, layer.id, text)
@@ -916,7 +808,7 @@ function LayerEditor({ layer, onDelete }: { layer: Layer; onDelete?: () => void 
               data-testid={`edit-translation-${layer.id}`}
               aria-label={t('layers.translationLabel', { name })}
               wrap='soft'
-              className='max-h-16 min-h-9 w-full max-w-full min-w-0 resize-y overflow-y-auto rounded-md border-primary/25 bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
+              className='max-h-14 min-h-8 w-full max-w-full min-w-0 resize-y overflow-y-auto rounded-md border-primary/25 bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
               value={layer.content.translation?.text ?? ''}
               onCommit={(text) =>
                 void call(commands.setTranslation, layer.id, text.trim() ? text : null)

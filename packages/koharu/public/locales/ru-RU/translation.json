@@ -173,7 +173,6 @@
     "delete": "Удалить {{name}}",
     "edit": "Изменить {{name}}",
     "empty": "На этой странице нет слоёв.",
-    "hide": "Скрыть {{name}}",
     "imageName": "Изображение {{index}}",
     "kinds": {
       "cleanup": "Очистка",
@@ -185,12 +184,7 @@
       "text": "Текст",
       "textGroup": "Группа текста"
     },
-    "locked": "Заблокировано",
-    "lockedLabel": "{{name}} заблокирован",
-    "moveDown": "Переместить {{name}} вниз",
-    "moveUp": "Переместить {{name}} вверх",
     "originalArtwork": "Исходное изображение",
-    "show": "Показать {{name}}",
     "sourceLabel": "Исходный текст {{name}}",
     "textName": "Текст {{index}}",
     "title": "Слои",
