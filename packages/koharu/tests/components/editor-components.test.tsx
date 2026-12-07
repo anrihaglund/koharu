@@ -674,7 +674,11 @@ describe('greenfield editor', () => {
     expect(screen.getByTestId('type-font-picker')).toHaveTextContent('Noto Sans')
     expect(screen.getByTestId('type-size')).toHaveValue('')
     expect(screen.getByTestId('type-size')).toHaveAttribute('placeholder', 'Auto')
-    expect(screen.getByRole('combobox', { name: 'Text direction' })).toHaveTextContent('Auto')
+    expect(screen.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Vertical' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
     await user.clear(screen.getByTestId('type-size'))
     await user.type(screen.getByTestId('type-size'), '18')
     await user.tab()
@@ -747,13 +751,16 @@ describe('greenfield editor', () => {
 
     expect(screen.queryByRole('button', { name: 'Enable text border' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Border color' }))
-    await user.click(screen.getByRole('button', { name: 'Transparent' }))
+    // No border yet, so Transparent starts highlighted; toggling it off shows the border.
+    const transparent = screen.getByRole('button', { name: 'Transparent' })
+    expect(transparent).toHaveAttribute('aria-pressed', 'true')
+    await user.click(transparent)
     await waitFor(() =>
       expect(setTypography).toHaveBeenCalledWith([
         expect.objectContaining({
           layer: 'element',
           typography: expect.objectContaining({
-            stroke_color: [255, 255, 255, 0],
+            stroke_color: [0, 0, 0, 255],
             stroke_width: 1.5,
           }),
         }),
@@ -771,6 +778,42 @@ describe('greenfield editor', () => {
           typography: expect.objectContaining({
             stroke_color: [255, 0, 0, 255],
             stroke_width: 1.5,
+          }),
+        }),
+      ]),
+    )
+  })
+
+  it('ends a transparent border when the border width changes', async () => {
+    const user = userEvent.setup()
+    installProject()
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: page.layers.map((layer) =>
+        layer.type === 'text'
+          ? {
+              ...layer,
+              typography: { ...layer.typography, stroke_color: [255, 0, 0, 0], stroke_width: 2 },
+            }
+          : layer,
+      ),
+    }))
+    const setTypography = vi.spyOn(commands, 'setTypography').mockResolvedValue(null)
+    render(<Inspector />)
+
+    await user.click(screen.getByRole('button', { name: 'Border color' }))
+    expect(screen.getByRole('button', { name: 'Transparent' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await user.click(screen.getByRole('button', { name: 'Increase border width' }))
+    await waitFor(() =>
+      expect(setTypography).toHaveBeenCalledWith([
+        expect.objectContaining({
+          layer: 'element',
+          typography: expect.objectContaining({
+            stroke_color: [255, 0, 0, 255],
+            stroke_width: 2.5,
           }),
         }),
       ]),

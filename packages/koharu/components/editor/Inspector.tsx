@@ -15,8 +15,6 @@ import {
   Image as ImageIcon,
   Layers3,
   Lock,
-  Minus,
-  Plus,
   RotateCcw,
   Trash2,
   Type,
@@ -55,21 +53,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@koharu/ui/components/dropdown-menu'
-import {
-  NumberField,
-  NumberFieldDecrement,
-  NumberFieldGroup,
-  NumberFieldIncrement,
-  NumberFieldInput,
-} from '@koharu/ui/components/number-field'
+import { NumberField, NumberFieldGroup, NumberFieldInput } from '@koharu/ui/components/number-field'
 import { ScrollArea } from '@koharu/ui/components/scroll-area'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@koharu/ui/components/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@koharu/ui/components/tooltip'
 
 const defaultFont: FontFamily = {
@@ -128,7 +113,6 @@ export function Inspector() {
 
 function TypeInspector() {
   const { t } = useTranslation()
-  const borderWidthId = useId()
   const page = usePage().data
   const selectedIds = useKoharuStore((state) => state.selectedLayers)
   const availableFonts = useFonts().data
@@ -265,7 +249,7 @@ function TypeInspector() {
   return (
     <div className='min-w-0 p-2' data-testid='type-inspector' aria-disabled={disabled}>
       <div className='grid min-w-0 gap-1.5'>
-        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_2.5rem] gap-1.5'>
+        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_2.5rem_2.5rem] gap-1.5'>
           <InspectorField label={t('inspector.font')}>
             <FontPicker
               value={typography.preferred_font ?? defaultFont.name}
@@ -300,6 +284,60 @@ function TypeInspector() {
                 active: fillImage,
                 label: fillImage ? t('inspector.removeFillImage') : t('inspector.fillImage'),
                 onToggle: () => toggleImage(false),
+              }}
+            />
+          </InspectorField>
+          <InspectorField label={t('inspector.border')}>
+            <ColorWell
+              label={t('inspector.borderColor')}
+              size='sm'
+              disabled={disabled}
+              allowTransparent
+              image={{
+                active: strokeImage,
+                label: strokeImage
+                  ? t('inspector.removeBorderImage')
+                  : t('inspector.fillBorderImage'),
+                onToggle: () => toggleImage(true),
+              }}
+              width={{
+                value: displayedStrokeWidth,
+                min: 0.5,
+                max: 32,
+                step: 0.5,
+                label: t('inspector.width'),
+                decreaseLabel: t('inspector.decreaseBorderWidth'),
+                increaseLabel: t('inspector.increaseBorderWidth'),
+                // Changing the width ends "transparent": the border shows again.
+                onChange: (next) =>
+                  apply((value) => {
+                    const [red, green, blue, alpha] =
+                      value.stroke_color ?? defaultTypography.stroke_color!
+                    return {
+                      ...value,
+                      stroke_width: next,
+                      stroke_color: alpha === 0 ? [red, green, blue, 255] : value.stroke_color,
+                    }
+                  }),
+              }}
+              value={strokeEnabled ? rgbaToHex(strokeColor) : null}
+              onChange={(stroke_color) => {
+                apply((value) => {
+                  const width = value.stroke_width ?? 0
+                  if (stroke_color !== null) {
+                    return {
+                      ...value,
+                      stroke_color: hexToRgba(stroke_color),
+                      stroke_width: width > 0 ? width : 1.5,
+                    }
+                  }
+                  const [red, green, blue] = value.stroke_color ?? defaultTypography.stroke_color!
+                  return {
+                    ...value,
+                    stroke_color: [red, green, blue, 0],
+                    stroke_width: width > 0 ? width : 1.5,
+                  }
+                })
               }}
             />
           </InspectorField>
@@ -406,89 +444,41 @@ function TypeInspector() {
             </div>
           </InspectorField>
           <InspectorField label={t('inspector.direction')}>
-            <Select
-              disabled={disabled}
-              value={writingModeChoice}
-              onValueChange={(writing_mode) =>
-                apply((value) => ({
-                  ...value,
-                  writing_mode: writing_mode === 'Auto' ? null : (writing_mode as WritingMode),
-                }))
-              }
+            <div
+              role='group'
+              aria-label={t('inspector.textDirection')}
+              className='grid h-6 grid-cols-3 rounded-md border border-input bg-background p-px'
             >
-              <SelectTrigger size='sm' aria-label={t('inspector.textDirection')} className='w-full'>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value='Auto'>{t('inspector.auto')}</SelectItem>
-                <SelectItem value='Horizontal'>{t('inspector.horizontal')}</SelectItem>
-                <SelectItem value='Vertical'>{t('inspector.vertical')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </InspectorField>
-        </div>
-
-        <div className='grid min-w-0 grid-cols-[2.75rem_minmax(5.5rem,1fr)] items-end gap-1.5'>
-          <InspectorField label={t('inspector.border')}>
-            <ColorWell
-              label={t('inspector.borderColor')}
-              size='sm'
-              disabled={disabled}
-              allowTransparent
-              image={{
-                active: strokeImage,
-                label: strokeImage
-                  ? t('inspector.removeBorderImage')
-                  : t('inspector.fillBorderImage'),
-                onToggle: () => toggleImage(true),
-              }}
-              value={strokeEnabled ? rgbaToHex(strokeColor) : null}
-              onChange={(stroke_color) => {
-                apply((value) => {
-                  const width = value.stroke_width ?? 0
-                  if (stroke_color !== null) {
-                    return {
-                      ...value,
-                      stroke_color: hexToRgba(stroke_color),
-                      stroke_width: width > 0 ? width : 1.5,
+              {(
+                [
+                  ['Auto', 'A', t('inspector.auto')],
+                  ['Horizontal', '→', t('inspector.horizontal')],
+                  ['Vertical', '↓', t('inspector.vertical')],
+                ] as const
+              ).map(([mode, glyph, label]) => {
+                const active = !disabled && writingModeChoice === mode
+                return (
+                  <button
+                    key={mode}
+                    type='button'
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={active}
+                    disabled={disabled}
+                    data-active={active}
+                    className='grid place-items-center rounded-[4px] text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                    onClick={() =>
+                      apply((value) => ({
+                        ...value,
+                        writing_mode: mode === 'Auto' ? null : (mode as WritingMode),
+                      }))
                     }
-                  }
-                  const [red, green, blue] = value.stroke_color ?? defaultTypography.stroke_color!
-                  return {
-                    ...value,
-                    stroke_color: [red, green, blue, 0],
-                    stroke_width: width > 0 ? width : 1.5,
-                  }
-                })
-              }}
-            />
-          </InspectorField>
-          <InspectorField label={t('inspector.width')}>
-            <NumberField
-              id={borderWidthId}
-              name='border-width'
-              className='min-w-0'
-              disabled={disabled}
-              value={displayedStrokeWidth}
-              min={0.5}
-              max={32}
-              step={0.5}
-              onValueChange={(next) => {
-                if (next !== null && next >= 0.5 && next <= 32) {
-                  apply((value) => ({ ...value, stroke_width: next }))
-                }
-              }}
-            >
-              <NumberFieldGroup>
-                <NumberFieldDecrement aria-label={t('inspector.decreaseBorderWidth')}>
-                  <Minus />
-                </NumberFieldDecrement>
-                <NumberFieldInput aria-label={t('inspector.borderWidth')} />
-                <NumberFieldIncrement aria-label={t('inspector.increaseBorderWidth')}>
-                  <Plus />
-                </NumberFieldIncrement>
-              </NumberFieldGroup>
-            </NumberField>
+                  >
+                    {glyph}
+                  </button>
+                )
+              })}
+            </div>
           </InspectorField>
         </div>
       </div>
