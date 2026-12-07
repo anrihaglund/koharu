@@ -164,7 +164,12 @@ fn loader_tokens(library_names: &[String]) -> TokenStream {
                 }
             }
             unsafe { ::libloading::Library::new(library_file_name) }
-                .map_err(|error| error.to_string())
+                .map_err(|error| {
+                    // libloading keeps the system's reason, such as a missing
+                    // dependency or symbol version, in the source.
+                    ::std::error::Error::source(&error)
+                        .map_or_else(|| error.to_string(), |source| source.to_string())
+                })
         }
 
         unsafe fn __koharu_bindgen_libraries() -> &'static [::libloading::Library] {
