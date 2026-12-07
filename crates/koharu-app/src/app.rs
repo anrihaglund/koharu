@@ -7,7 +7,7 @@ use crate::commands::{
     canvas::CanvasChannel,
     lifecycle::{
         Download, DownloadChannel, DownloadState, Initialization, ModelResources, ProjectChannel,
-        ResourceChannel,
+        ResourceChannel, close_current_project,
     },
     processing::{JobChannel, Processing},
     project::{CurrentProject, ProjectLibrary},
@@ -259,6 +259,19 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                // Close the open project first so its `.khr-journal` is removed, then
+                // destroy the window (which ends the app). `destroy` does not raise
+                // `CloseRequested` again.
+                api.prevent_close();
+                let window = window.clone();
+                drop(tauri::async_runtime::spawn(async move {
+                    if let Err(error) = close_current_project(window.app_handle()).await {
+                        tracing::warn!(%error, "closing the project before exit failed");
+                    }
+                    let _ = window.destroy();
+                }));
+            }
             if matches!(
                 event,
                 WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed

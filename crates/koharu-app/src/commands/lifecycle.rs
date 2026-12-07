@@ -379,7 +379,7 @@ async fn close_if_active(handle: &AppHandle<CefRuntime>, name: &str) -> Result<(
     Ok(())
 }
 
-async fn close_current_project(handle: &AppHandle<CefRuntime>) -> Result<()> {
+pub(crate) async fn close_current_project(handle: &AppHandle<CefRuntime>) -> Result<()> {
     let processing = handle.state::<Processing>();
     for stop in processing.stops.lock().values() {
         stop.stop();
