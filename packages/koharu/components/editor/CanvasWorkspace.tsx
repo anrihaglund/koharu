@@ -1,12 +1,3 @@
-      void call(commands.addOcrBox, {
-        ...frame,
-        x: bounds.x,
-        y: bounds.y,
-        width: bounds.width,
-        height: bounds.height,
-      })
-        .then(() => refresh(projectKey, pagesKey, pageKey))
-        .catch(() => undefined)
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -49,12 +40,7 @@ import {
   type ShortcutModifier,
 } from '@/lib/store'
 import { prefetchCanvasPages, workspaceColor, type CanvasColor } from '@koharu/bridge/canvas'
-import {
-  commands,
-  type Frame,
-  type Point,
-  type TransformFrame,
-} from '@koharu/bridge/protocol'
+import { commands, type Frame, type Point, type TransformFrame } from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
 
 const BRUSH_DIAMETER_STEP = 4
@@ -590,11 +576,15 @@ export function CanvasWorkspace() {
         (job) => job.state === 'running',
       )
       if (running) return
-      void call(
-        commands.process,
-        { scope: 'region', value: { page: page.id, bounds } },
-        current.operation,
-      ).catch(() => undefined)
+      void call(commands.addOcrBox, {
+        ...frame,
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+      })
+        .then(() => refresh(projectKey, pagesKey, pageKey))
+        .catch(() => undefined)
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
       strokeUpdates.commit()
       try {

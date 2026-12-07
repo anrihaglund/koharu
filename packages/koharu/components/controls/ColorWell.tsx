@@ -1,6 +1,6 @@
 'use client'
 
-import { Image as ImageIcon, Pipette, SquareSlash } from 'lucide-react'
+import { Image as ImageIcon, Minus, Pipette, Plus, SquareSlash } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,13 @@ import { useTranslation } from 'react-i18next'
 import { useColorSampling } from '@/components/controls/ColorSampling'
 import { useRecentColors } from '@/lib/queries'
 import { Button } from '@koharu/ui/components/button'
+import {
+  NumberField,
+  NumberFieldDecrement,
+  NumberFieldGroup,
+  NumberFieldIncrement,
+  NumberFieldInput,
+} from '@koharu/ui/components/number-field'
 import { Popover, PopoverContent, PopoverTrigger } from '@koharu/ui/components/popover'
 import { cn } from '@koharu/ui/lib/utils'
 
@@ -17,6 +24,17 @@ type ColorWellProps = {
   disabled?: boolean
   /** Adds a button that paints with an image instead of this color. */
   image?: { active: boolean; label: string; onToggle: () => void }
+  /** Adds a number field beside the transparent toggle (used for border width). */
+  width?: {
+    value: number
+    min: number
+    max: number
+    step: number
+    label: string
+    decreaseLabel: string
+    increaseLabel: string
+    onChange: (width: number) => void
+  }
 } & (
   | {
       value: string
@@ -39,6 +57,7 @@ export function ColorWell(props: ColorWellProps) {
     disabled = false,
     allowTransparent = false,
     image,
+    width,
   } = props
   const [draft, setDraft] = useState(value ?? '#000000')
   const [transparent, setTransparent] = useState(value === null)
@@ -67,10 +86,15 @@ export function ColorWell(props: ColorWellProps) {
     else props.onChange(normalized)
   }
 
-  const clear = () => {
+  const toggleTransparent = () => {
     if (!props.allowTransparent) return
-    setTransparent(true)
-    props.onChange(null)
+    if (transparent) {
+      setTransparent(false)
+      props.onChange(normalize(draft))
+    } else {
+      setTransparent(true)
+      props.onChange(null)
+    }
   }
 
   return (
@@ -164,16 +188,48 @@ export function ColorWell(props: ColorWellProps) {
           )}
         </div>
         {allowTransparent && (
-          <Button
-            type='button'
-            size='sm'
-            variant={transparent ? 'secondary' : 'ghost'}
-            className='mt-2 w-full justify-start gap-2'
-            onClick={clear}
-          >
-            <SquareSlash aria-hidden='true' className='size-3.5 text-muted-foreground' />
-            {t('colorPicker.transparent')}
-          </Button>
+          <div className='mt-3 flex items-end gap-2'>
+            {width && (
+              <div className='grid min-w-0 flex-1 gap-0.5'>
+                <span className='text-[8px] font-medium tracking-[0.06em] text-muted-foreground uppercase'>
+                  {width.label}
+                </span>
+                <NumberField
+                  name='border-width'
+                  className='min-w-0'
+                  value={width.value}
+                  min={width.min}
+                  max={width.max}
+                  step={width.step}
+                  onValueChange={(next) => {
+                    if (next !== null && next >= width.min && next <= width.max)
+                      width.onChange(next)
+                  }}
+                >
+                  <NumberFieldGroup>
+                    <NumberFieldDecrement aria-label={width.decreaseLabel}>
+                      <Minus />
+                    </NumberFieldDecrement>
+                    <NumberFieldInput aria-label={width.label} />
+                    <NumberFieldIncrement aria-label={width.increaseLabel}>
+                      <Plus />
+                    </NumberFieldIncrement>
+                  </NumberFieldGroup>
+                </NumberField>
+              </div>
+            )}
+            <Button
+              type='button'
+              size='icon'
+              variant={transparent ? 'default' : 'outline'}
+              aria-label={t('colorPicker.transparent')}
+              title={t('colorPicker.transparent')}
+              aria-pressed={transparent}
+              onClick={toggleTransparent}
+            >
+              <SquareSlash />
+            </Button>
+          </div>
         )}
       </PopoverContent>
     </Popover>

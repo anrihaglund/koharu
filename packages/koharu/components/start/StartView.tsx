@@ -241,7 +241,7 @@ export function StartView() {
                           className='group flex min-w-0 items-center rounded-lg hover:bg-foreground/[0.045]'
                         >
                           {renaming?.name === project.name ? (
-                            <div className='flex min-w-0 flex-1 items-center gap-3 px-3 py-2'>
+                            <div className='flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5'>
                               <span className='grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground'>
                                 <Folder className='size-4' />
                               </span>
@@ -280,13 +280,8 @@ export function StartView() {
                               <span className='grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground'>
                                 <Folder className='size-4' />
                               </span>
-                              <span className='min-w-0'>
-                                <span className='block truncate text-[11px] font-medium'>
-                                  {project.name}
-                                </span>
-                                <span className='mt-0.5 block text-[9px] text-muted-foreground'>
-                                  {t('start.projectKind')}
-                                </span>
+                              <span className='block min-w-0 truncate text-[11px] font-medium'>
+                                {project.name}
                               </span>
                             </button>
                           )}
@@ -307,7 +302,9 @@ export function StartView() {
                             variant='ghost'
                             className='size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100'
                             aria-label={t('start.copyLabel', { name: project.name })}
-                            onClick={() => void duplicateProject(project.name).catch(() => undefined)}
+                            onClick={() =>
+                              void duplicateProject(project.name).catch(() => undefined)
+                            }
                             disabled={busy !== null}
                           >
                             <Copy className='size-3.5' />
