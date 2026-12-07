@@ -368,7 +368,7 @@ function TypeInspector() {
             />
           </InspectorField>
           <InspectorField label={t('inspector.style')}>
-            <div className={`grid h-6 grid-cols-2 ${segmentedGroup}`}>
+            <div className={`grid h-6 grid-cols-2 ${segmentedGroup} ${disabled ? 'opacity-50' : ''}`}>
               {(
                 [
                   ['bold', 'B', t('inspector.bold'), bold, boldAvailable, toggleBold, 'font-bold'],
@@ -391,7 +391,7 @@ function TypeInspector() {
                   aria-pressed={active}
                   disabled={disabled || !available}
                   data-active={active}
-                  className={`grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face}`}
+                  className={`grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face} ${!disabled && !available ? 'opacity-40' : ''}`}
                   onClick={toggle}
                 >
                   {glyph}
@@ -403,7 +403,7 @@ function TypeInspector() {
 
         <div className='grid min-w-0 grid-cols-2 gap-1.5'>
           <InspectorField label={t('inspector.alignment')}>
-            <div className={`grid h-6 grid-cols-3 ${segmentedGroup}`}>
+            <div className={`grid h-6 grid-cols-3 ${segmentedGroup} ${disabled ? 'opacity-50' : ''}`}>
               {(
                 [
                   [
@@ -434,7 +434,7 @@ function TypeInspector() {
                   aria-pressed={effectiveAlignment === alignment}
                   disabled={disabled}
                   data-active={effectiveAlignment === alignment}
-                  className='grid place-items-center rounded-[4px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                  className='grid place-items-center rounded-[4px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                   onClick={() =>
                     apply((value) => ({
                       ...value,
@@ -451,7 +451,7 @@ function TypeInspector() {
             <div
               role='group'
               aria-label={t('inspector.textDirection')}
-              className={`grid h-6 grid-cols-3 ${segmentedGroup}`}
+              className={`grid h-6 grid-cols-3 ${segmentedGroup} ${disabled ? 'opacity-50' : ''}`}
             >
               {(
                 [
@@ -470,7 +470,7 @@ function TypeInspector() {
                     aria-pressed={active}
                     disabled={disabled}
                     data-active={active}
-                    className='grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                    className='grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                     onClick={() =>
                       apply((value) => ({
                         ...value,
