@@ -391,7 +391,7 @@ function TypeInspector() {
                   aria-pressed={active}
                   disabled={disabled || !available}
                   data-active={active}
-                  className={`grid h-full place-items-center rounded-[6px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face} ${!disabled && !available ? 'opacity-40' : ''}`}
+                  className={`grid h-full place-items-center rounded-[7px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face} ${!disabled && !available ? 'opacity-40' : ''}`}
                   onClick={toggle}
                 >
                   {glyph}
@@ -434,7 +434,7 @@ function TypeInspector() {
                   aria-pressed={effectiveAlignment === alignment}
                   disabled={disabled}
                   data-active={effectiveAlignment === alignment}
-                  className='grid h-full place-items-center rounded-[6px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                  className='grid h-full place-items-center rounded-[7px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                   onClick={() =>
                     apply((value) => ({
                       ...value,
@@ -470,7 +470,7 @@ function TypeInspector() {
                     aria-pressed={active}
                     disabled={disabled}
                     data-active={active}
-                    className='grid h-full place-items-center rounded-[6px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                    className='grid h-full place-items-center rounded-[7px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                     onClick={() =>
                       apply((value) => ({
                         ...value,
@@ -494,7 +494,7 @@ function TypeInspector() {
 // the border takes the ring colour while a button inside has keyboard focus and
 // fades back to the input colour otherwise.
 const segmentedGroup =
-  'rounded-md border border-input bg-background p-px transition-all has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50 dark:bg-input/30'
+  'overflow-hidden rounded-md border border-input bg-background transition-all has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50 dark:bg-input/30'
 
 function findFontFamily(families: FontFamily[], name: string): FontFamily | undefined {
   return families.find((family) => normalizeFontName(family.name) === normalizeFontName(name))
