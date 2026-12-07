@@ -130,8 +130,10 @@ export function NumberField({
 }) {
   const { t } = useTranslation()
   const id = useId()
+  // The label takes the room a wrapped neighbour's label adds, so inputs side by side line up; its
+  // one column is the label's width, not the input's default width.
   return (
-    <label className='grid gap-1 text-[10px] text-muted-foreground'>
+    <label className='grid grid-cols-1 grid-rows-[1fr_auto] gap-1 text-[10px] text-muted-foreground'>
       {label}
       <Input
         id={id}
