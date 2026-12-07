@@ -391,7 +391,7 @@ function TypeInspector() {
                   aria-pressed={active}
                   disabled={disabled || !available}
                   data-active={active}
-                  className={`grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face} ${!disabled && !available ? 'opacity-40' : ''}`}
+                  className={`grid h-full place-items-center rounded-[6px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face} ${!disabled && !available ? 'opacity-40' : ''}`}
                   onClick={toggle}
                 >
                   {glyph}
@@ -434,7 +434,7 @@ function TypeInspector() {
                   aria-pressed={effectiveAlignment === alignment}
                   disabled={disabled}
                   data-active={effectiveAlignment === alignment}
-                  className='grid place-items-center rounded-[4px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                  className='grid h-full place-items-center rounded-[6px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                   onClick={() =>
                     apply((value) => ({
                       ...value,
@@ -470,7 +470,7 @@ function TypeInspector() {
                     aria-pressed={active}
                     disabled={disabled}
                     data-active={active}
-                    className='grid place-items-center rounded-[4px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                    className='grid h-full place-items-center rounded-[6px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                     onClick={() =>
                       apply((value) => ({
                         ...value,
