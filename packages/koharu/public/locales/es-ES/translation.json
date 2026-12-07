@@ -173,7 +173,6 @@
     "delete": "Eliminar {{name}}",
     "edit": "Editar {{name}}",
     "empty": "No hay capas en esta página.",
-    "hide": "Ocultar {{name}}",
     "imageName": "Imagen {{index}}",
     "kinds": {
       "cleanup": "Limpieza",
@@ -185,12 +184,7 @@
       "text": "Texto",
       "textGroup": "Grupo de texto"
     },
-    "locked": "Bloqueada",
-    "lockedLabel": "{{name}} está bloqueada",
-    "moveDown": "Mover {{name}} abajo",
-    "moveUp": "Mover {{name}} arriba",
     "originalArtwork": "Ilustración original",
-    "show": "Mostrar {{name}}",
     "sourceLabel": "Texto original de {{name}}",
     "textName": "Texto {{index}}",
     "title": "Capas",

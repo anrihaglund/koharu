@@ -173,7 +173,6 @@
     "delete": "Delete {{name}}",
     "edit": "Edit {{name}}",
     "empty": "No layers on this page.",
-    "hide": "Hide {{name}}",
     "imageName": "Image {{index}}",
     "kinds": {
       "cleanup": "Cleanup",
@@ -185,12 +184,7 @@
       "text": "Text",
       "textGroup": "Text group"
     },
-    "locked": "Locked",
-    "lockedLabel": "{{name}} is locked",
-    "moveDown": "Move {{name}} down",
-    "moveUp": "Move {{name}} up",
     "originalArtwork": "Original artwork",
-    "show": "Show {{name}}",
     "sourceLabel": "{{name}} source text",
     "textName": "Text {{index}}",
     "title": "Layers",
