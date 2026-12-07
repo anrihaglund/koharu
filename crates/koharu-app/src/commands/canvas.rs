@@ -201,6 +201,160 @@ pub(crate) async fn add_text_box(
     })
 }
 
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn add_ocr_box(
+    frame: Frame,
+    handle: AppHandle<CefRuntime>,
+) -> Result<LayerCommit, Error> {
+    let desktop = handle.state::<Desktop>();
+    let canvas_channel = handle.state::<CanvasChannel>();
+    let (commit, page, layer) = {
+        let projects = handle.state::<CurrentProject>();
+        let mut project = projects.project.lock().await;
+        let project = project.as_mut().context("no project is open")?;
+        let page = project
+            .active_page()
+            .context("the project has no active page")?;
+        let (commit, layer) = project.add_ocr_box(page, frame).await?;
+        project.record_commit(&commit);
+        (commit, page, layer)
+    };
+    desktop
+        .synchronize(&commit.snapshot, Some(page), &commit)
+        .await?;
+    canvas_channel.channel.publish(desktop.canvas_state());
+    let result = LayerCommit {
+        revision: commit.revision,
+        layer,
+    };
+    // Read and translate just this box; detection is never involved.
+    let job = processing::process(
+        handle.clone(),
+        koharu_pipeline::Scope::Entities(vec![layer]),
+        koharu_pipeline::Operation::Stages {
+            stages: vec![
+                koharu_pipeline::Stage::Ocr,
+                koharu_pipeline::Stage::Translation,
+            ],
+        },
+        handle.state::<CurrentProject>(),
+        handle.state::<Processing>(),
+        handle.state::<JobChannel>(),
+    )
+    .await?;
+    while handle.state::<Processing>().stops.lock().contains_key(&job) {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    // Clean as a user edit: it adds to the page's cleanup layer instead of replacing it,
+    // and never collides with user-owned components.
+    let (snapshot, region) = {
+        let projects = handle.state::<CurrentProject>();
+        let project = projects.project.lock().await;
+        let project = project.as_ref().context("no project is open")?;
+        (project.snapshot(), commit.snapshot.page(page)?.page()?)
+    };
+    let width = region.width.round() as u32;
+    let height = region.height.round() as u32;
+    let text = match snapshot.asset(page, &koharu_scene::AssetRole::new("text-mask")?)? {
+        Some(asset) => {
+            let bytes = snapshot.read_blob(asset.blob).await?;
+            Some(
+                tokio_rayon::spawn(move || {
+                    image::load_from_memory(&bytes).map(|image| image.to_luma8())
+                })
+                .await?,
+            )
+        }
+        None => None,
+    };
+    let Some((png, bounds)) = tokio_rayon::spawn(move || ocr_box_mask(width, height, frame, text))
+        .await?
+    else {
+        return Ok(result);
+    };
+    *handle.state::<Processing>().inpainting_mask.lock() = Some(koharu_pipeline::InpaintingMask {
+        page,
+        png: Arc::from(png),
+    });
+    processing::process(
+        handle.clone(),
+        koharu_pipeline::Scope::Region { page, bounds },
+        koharu_pipeline::Operation::Only {
+            stage: koharu_pipeline::Stage::Inpainting,
+        },
+        handle.state::<CurrentProject>(),
+        handle.state::<Processing>(),
+        handle.state::<JobChannel>(),
+    )
+    .await?;
+    Ok(result)
+}
+
+/// The cleaning mask of an OCR box: the page's detected lettering inside the box when there
+/// is any, otherwise the whole box, grown a few pixels to cover anti-aliased edges.
+fn ocr_box_mask(
+    width: u32,
+    height: u32,
+    frame: Frame,
+    text: Option<GrayImage>,
+) -> anyhow::Result<Option<(Vec<u8>, koharu_pipeline::Bounds)>> {
+    const GROW: u32 = 4;
+    if width == 0 || height == 0 {
+        return Ok(None);
+    }
+    let left = frame.x.max(0.0).floor() as u32;
+    let top = frame.y.max(0.0).floor() as u32;
+    let right = ((frame.x + frame.width).ceil().max(0.0) as u32).min(width);
+    let bottom = ((frame.y + frame.height).ceil().max(0.0) as u32).min(height);
+    if right <= left || bottom <= top {
+        return Ok(None);
+    }
+    let text = text.filter(|text| text.dimensions() == (width, height));
+    let has_text = text.as_ref().is_some_and(|text| {
+        (top..bottom).any(|y| (left..right).any(|x| text.get_pixel(x, y)[0] != 0))
+    });
+    let mut seed = GrayImage::new(width, height);
+    for y in top..bottom {
+        for x in left..right {
+            if !has_text || text.as_ref().is_some_and(|text| text.get_pixel(x, y)[0] != 0) {
+                seed.put_pixel(x, y, image::Luma([255]));
+            }
+        }
+    }
+    let (min_x, min_y) = (left.saturating_sub(GROW), top.saturating_sub(GROW));
+    let (max_x, max_y) = ((right + GROW).min(width), (bottom + GROW).min(height));
+    let mut mask = GrayImage::new(width, height);
+    for y in min_y..max_y {
+        for x in min_x..max_x {
+            let near = (y.saturating_sub(GROW)..=(y + GROW).min(height - 1))
+                .any(|ny| {
+                    (x.saturating_sub(GROW)..=(x + GROW).min(width - 1))
+                        .any(|nx| seed.get_pixel(nx, ny)[0] != 0)
+                });
+            if near {
+                mask.put_pixel(x, y, image::Luma([255]));
+            }
+        }
+    }
+    let mut png = Vec::new();
+    PngEncoder::new(&mut png).write_image(
+        mask.as_raw(),
+        width,
+        height,
+        image::ExtendedColorType::L8,
+    )?;
+    Ok(Some((
+        png,
+        koharu_pipeline::Bounds {
+            x: f64::from(min_x),
+            y: f64::from(min_y),
+            width: f64::from(max_x - min_x),
+            height: f64::from(max_y - min_y),
+        },
+    )))
+}
+
 #[tracing::instrument(
     target = "koharu_metrics",
     name = "paint_committed",
