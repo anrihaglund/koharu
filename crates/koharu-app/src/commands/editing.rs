@@ -405,7 +405,7 @@ fn prepare_fill_image(path: &std::path::Path) -> anyhow::Result<(Vec<u8>, u32, u
 #[specta::specta]
 pub(crate) async fn choose_text_fill_image(
     window: WebviewWindow<CefRuntime>,
-    layer: EntityId,
+    layers: Vec<EntityId>,
     stroke: bool,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
@@ -426,7 +426,7 @@ pub(crate) async fn choose_text_fill_image(
     let (commit, page) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        let commit = project.set_text_fill(layer, stroke, Some(image)).await?;
+        let commit = project.set_text_fill(layers, stroke, Some(image)).await?;
         project.record_commit(&commit);
         (commit, project.active_page())
     };
@@ -444,7 +444,7 @@ pub(crate) async fn choose_text_fill_image(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn clear_text_fill_image(
-    layer: EntityId,
+    layers: Vec<EntityId>,
     stroke: bool,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
@@ -453,7 +453,7 @@ pub(crate) async fn clear_text_fill_image(
     let (commit, page) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        let commit = project.set_text_fill(layer, stroke, None).await?;
+        let commit = project.set_text_fill(layers, stroke, None).await?;
         project.record_commit(&commit);
         (commit, project.active_page())
     };

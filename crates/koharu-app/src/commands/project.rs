@@ -775,74 +775,81 @@ impl Project {
         self.commit(patch).await
     }
 
-    /// Paints a text layer's glyphs (or, with `stroke`, its border) with a PNG
-    /// `(bytes, width, height)`, or with its own color again when `image` is `None`.
+    /// Paints the glyphs (or, with `stroke`, the border) of every given text layer with a
+    /// PNG `(bytes, width, height)`, or with their own color again when `image` is `None`.
+    /// All layers change in one commit, so it is one undo step.
     pub(crate) async fn set_text_fill(
         &mut self,
-        layer: EntityId,
+        layers: Vec<EntityId>,
         stroke: bool,
         image: Option<(Vec<u8>, u32, u32)>,
     ) -> Result<Commit> {
         let snapshot = self.snapshot();
-        Self::text_content(&snapshot, layer)?;
-        let mut typography = snapshot
-            .component::<SceneTypography>(layer)?
-            .unwrap_or_else(|| SceneTypography {
-                origin: Origin::User,
-                preferred_font: None,
-                font_weight: None,
-                font_style: None,
-                size: None,
-                auto_fit: true,
-                color: None,
-                stroke_color: None,
-                stroke_width: None,
-                alignment: None,
-                writing_mode: None,
-                extensions: Default::default(),
-            });
         let (extension, role) = if stroke {
             (TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE)
         } else {
             (TEXT_FILL_EXTENSION, TEXT_FILL_ROLE)
         };
         let role = AssetRole::new(role)?;
-        let had_image = snapshot.asset(layer, &role)?.is_some();
+        let mut targets = Vec::with_capacity(layers.len());
+        for layer in layers {
+            Self::text_content(&snapshot, layer)?;
+            let typography = snapshot
+                .component::<SceneTypography>(layer)?
+                .unwrap_or_else(|| SceneTypography {
+                    origin: Origin::User,
+                    preferred_font: None,
+                    font_weight: None,
+                    font_style: None,
+                    size: None,
+                    auto_fit: true,
+                    color: None,
+                    stroke_color: None,
+                    stroke_width: None,
+                    alignment: None,
+                    writing_mode: None,
+                    extensions: Default::default(),
+                });
+            let had_image = snapshot.asset(layer, &role)?.is_some();
+            targets.push((layer, typography, had_image));
+        }
         let patch = snapshot.patch(|edit| {
-            edit.promote_entity_to_user(layer)?;
-            typography.origin = Origin::User;
-            match image {
-                Some((bytes, width, height)) => {
-                    // A fresh value every time, so the layer redraws even for the same file.
-                    if stroke && typography.stroke_width.is_none_or(|width| width <= 0.0) {
-                        // A border with no width draws nothing.
-                        typography.stroke_width = Some(1.5);
+            for (layer, mut typography, had_image) in targets {
+                edit.promote_entity_to_user(layer)?;
+                typography.origin = Origin::User;
+                match &image {
+                    Some((bytes, width, height)) => {
+                        // A fresh value every time, so the layer redraws even for the same file.
+                        if stroke && typography.stroke_width.is_none_or(|width| width <= 0.0) {
+                            // A border with no width draws nothing.
+                            typography.stroke_width = Some(1.5);
+                        }
+                        typography
+                            .extensions
+                            .insert(extension.to_owned(), format!("image:{}", EntityId::new()));
+                        edit.set_asset(
+                            layer,
+                            &role,
+                            AssetInput::new(
+                                bytes.clone(),
+                                "image/png",
+                                AssetMetadata {
+                                    width: Some(*width),
+                                    height: Some(*height),
+                                    attributes: Default::default(),
+                                },
+                            ),
+                        )?;
                     }
-                    typography
-                        .extensions
-                        .insert(extension.to_owned(), format!("image:{}", EntityId::new()));
-                    edit.set_asset(
-                        layer,
-                        &role,
-                        AssetInput::new(
-                            bytes,
-                            "image/png",
-                            AssetMetadata {
-                                width: Some(width),
-                                height: Some(height),
-                                attributes: Default::default(),
-                            },
-                        ),
-                    )?;
-                }
-                None => {
-                    typography.extensions.remove(extension);
-                    if had_image {
-                        edit.remove_asset(layer, &role)?;
+                    None => {
+                        typography.extensions.remove(extension);
+                        if had_image {
+                            edit.remove_asset(layer, &role)?;
+                        }
                     }
                 }
+                edit.set(layer, &typography)?;
             }
-            edit.set(layer, &typography)?;
             Ok(())
         })?;
         self.commit(patch).await

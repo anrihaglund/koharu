@@ -200,20 +200,20 @@ function TypeInspector() {
     ? (typography.font_style ?? 'normal')
     : (styles[0] ?? 'normal')
   const weights = usableFontWeights(selectedFamily, style)
-  // Image fills act on one layer only: the topmost selected text layer in the Layers panel.
-  const topmostRow = page
-    ? displayedLayers(page.layers, page.id).find(({ layer }) =>
-        selected.some((candidate) => candidate.id === layer.id),
-      )
-    : undefined
-  const topmost = topmostRow?.layer ?? current
-  const fillImage = (topmost && isTextLayer(topmost) && topmost.typography?.fill_image) || false
-  const strokeImage = (topmost && isTextLayer(topmost) && topmost.typography?.stroke_image) || false
+  // Image fills act on every selected text layer at once. The button reads as active (and
+  // removes) only when all of them already have the image; otherwise it applies to all.
+  const fillImage = selected.length > 0 && selected.every((layer) => layer.typography?.fill_image)
+  const strokeImage =
+    selected.length > 0 && selected.every((layer) => layer.typography?.stroke_image)
   const toggleImage = (stroke: boolean) => {
-    if (!topmost || !isTextLayer(topmost)) return
-    const active = stroke ? topmost.typography?.stroke_image : topmost.typography?.fill_image
+    if (!selected.length) return
+    const active = stroke ? strokeImage : fillImage
     const action = active ? commands.clearTextFillImage : commands.chooseTextFillImage
-    void call(action, topmost.id, stroke)
+    void call(
+      action,
+      selected.map((layer) => layer.id),
+      stroke,
+    )
       .then(() => refresh(projectKey, pageKey))
       .catch(() => undefined)
   }
