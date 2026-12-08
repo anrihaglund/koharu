@@ -11,7 +11,7 @@ use koharu_scene::{Edit, EntityId, Generation, Patch, ProducerId, Snapshot};
 
 pub use detection::KoharuLayoutHighresConfig;
 
-use crate::{Bounds, ImageCache, InpaintingMask, PipelineConfig, Stage};
+use crate::{Bounds, ImageCache, InpaintingMask, OcrMask, PipelineConfig, Stage};
 
 #[derive(Clone)]
 pub(crate) struct StageInput {
@@ -21,6 +21,7 @@ pub(crate) struct StageInput {
     region: Option<Bounds>,
     images: Arc<ImageCache>,
     inpainting_mask: Option<InpaintingMask>,
+    ocr_mask: Option<OcrMask>,
 }
 
 impl StageInput {
@@ -39,7 +40,13 @@ impl StageInput {
             region,
             images,
             inpainting_mask,
+            ocr_mask: None,
         }
+    }
+
+    pub(crate) fn with_ocr_mask(mut self, ocr_mask: Option<OcrMask>) -> Self {
+        self.ocr_mask = ocr_mask;
+        self
     }
 
     pub(crate) fn page(&self) -> EntityId {

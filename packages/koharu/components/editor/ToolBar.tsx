@@ -43,7 +43,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@koharu/ui/components/t
 const tools = [
   ['select', MousePointer2],
   ['text', Type],
-  ['ocr_box', ScanText],
+  ['ocr_brush', ScanText],
   ['draw', Brush],
   ['eraser', Eraser],
   ['color_picker', Pipette],

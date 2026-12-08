@@ -16,6 +16,14 @@ pub struct InpaintingMask {
     pub png: Arc<[u8]>,
 }
 
+/// The part of a page the OCR stage may read: a page-sized 8-bit mask whose non-zero pixels are
+/// visible to the model and everything else inside a text region's crop is blanked out.
+#[derive(Clone, Debug)]
+pub struct OcrMask {
+    pub page: EntityId,
+    pub png: Arc<[u8]>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 pub enum Operation {
@@ -68,6 +76,7 @@ pub struct Request {
     pub stop: StopToken,
     pub progress: Option<ProgressSink>,
     pub inpainting_mask: Option<InpaintingMask>,
+    pub ocr_mask: Option<OcrMask>,
 }
 
 impl Default for Request {
@@ -78,6 +87,7 @@ impl Default for Request {
             stop: StopToken::default(),
             progress: None,
             inpainting_mask: None,
+            ocr_mask: None,
         }
     }
 }

@@ -72,7 +72,7 @@ export const commands = {
 	getCanvasPageResource: (page: EntityId, revision: Revision, resource: string) => __TAURI_INVOKE<CanvasBytes>("get_canvas_page_resource", { page, revision, resource }),
 	addPointText: (point: Point) => __TAURI_INVOKE<LayerCommit>("add_point_text", { point }),
 	addTextBox: (frame: Frame) => __TAURI_INVOKE<LayerCommit>("add_text_box", { frame }),
-	addOcrBox: (frame: Frame) => __TAURI_INVOKE<LayerCommit>("add_ocr_box", { frame }),
+	addOcrBrush: (expectedRevision: Revision, points: Point[], diameter: number) => __TAURI_INVOKE<LayerCommit>("add_ocr_brush", { expectedRevision, points: points.map(i=>i), diameter }),
 	commitPaint: (expectedRevision: Revision, layer: string | null, points: Point[], brush: PaintBrush) => __TAURI_INVOKE<LayerCommit>("commit_paint", { expectedRevision, layer, points: points.map(i=>i), brush }),
 	commitErase: (expectedRevision: Revision, layer: EntityId, points: Point[], diameter: number) => __TAURI_INVOKE<LayerCommit>("commit_erase", { expectedRevision, layer, points: points.map(i=>i), diameter }),
 	commitTransform: (expectedRevision: Revision, elements: TransformFrame[]) => __TAURI_INVOKE<number | null>("commit_transform", { expectedRevision, elements }).then((v) => (v==null?v:v as typeof v)),
@@ -145,7 +145,7 @@ export type DownloadState = "running" | "finished" | "failed";
 export type EnabledBindings = {
 	select?: boolean,
 	text?: boolean,
-	ocr_box?: boolean,
+	ocr_brush?: boolean,
 	draw?: boolean,
 	eraser?: boolean,
 	color_picker?: boolean,
@@ -249,7 +249,7 @@ export type JobState = "running" | "finished" | "failed" | "stopped";
 export type KeyBindings = {
 	select?: string,
 	text?: string,
-	ocr_box?: string,
+	ocr_brush?: string,
 	draw?: string,
 	eraser?: string,
 	color_picker?: string,

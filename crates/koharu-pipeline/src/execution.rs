@@ -36,6 +36,7 @@ pub(crate) struct Execution<'a> {
     base: koharu_scene::Revision,
     started: Instant,
     inpainting_mask: Option<crate::InpaintingMask>,
+    ocr_mask: Option<crate::OcrMask>,
 }
 
 impl<'a> Execution<'a> {
@@ -64,6 +65,15 @@ impl<'a> Execution<'a> {
                 anyhow::anyhow!("the inpainting mask page is outside the inpainting scope"),
             ));
         }
+        if let Some(mask) = request.ocr_mask.as_ref()
+            && (!pages.contains(&mask.page) || !stages.contains(&Stage::Ocr))
+        {
+            return Err(PipelineError::new(
+                ErrorKind::InvalidInput,
+                Some(Stage::Ocr),
+                anyhow::anyhow!("the OCR mask page is outside the OCR scope"),
+            ));
+        }
         progress::emit(
             request.progress.as_ref(),
             Progress::Started {
@@ -88,6 +98,7 @@ impl<'a> Execution<'a> {
             base,
             started,
             inpainting_mask: request.inpainting_mask,
+            ocr_mask: request.ocr_mask,
         })
     }
 
@@ -146,6 +157,12 @@ impl<'a> Execution<'a> {
                 self.inpainting_mask
                     .as_ref()
                     .filter(|mask| stage == Stage::Inpainting && mask.page == page)
+                    .cloned(),
+            )
+            .with_ocr_mask(
+                self.ocr_mask
+                    .as_ref()
+                    .filter(|mask| stage == Stage::Ocr && mask.page == page)
                     .cloned(),
             ),
             self.stop.clone(),

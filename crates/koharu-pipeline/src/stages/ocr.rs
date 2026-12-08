@@ -4,7 +4,7 @@ use super::{StageInput, StageProcessor, finish, generation};
 use crate::{ModelCell, OcrModel, scope::geometry_extents};
 use anyhow::{Context as _, Result, anyhow, bail};
 use async_trait::async_trait;
-use image::DynamicImage;
+use image::{DynamicImage, GrayImage, RgbImage};
 use koharu_ml::hayai_ocr::HayaiOcr;
 use koharu_scene::{
     Authored, EntityId, Geometry, LanguageTag, OcrAnalysis, Origin, RecognizedFrom, Region,
@@ -76,6 +76,16 @@ impl Model {
             .get(&input.scene, page, "source")
             .await?
             .ok_or_else(|| anyhow!("page {page} has no source image"))?;
+        let visible = input
+            .ocr_mask
+            .as_ref()
+            .filter(|mask| mask.page == page)
+            .map(|mask| {
+                image::load_from_memory(&mask.png)
+                    .map(|mask| mask.to_luma8())
+                    .context("the OCR mask is not a readable image")
+            })
+            .transpose()?;
         for entity in input.scene.descendants(page)? {
             let region = entity.id();
             if !input.contains_entity(region)? {
@@ -92,8 +102,12 @@ impl Model {
                 .scene
                 .component::<Geometry>(region)?
                 .ok_or_else(|| anyhow!("text region {region} has no geometry"))?;
-            let crop = crop(&source, &geometry)
+            let (crop, left, top) = crop(&source, &geometry)
                 .with_context(|| format!("text region {region} is outside its source image"))?;
+            let crop = match &visible {
+                Some(mask) => keep_visible(&crop, mask, left, top),
+                None => crop,
+            };
             for relation in input.scene.relations_to_as::<RecognizedFrom>(region) {
                 let content = relation.value().source;
                 let previous = input.scene.component::<SourceText>(content)?;
@@ -223,7 +237,54 @@ fn normalize_ocr_text(text: String) -> String {
     }
 }
 
-fn crop(source: &DynamicImage, geometry: &Geometry) -> Result<DynamicImage> {
+/// The crop with everything the mask hides painted over in the surrounding background colour
+/// (the per-channel median of the hidden pixels within a few pixels of the visible area), so
+/// the model reads only what the user marked. `left`/`top` place the crop on the page mask.
+fn keep_visible(crop: &DynamicImage, mask: &GrayImage, left: u32, top: u32) -> DynamicImage {
+    const RING: i64 = 3;
+    let mut image: RgbImage = crop.to_rgb8();
+    let (width, height) = image.dimensions();
+    let shown = |x: i64, y: i64| {
+        x >= 0
+            && y >= 0
+            && x < i64::from(width)
+            && y < i64::from(height)
+            && mask
+                .get_pixel_checked(left + x as u32, top + y as u32)
+                .is_some_and(|pixel| pixel[0] != 0)
+    };
+    let mut around: [Vec<u8>; 3] = Default::default();
+    for y in 0..height {
+        for x in 0..width {
+            let (x, y) = (i64::from(x), i64::from(y));
+            if shown(x, y) {
+                continue;
+            }
+            let near = (-RING..=RING)
+                .any(|dy| (-RING..=RING).any(|dx| shown(x + dx, y + dy)));
+            if near {
+                let pixel = image.get_pixel(x as u32, y as u32);
+                for (samples, value) in around.iter_mut().zip(pixel.0) {
+                    samples.push(value);
+                }
+            }
+        }
+    }
+    let background = around.map(|mut samples| {
+        samples.sort_unstable();
+        samples.get(samples.len() / 2).copied().unwrap_or(255)
+    });
+    for y in 0..height {
+        for x in 0..width {
+            if !shown(i64::from(x), i64::from(y)) {
+                image.put_pixel(x, y, image::Rgb(background));
+            }
+        }
+    }
+    DynamicImage::ImageRgb8(image)
+}
+
+fn crop(source: &DynamicImage, geometry: &Geometry) -> Result<(DynamicImage, u32, u32)> {
     let (min_x, min_y, max_x, max_y) =
         geometry_extents(geometry).ok_or_else(|| anyhow!("geometry is empty"))?;
     let x = min_x.floor().max(0.0) as u32;
@@ -233,12 +294,47 @@ fn crop(source: &DynamicImage, geometry: &Geometry) -> Result<DynamicImage> {
     if right <= x || bottom <= y {
         bail!("geometry does not overlap the image");
     }
-    Ok(source.crop_imm(x, y, right - x, bottom - y))
+    Ok((source.crop_imm(x, y, right - x, bottom - y), x, y))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_ocr_text;
+    use super::{keep_visible, normalize_ocr_text};
+    use image::{DynamicImage, GrayImage, Luma, Rgb, RgbImage};
+
+    #[test]
+    fn only_the_visible_area_survives_and_the_rest_takes_the_nearby_background() {
+        // A white 20x10 crop at page offset (5, 7) with a dark glyph block inside the mask and
+        // another dark block outside it.
+        let mut crop = RgbImage::from_pixel(20, 10, Rgb([250, 250, 250]));
+        for y in 3..6 {
+            for x in 4..8 {
+                crop.put_pixel(x, y, Rgb([0, 0, 0]));
+            }
+            for x in 14..18 {
+                crop.put_pixel(x, y, Rgb([0, 0, 0]));
+            }
+        }
+        let mut mask = GrayImage::new(60, 40);
+        for y in (7 + 2)..(7 + 7) {
+            for x in (5 + 2)..(5 + 10) {
+                mask.put_pixel(x, y, Luma([255]));
+            }
+        }
+        let result =
+            keep_visible(&DynamicImage::ImageRgb8(crop), &mask, 5, 7).to_rgb8();
+        assert_eq!(result.get_pixel(5, 4).0, [0, 0, 0]);
+        assert_eq!(result.get_pixel(15, 4).0, [250, 250, 250]);
+        assert_eq!(result.get_pixel(0, 0).0, [250, 250, 250]);
+    }
+
+    #[test]
+    fn a_fully_visible_crop_is_unchanged() {
+        let crop = RgbImage::from_fn(6, 6, |x, y| Rgb([x as u8 * 10, y as u8 * 10, 7]));
+        let mask = GrayImage::from_pixel(6, 6, Luma([255]));
+        let result = keep_visible(&DynamicImage::ImageRgb8(crop.clone()), &mask, 0, 0);
+        assert_eq!(result.to_rgb8(), crop);
+    }
 
     #[test]
     fn repeated_placeholder_glyphs_are_an_ellipsis() {

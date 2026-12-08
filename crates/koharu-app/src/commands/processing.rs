@@ -64,6 +64,7 @@ pub(crate) struct Processing {
     pub(crate) stops: Mutex<HashMap<JobId, StopToken>>,
     pub(crate) jobs: Mutex<HashMap<JobId, Job>>,
     pub(crate) inpainting_mask: Mutex<Option<koharu_pipeline::InpaintingMask>>,
+    pub(crate) ocr_mask: Mutex<Option<koharu_pipeline::OcrMask>>,
 }
 
 #[derive(Default)]
@@ -82,6 +83,10 @@ pub(crate) async fn process(
     processing: State<'_, Processing>,
     job_channel: State<'_, JobChannel>,
 ) -> std::result::Result<JobId, Error> {
+    // Masks belong to the one request that follows them: take them first, so a refused or
+    // failed start can never leave one behind for a later job.
+    let inpainting_mask = processing.inpainting_mask.lock().take();
+    let ocr_mask = processing.ocr_mask.lock().take();
     let snapshot = project
         .project
         .lock()
@@ -113,7 +118,6 @@ pub(crate) async fn process(
 
     let pipeline = handle.state::<koharu_pipeline::Pipeline>().inner().clone();
     let task_handle = handle.clone();
-    let inpainting_mask = processing.inpainting_mask.lock().take();
     drop(tokio::spawn(async move {
         let progress = Arc::new(Mutex::new((0_usize, 0_usize)));
         let progress_handle = task_handle.clone();
@@ -123,6 +127,7 @@ pub(crate) async fn process(
             stop: stop.clone(),
             progress: None,
             inpainting_mask,
+            ocr_mask,
         };
         request.progress = Some(Arc::new(move |event| {
             let update = match event {
