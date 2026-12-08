@@ -606,30 +606,40 @@ describe('canvas interaction adapter', () => {
     })
   })
 
-  it('reads, translates and cleans a box drawn with the OCR box tool, then commits on the next click', async () => {
+  it('previews a stroke made with the OCR brush as an inpaint stroke, then reads and cleans just that stroke', async () => {
     installProject()
-    useKoharuStore.setState({ tool: 'ocr_box', jobs: {} })
+    useKoharuStore.setState({ tool: 'ocr_brush', jobs: {} })
     const process = vi
-      .spyOn(commands, 'addOcrBox')
+      .spyOn(commands, 'addOcrBrush')
       .mockResolvedValue({ revision: 1, layer: 'layer' })
+    const commit = vi.spyOn(commands, 'commitInpaint').mockResolvedValue('job')
     const surface = renderWorkspace()
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 30, clientX: 40, clientY: 50 })
     fireEvent.pointerMove(surface, { pointerId: 30, clientX: 140, clientY: 110 })
     fireEvent.pointerUp(surface, { pointerId: 30, clientX: 140, clientY: 110 })
     await waitFor(() => expect(process).toHaveBeenCalledOnce())
-    expect(process).toHaveBeenCalledWith({
-      x: 30,
-      y: 30,
-      width: 100,
-      height: 60,
-      angle_degrees: 0,
+    expect(canvas.beginStroke).toHaveBeenCalledWith({
+      kind: 'inpaint',
+      layer: null,
+      point: { x: 30, y: 30 },
+      diameter: 48,
     })
+    expect(process).toHaveBeenCalledWith(1, expect.arrayContaining([{ x: 30, y: 30 }]), 48)
+    expect(commit).not.toHaveBeenCalled()
+  })
 
-    // The next click only commits; a drag after it draws a new box.
-    fireEvent.pointerDown(surface, { button: 0, pointerId: 31, clientX: 300, clientY: 300 })
-    fireEvent.pointerMove(surface, { pointerId: 31, clientX: 400, clientY: 400 })
-    fireEvent.pointerUp(surface, { pointerId: 31, clientX: 400, clientY: 400 })
-    expect(process).toHaveBeenCalledOnce()
+  it('ignores an OCR brush stroke while a job is running', () => {
+    installProject()
+    useKoharuStore.setState({
+      tool: 'ocr_brush',
+      jobs: { job: { id: 'job', state: 'running', completed: 0, total: 1 } as never },
+    })
+    const process = vi.spyOn(commands, 'addOcrBrush')
+    const surface = renderWorkspace()
+
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 32, clientX: 40, clientY: 50 })
+    fireEvent.pointerUp(surface, { pointerId: 32, clientX: 40, clientY: 50 })
+    expect(process).not.toHaveBeenCalled()
   })
 })

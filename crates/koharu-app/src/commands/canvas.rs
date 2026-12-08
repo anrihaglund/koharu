@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::{Context as _, bail};
 use image::{GrayImage, ImageEncoder as _, codecs::png::PngEncoder};
 use koharu_desktop::{CanvasState, Desktop, Frame, TransformFrame};
 use koharu_rasterizer::ResourceId;
@@ -201,24 +201,50 @@ pub(crate) async fn add_text_box(
     })
 }
 
+/// OCR Brush: the stroke is a mask. A rotated text box is fitted around it, only the painted
+/// area is read (OCR) and translated, and only the painted area is cleaned (inpainting).
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn add_ocr_box(
-    frame: Frame,
+pub(crate) async fn add_ocr_brush(
+    expected_revision: Revision,
+    points: Vec<Point>,
+    diameter: f32,
     handle: AppHandle<CefRuntime>,
 ) -> Result<LayerCommit, Error> {
+    check_stroke(&points, diameter, "an OCR brush stroke")?;
     let desktop = handle.state::<Desktop>();
     let canvas_channel = handle.state::<CanvasChannel>();
-    let (commit, page, layer) = {
+    let (page, width, height) = {
         let projects = handle.state::<CurrentProject>();
-        let mut project = projects.project.lock().await;
-        let project = project.as_mut().context("no project is open")?;
+        let project = projects.project.lock().await;
+        let project = project.as_ref().context("no project is open")?;
+        let snapshot = project.snapshot();
+        ensure_revision(snapshot.revision(), expected_revision)?;
         let page = project
             .active_page()
             .context("the project has no active page")?;
+        let page_value = snapshot.page(page)?.page()?;
+        (
+            page,
+            page_value.width.round() as u32,
+            page_value.height.round() as u32,
+        )
+    };
+    let (bounds, frame, mask_png) = tokio_rayon::spawn(move || {
+        let (mask, bounds) = stroke_mask(width, height, &points, diameter)?;
+        let frame = oriented_frame(&mask, &bounds).context("the OCR brush stroke is empty")?;
+        anyhow::Ok((bounds, frame, encode_png(&mask)?))
+    })
+    .await?;
+    let mask_png: Arc<[u8]> = Arc::from(mask_png);
+
+    let (commit, layer) = {
+        let projects = handle.state::<CurrentProject>();
+        let mut project = projects.project.lock().await;
+        let project = project.as_mut().context("no project is open")?;
         let (commit, layer) = project.add_ocr_box(page, frame).await?;
         project.record_commit(&commit);
-        (commit, page, layer)
+        (commit, layer)
     };
     desktop
         .synchronize(&commit.snapshot, Some(page), &commit)
@@ -228,7 +254,12 @@ pub(crate) async fn add_ocr_box(
         revision: commit.revision,
         layer,
     };
-    // Read and translate just this box; detection is never involved.
+    // Read and translate just this box, looking only through the painted area; detection is
+    // never involved.
+    *handle.state::<Processing>().ocr_mask.lock() = Some(koharu_pipeline::OcrMask {
+        page,
+        png: mask_png.clone(),
+    });
     let job = processing::process(
         handle.clone(),
         koharu_pipeline::Scope::Entities(vec![layer]),
@@ -246,36 +277,11 @@ pub(crate) async fn add_ocr_box(
     while handle.state::<Processing>().stops.lock().contains_key(&job) {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    // Clean as a user edit: it adds to the page's cleanup layer instead of replacing it,
-    // and never collides with user-owned components.
-    let (snapshot, region) = {
-        let projects = handle.state::<CurrentProject>();
-        let project = projects.project.lock().await;
-        let project = project.as_ref().context("no project is open")?;
-        (project.snapshot(), commit.snapshot.page(page)?.page()?)
-    };
-    let width = region.width.round() as u32;
-    let height = region.height.round() as u32;
-    let text = match snapshot.asset(page, &koharu_scene::AssetRole::new("text-mask")?)? {
-        Some(asset) => {
-            let bytes = snapshot.read_blob(asset.blob).await?;
-            Some(
-                tokio_rayon::spawn(move || {
-                    image::load_from_memory(&bytes).map(|image| image.to_luma8())
-                })
-                .await?,
-            )
-        }
-        None => None,
-    };
-    let Some((png, bounds)) = tokio_rayon::spawn(move || ocr_box_mask(width, height, frame, text))
-        .await?
-    else {
-        return Ok(result);
-    };
+    // Clean as a user edit over the painted area only: it adds to the page's cleanup layer
+    // instead of replacing it, and never collides with user-owned components.
     *handle.state::<Processing>().inpainting_mask.lock() = Some(koharu_pipeline::InpaintingMask {
         page,
-        png: Arc::from(png),
+        png: mask_png,
     });
     processing::process(
         handle.clone(),
@@ -291,68 +297,109 @@ pub(crate) async fn add_ocr_box(
     Ok(result)
 }
 
-/// The cleaning mask of an OCR box: the page's detected lettering inside the box when there
-/// is any, otherwise the whole box, grown a few pixels to cover anti-aliased edges.
-fn ocr_box_mask(
-    width: u32,
-    height: u32,
-    frame: Frame,
-    text: Option<GrayImage>,
-) -> anyhow::Result<Option<(Vec<u8>, koharu_pipeline::Bounds)>> {
-    const GROW: u32 = 4;
-    if width == 0 || height == 0 {
-        return Ok(None);
-    }
-    let left = frame.x.max(0.0).floor() as u32;
-    let top = frame.y.max(0.0).floor() as u32;
-    let right = ((frame.x + frame.width).ceil().max(0.0) as u32).min(width);
-    let bottom = ((frame.y + frame.height).ceil().max(0.0) as u32).min(height);
-    if right <= left || bottom <= top {
-        return Ok(None);
-    }
-    let text = text.filter(|text| text.dimensions() == (width, height));
-    let has_text = text.as_ref().is_some_and(|text| {
-        (top..bottom).any(|y| (left..right).any(|x| text.get_pixel(x, y)[0] != 0))
-    });
-    let mut seed = GrayImage::new(width, height);
+/// The smallest rotated rectangle around the painted pixels, as a text-box frame. The angle is
+/// kept within 45 degrees (a quarter turn swaps the sides), the box is padded a couple of
+/// pixels, and a tiny angle snaps to zero like detection's.
+fn oriented_frame(mask: &GrayImage, bounds: &koharu_pipeline::Bounds) -> Option<Frame> {
+    const PAD: f64 = 2.0;
+    const SNAP_DEGREES: f64 = 1.0;
+    let left = bounds.x as u32;
+    let top = bounds.y as u32;
+    let right = ((bounds.x + bounds.width) as u32).min(mask.width());
+    let bottom = ((bounds.y + bounds.height) as u32).min(mask.height());
+    let mut outline = Vec::new();
     for y in top..bottom {
-        for x in left..right {
-            if !has_text || text.as_ref().is_some_and(|text| text.get_pixel(x, y)[0] != 0) {
-                seed.put_pixel(x, y, image::Luma([255]));
-            }
+        let mut row = (left..right).filter(|&x| mask.get_pixel(x, y)[0] != 0);
+        let Some(first) = row.next() else {
+            continue;
+        };
+        let last = row.last().unwrap_or(first);
+        let (y, first, last) = (f64::from(y), f64::from(first), f64::from(last) + 1.0);
+        outline.extend([(first, y), (first, y + 1.0), (last, y), (last, y + 1.0)]);
+    }
+    let hull = convex_hull(outline);
+    if hull.len() < 3 {
+        return None;
+    }
+    let mut best: Option<(f64, [f64; 5])> = None;
+    for index in 0..hull.len() {
+        let (a, b) = (hull[index], hull[(index + 1) % hull.len()]);
+        let length = (b.0 - a.0).hypot(b.1 - a.1);
+        if length <= f64::EPSILON {
+            continue;
+        }
+        let (ux, uy) = ((b.0 - a.0) / length, (b.1 - a.1) / length);
+        let (mut min_u, mut max_u, mut min_v, mut max_v) =
+            (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for &(x, y) in &hull {
+            let u = x * ux + y * uy;
+            let v = -x * uy + y * ux;
+            min_u = min_u.min(u);
+            max_u = max_u.max(u);
+            min_v = min_v.min(v);
+            max_v = max_v.max(v);
+        }
+        let (width, height) = (max_u - min_u, max_v - min_v);
+        let area = width * height;
+        if best.is_none_or(|(smallest, _)| area < smallest) {
+            let (mid_u, mid_v) = ((min_u + max_u) * 0.5, (min_v + max_v) * 0.5);
+            let center_x = mid_u * ux - mid_v * uy;
+            let center_y = mid_u * uy + mid_v * ux;
+            best = Some((
+                area,
+                [center_x, center_y, width, height, uy.atan2(ux).to_degrees()],
+            ));
         }
     }
-    let (min_x, min_y) = (left.saturating_sub(GROW), top.saturating_sub(GROW));
-    let (max_x, max_y) = ((right + GROW).min(width), (bottom + GROW).min(height));
-    let mut mask = GrayImage::new(width, height);
-    for y in min_y..max_y {
-        for x in min_x..max_x {
-            let near = (y.saturating_sub(GROW)..=(y + GROW).min(height - 1))
-                .any(|ny| {
-                    (x.saturating_sub(GROW)..=(x + GROW).min(width - 1))
-                        .any(|nx| seed.get_pixel(nx, ny)[0] != 0)
-                });
-            if near {
-                mask.put_pixel(x, y, image::Luma([255]));
-            }
-        }
+    let (_, [center_x, center_y, mut width, mut height, mut angle]) = best?;
+    while angle > 45.0 {
+        angle -= 90.0;
+        std::mem::swap(&mut width, &mut height);
     }
-    let mut png = Vec::new();
-    PngEncoder::new(&mut png).write_image(
-        mask.as_raw(),
-        width,
-        height,
-        image::ExtendedColorType::L8,
-    )?;
-    Ok(Some((
-        png,
-        koharu_pipeline::Bounds {
-            x: f64::from(min_x),
-            y: f64::from(min_y),
-            width: f64::from(max_x - min_x),
-            height: f64::from(max_y - min_y),
-        },
-    )))
+    while angle <= -45.0 {
+        angle += 90.0;
+        std::mem::swap(&mut width, &mut height);
+    }
+    if angle.abs() < SNAP_DEGREES {
+        angle = 0.0;
+    }
+    let (width, height) = (width + PAD * 2.0, height + PAD * 2.0);
+    Some(Frame {
+        x: (center_x - width * 0.5) as f32,
+        y: (center_y - height * 0.5) as f32,
+        width: width as f32,
+        height: height as f32,
+        angle_degrees: angle as f32,
+    })
+}
+
+/// Andrew's monotone chain; the points come back in order around the hull, without repeats.
+fn convex_hull(mut points: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    points.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    points.dedup();
+    if points.len() < 3 {
+        return points;
+    }
+    let cross = |o: (f64, f64), a: (f64, f64), b: (f64, f64)| {
+        (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+    };
+    let mut hull: Vec<(f64, f64)> = Vec::with_capacity(points.len() * 2);
+    for &point in &points {
+        while hull.len() >= 2 && cross(hull[hull.len() - 2], hull[hull.len() - 1], point) <= 0.0 {
+            hull.pop();
+        }
+        hull.push(point);
+    }
+    let lower = hull.len() + 1;
+    for &point in points.iter().rev().skip(1) {
+        while hull.len() >= lower && cross(hull[hull.len() - 2], hull[hull.len() - 1], point) <= 0.0
+        {
+            hull.pop();
+        }
+        hull.push(point);
+    }
+    hull.pop();
+    hull
 }
 
 #[tracing::instrument(
@@ -510,18 +557,7 @@ pub(crate) async fn commit_inpaint(
     handle: AppHandle<CefRuntime>,
     project: State<'_, CurrentProject>,
 ) -> Result<Option<JobId>, Error> {
-    if !diameter.is_finite() || diameter <= 0.0 || points.is_empty() {
-        return Err(anyhow!(
-            "an inpaint stroke requires a positive diameter and at least one point"
-        )
-        .into());
-    }
-    if points
-        .iter()
-        .any(|point| !point.x.is_finite() || !point.y.is_finite())
-    {
-        return Err(anyhow!("inpaint stroke points must be finite").into());
-    }
+    check_stroke(&points, diameter, "an inpaint stroke")?;
     let (page, width, height) = {
         let project = project.project.lock().await;
         let project = project.as_ref().context("no project is open")?;
@@ -537,8 +573,11 @@ pub(crate) async fn commit_inpaint(
             page_value.height.round() as u32,
         )
     };
-    let (png, bounds) =
-        tokio_rayon::spawn(move || encode_mask(width, height, &points, diameter)).await?;
+    let (png, bounds) = tokio_rayon::spawn(move || {
+        let (mask, bounds) = stroke_mask(width, height, &points, diameter)?;
+        anyhow::Ok((encode_png(&mask)?, bounds))
+    })
+    .await?;
     *handle.state::<Processing>().inpainting_mask.lock() = Some(koharu_pipeline::InpaintingMask {
         page,
         png: Arc::from(png),
@@ -565,12 +604,36 @@ fn ensure_revision(actual: Revision, expected: Revision) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn encode_mask(
+fn check_stroke(points: &[Point], diameter: f32, what: &str) -> anyhow::Result<()> {
+    if !diameter.is_finite() || diameter <= 0.0 || points.is_empty() {
+        bail!("{what} requires a positive diameter and at least one point");
+    }
+    if points
+        .iter()
+        .any(|point| !point.x.is_finite() || !point.y.is_finite())
+    {
+        bail!("{what} must have finite points");
+    }
+    Ok(())
+}
+
+fn encode_png(mask: &GrayImage) -> anyhow::Result<Vec<u8>> {
+    let mut png = Vec::new();
+    PngEncoder::new(&mut png).write_image(
+        mask.as_raw(),
+        mask.width(),
+        mask.height(),
+        image::ExtendedColorType::L8,
+    )?;
+    Ok(png)
+}
+
+fn stroke_mask(
     width: u32,
     height: u32,
     points: &[Point],
     diameter: f32,
-) -> anyhow::Result<(Vec<u8>, koharu_pipeline::Bounds)> {
+) -> anyhow::Result<(GrayImage, koharu_pipeline::Bounds)> {
     if width == 0 || height == 0 {
         bail!("page dimensions must be positive");
     }
@@ -620,16 +683,9 @@ fn encode_mask(
             }
         }
     }
-    let [left, top, right, bottom] = dirty.context("inpaint stroke does not intersect the page")?;
-    let mut png = Vec::new();
-    PngEncoder::new(&mut png).write_image(
-        image.as_raw(),
-        width,
-        height,
-        image::ExtendedColorType::L8,
-    )?;
+    let [left, top, right, bottom] = dirty.context("the stroke does not intersect the page")?;
     Ok((
-        png,
+        image,
         koharu_pipeline::Bounds {
             x: f64::from(left),
             y: f64::from(top),
@@ -637,4 +693,53 @@ fn encode_mask(
             height: f64::from(bottom - top + 1),
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stroke(points: &[(f64, f64)], diameter: f32) -> (GrayImage, koharu_pipeline::Bounds) {
+        let points = points
+            .iter()
+            .map(|&(x, y)| Point { x, y })
+            .collect::<Vec<_>>();
+        stroke_mask(400, 400, &points, diameter).unwrap()
+    }
+
+    #[test]
+    fn a_horizontal_stroke_gives_an_upright_box_around_it() {
+        let (mask, bounds) = stroke(&[(100.0, 200.0), (300.0, 200.0)], 20.0);
+        let frame = oriented_frame(&mask, &bounds).unwrap();
+        assert_eq!(frame.angle_degrees, 0.0);
+        assert!((frame.width - 224.0).abs() < 3.0, "{frame:?}");
+        assert!((frame.height - 24.0).abs() < 3.0, "{frame:?}");
+        assert!((frame.x + frame.width * 0.5 - 200.0).abs() < 1.0);
+        assert!((frame.y + frame.height * 0.5 - 200.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_slanted_stroke_gives_a_rotated_box() {
+        let (mask, bounds) = stroke(&[(100.0, 100.0), (300.0, 200.0)], 12.0);
+        let frame = oriented_frame(&mask, &bounds).unwrap();
+        let expected = (100.0_f32).atan2(200.0).to_degrees();
+        assert!((frame.angle_degrees - expected).abs() < 3.0, "{frame:?}");
+        assert!(frame.width > frame.height * 5.0, "{frame:?}");
+    }
+
+    #[test]
+    fn a_vertical_stroke_keeps_the_angle_within_45_degrees() {
+        let (mask, bounds) = stroke(&[(200.0, 80.0), (200.0, 300.0)], 16.0);
+        let frame = oriented_frame(&mask, &bounds).unwrap();
+        assert!(frame.angle_degrees.abs() <= 45.0, "{frame:?}");
+        assert!(frame.height > frame.width, "{frame:?}");
+    }
+
+    #[test]
+    fn the_stroke_mask_is_what_gets_cleaned() {
+        let (mask, bounds) = stroke(&[(100.0, 100.0), (150.0, 100.0)], 10.0);
+        assert_eq!(mask.get_pixel(125, 100)[0], 255);
+        assert_eq!(mask.get_pixel(125, 130)[0], 0);
+        assert!(bounds.width >= 50.0 && bounds.height >= 10.0);
+    }
 }

@@ -48,7 +48,7 @@ const BRUSH_DIAMETER_STEP = 4
 const canvasCursors = {
   select: undefined,
   text: 'text',
-  ocr_box: 'crosshair',
+  ocr_brush: 'none',
   draw: 'none',
   eraser: 'none',
   color_picker: 'crosshair',
@@ -60,7 +60,6 @@ type Gesture =
   | { kind: 'pan'; pointer: number; start: Point; translation: [number, number] }
   | { kind: 'move'; pointer: number; start: Point; originals: TransformFrame[] }
   | { kind: 'text'; pointer: number; start: Point; frame: Frame }
-  | { kind: 'ocr'; pointer: number; start: Point; frame: Frame }
   | StrokeGesture
 
 interface StrokeGesture {
@@ -71,6 +70,8 @@ interface StrokeGesture {
   points: Point[]
   diameter: number
   color?: CanvasColor
+  // An inpaint-preview stroke drawn with the OCR brush: it reads, translates and cleans what it paints.
+  ocr?: boolean
 }
 
 interface CanvasView {
@@ -90,7 +91,7 @@ export function CanvasWorkspace() {
   const gesture = useRef<Gesture | null>(null)
   const previousPageIndex = useRef<number | null>(null)
   const spaceHeld = useRef(false)
-  // Set when the text or OCR box tool has just drawn a box: the next click selects instead of drawing another.
+  // Set when the text tool has just drawn a box: the next click selects instead of drawing another.
   const commitNext = useRef(false)
   const transformActive = useRef(false)
   const transformRevision = useRef<number | null>(null)
@@ -442,7 +443,7 @@ export function CanvasWorkspace() {
         return
       }
       const next = (
-        ['select', 'text', 'ocr_box', 'draw', 'eraser', 'color_picker', 'remove', 'pan'] as const
+        ['select', 'text', 'ocr_brush', 'draw', 'eraser', 'color_picker', 'remove', 'pan'] as const
       ).find(
         (action) => shortcutEnabled[action] && state.shortcuts[action] === event.key.toLowerCase(),
       )
@@ -538,7 +539,7 @@ export function CanvasWorkspace() {
           y: point.y - current.start.y,
         }),
       )
-    } else if (current.kind === 'text' || current.kind === 'ocr') {
+    } else if (current.kind === 'text') {
       current.frame = draftFrame(current.start, point)
       setDraft(current.frame)
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
@@ -571,34 +572,6 @@ export function CanvasWorkspace() {
         .catch(() => {
           commitNext.current = false
         })
-    } else if (current.kind === 'ocr') {
-      setDraft(null)
-      const { frame } = current
-      const { zoom } = useKoharuStore.getState().camera
-      if (frame.width < 4 / zoom || frame.height < 4 / zoom) return
-      commitNext.current = true
-      const x = Math.max(0, frame.x)
-      const y = Math.max(0, frame.y)
-      const bounds = {
-        x,
-        y,
-        width: Math.min(page.size.width, frame.x + frame.width) - x,
-        height: Math.min(page.size.height, frame.y + frame.height) - y,
-      }
-      if (bounds.width <= 0 || bounds.height <= 0) return
-      const running = Object.values(useKoharuStore.getState().jobs).some(
-        (job) => job.state === 'running',
-      )
-      if (running) return
-      void call(commands.addOcrBox, {
-        ...frame,
-        x: bounds.x,
-        y: bounds.y,
-        width: bounds.width,
-        height: bounds.height,
-      })
-        .then(() => refresh(projectKey, pagesKey, pageKey))
-        .catch(() => undefined)
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
       strokeUpdates.commit()
       try {
@@ -631,9 +604,13 @@ export function CanvasWorkspace() {
                 selectLayers([result.layer])
                 return refresh(projectKey, pagesKey, pageKey)
               })
-            : enqueue(() =>
-                call(commands.commitInpaint, current.revision, current.points, current.diameter),
-              )
+            : current.ocr
+              ? enqueue(() =>
+                  call(commands.addOcrBrush, current.revision, current.points, current.diameter),
+                ).then(() => refresh(projectKey, pagesKey, pageKey))
+              : enqueue(() =>
+                  call(commands.commitInpaint, current.revision, current.points, current.diameter),
+                )
       commitPending.current = true
       void operation
         .catch(() => canvas?.cancelStroke())
@@ -675,8 +652,7 @@ export function CanvasWorkspace() {
             setCursor(physical)
 
             const panning = event.button === 1 || tool === 'pan' || spaceHeld.current
-            const commitClick =
-              (tool === 'text' || tool === 'ocr_box') && commitNext.current && !panning
+            const commitClick = tool === 'text' && commitNext.current && !panning
             if (!panning) commitNext.current = false
 
             if (panning) {
@@ -710,15 +686,33 @@ export function CanvasWorkspace() {
               const frame = draftFrame(point, point)
               gesture.current = { kind: 'text', pointer: event.pointerId, start: point, frame }
               setDraft(frame)
-            } else if (tool === 'ocr_box') {
-              const frame = draftFrame(point, point)
+            } else if (tool === 'ocr_brush') {
+              // One job at a time: a stroke made while another runs could not be processed.
+              const running = Object.values(useKoharuStore.getState().jobs).some(
+                (job) => job.state === 'running',
+              )
+              if (running) return
+              strokeUpdates.clear()
               gesture.current = {
-                kind: 'ocr',
+                kind: 'inpaint',
                 pointer: event.pointerId,
-                start: point,
-                frame,
+                revision: canvasRevision,
+                layer: null,
+                points: [point],
+                diameter: brush.diameter,
+                ocr: true,
               }
-              setDraft(frame)
+              try {
+                canvas.beginStroke({
+                  kind: 'inpaint',
+                  layer: null,
+                  point,
+                  diameter: brush.diameter,
+                })
+              } catch (error) {
+                gesture.current = null
+                receiveError(errorMessage(error))
+              }
             } else if (tool === 'draw') {
               if (cleanupLayer && !selected.includes(cleanupLayer.id)) {
                 selectLayers([cleanupLayer.id])

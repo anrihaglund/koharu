@@ -54,7 +54,7 @@ impl Default for ToggleShortcut {
 pub struct KeyBindings {
     pub select: String,
     pub text: String,
-    pub ocr_box: String,
+    pub ocr_brush: String,
     pub draw: String,
     pub eraser: String,
     pub color_picker: String,
@@ -70,7 +70,7 @@ impl Default for KeyBindings {
         Self {
             select: "v".to_owned(),
             text: "t".to_owned(),
-            ocr_box: "o".to_owned(),
+            ocr_brush: "o".to_owned(),
             draw: "b".to_owned(),
             eraser: "e".to_owned(),
             color_picker: "i".to_owned(),
@@ -89,7 +89,7 @@ impl Default for KeyBindings {
 pub struct EnabledBindings {
     pub select: bool,
     pub text: bool,
-    pub ocr_box: bool,
+    pub ocr_brush: bool,
     pub draw: bool,
     pub eraser: bool,
     pub color_picker: bool,
@@ -105,7 +105,7 @@ impl Default for EnabledBindings {
         Self {
             select: true,
             text: true,
-            ocr_box: true,
+            ocr_brush: true,
             draw: true,
             eraser: true,
             color_picker: true,
