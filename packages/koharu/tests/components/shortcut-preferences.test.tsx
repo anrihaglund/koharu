@@ -70,11 +70,9 @@ describe('shortcut preferences', () => {
     expect(latest().enabled.select).toBe(true)
   })
 
-  it('clears a key with Backspace, cancels with Escape and resets everything', async () => {
+  it('clears a key with Backspace and cancels with Escape', async () => {
     const user = userEvent.setup()
     const latest = renderPage()
-    const reset = screen.getByRole('button', { name: 'Reset all' })
-    expect(reset).toBeDisabled()
 
     await user.click(keyButton('Eraser'))
     await user.keyboard('{Backspace}')
@@ -85,38 +83,16 @@ describe('shortcut preferences', () => {
     await user.keyboard('{Escape}')
     expect(latest().keys.pan).toBe('h')
     expect(keyButton('Pan')).toHaveTextContent('H')
-
-    await user.click(reset)
-    expect(latest()).toEqual(normalizeShortcuts())
-    expect(keyButton('Eraser')).toHaveTextContent('E')
   })
 
-  it('records a gesture modifier and toggles a fixed trigger', async () => {
-    const user = userEvent.setup()
-    const latest = renderPage()
-
-    await user.click(keyButton('Undo (+ Z)'))
-    expect(keyButton('Undo (+ Z)')).toHaveTextContent('Press Ctrl, Alt or Shift…')
-    await user.keyboard('{Alt}')
-    expect(latest().undo).toEqual({ modifier: 'alt', enabled: true })
-    expect(keyButton('Undo (+ Z)')).toHaveTextContent('Alt')
-
-    expect(keyButton('Delete')).toHaveTextContent('Delete')
-    await user.click(keyButton('Delete'))
-    expect(latest().delete_layers.enabled).toBe(false)
-    expect(keyButton('Delete')).toHaveTextContent('None')
-  })
-
-  it('filters the rows by name or key', async () => {
-    const user = userEvent.setup()
+  it('lists only the tool and toggle sections', () => {
     renderPage()
 
-    await user.type(screen.getByRole('textbox', { name: 'Search commands' }), 'eras')
-    expect(keyButton('Eraser')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Brush shortcut' })).not.toBeInTheDocument()
-
-    await user.clear(screen.getByRole('textbox', { name: 'Search commands' }))
-    await user.type(screen.getByRole('textbox', { name: 'Search commands' }), 'zzzz')
-    expect(screen.getByText('No command matches.')).toBeInTheDocument()
+    expect(screen.getByText('Tools')).toBeInTheDocument()
+    expect(screen.getByText('Toggles')).toBeInTheDocument()
+    expect(screen.queryByText('Editing')).not.toBeInTheDocument()
+    expect(screen.queryByText('Other')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reset all' })).not.toBeInTheDocument()
   })
 })

@@ -23,9 +23,9 @@
   "stateLabel": "{{action}} state",
   "textVisibility": "Text",
   "title": "Shortcuts",
+  "toggles": "Toggles",
   "toolText": "Text",
   "tools": "Tools",
   "undo": "Undo (+ Z)",
-  "visibility": "Visibility",
   "zoomWheel": "Zoom (+ Scroll)"
 }
