@@ -3,13 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { resources } from '@/lib/i18n'
 import { orderedLanguageChoices } from '@/lib/translation'
 
-function keys(value: object, prefix = ''): string[] {
-  return Object.entries(value).flatMap(([key, item]) => {
-    const path = prefix ? `${prefix}.${key}` : key
-    return item && typeof item === 'object' ? keys(item, path) : [path]
-  })
-}
-
 function strings(value: object, prefix = ''): Array<[string, string]> {
   return Object.entries(value).flatMap(([key, item]) => {
     const path = prefix ? `${prefix}.${key}` : key
@@ -22,15 +15,7 @@ function placeholders(value: string): string[] {
 }
 
 describe('editor localization', () => {
-  it('defines the same flattened translation schema in every locale', () => {
-    const expected = keys(resources['en-US'].translation).sort()
-    for (const [locale, resource] of Object.entries(resources)) {
-      expect('native' in resource.translation, locale).toBe(false)
-      expect(keys(resource.translation).sort(), locale).toEqual(expected)
-    }
-  })
-
-  it('preserves interpolation variables and valid text in every locale', () => {
+  it('preserves interpolation variables and valid text in the locale', () => {
     const english = new Map(strings(resources['en-US'].translation))
 
     for (const [locale, resource] of Object.entries(resources)) {

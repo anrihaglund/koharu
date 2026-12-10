@@ -1,8 +1,7 @@
 // Applies the user's custom Shortcuts-settings labels from
-// ./shortcut-labels.json onto the English (en-US) Shortcuts settings page.
+// ./shortcut-labels.json onto the Shortcuts settings page (en-US, the only locale).
 // Runs automatically before `dev` and `build` (see packages/koharu/package.json),
 // so edits to that file ship with the next release build.
-// Only en-US is overridden — the other languages keep their own translations.
 // Keys missing from the file keep their current value.
 import { readFileSync, writeFileSync } from 'node:fs'
 
