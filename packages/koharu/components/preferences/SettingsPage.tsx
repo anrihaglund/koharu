@@ -13,7 +13,7 @@ import {
   Type,
 } from 'lucide-react'
 import { useTheme } from 'next-themes'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PipelinePreferences } from '@/components/preferences/PipelinePreferences'
@@ -23,6 +23,7 @@ import {
   PreferenceSection,
 } from '@/components/preferences/PreferenceFields'
 import { ProviderPreferences } from '@/components/preferences/ProviderPreferences'
+import { ShortcutPreferences } from '@/components/preferences/ShortcutPreferences'
 import { TranslationPreferences } from '@/components/preferences/TranslationPreferences'
 import { TypesettingPreferences } from '@/components/preferences/TypesettingPreferences'
 import { refreshPreferences, refreshTranslationModels, savePreferences } from '@/lib/backend'
@@ -33,7 +34,6 @@ import {
   receivePreferences,
   useKoharuStore,
   type NormalizedShortcutsConfig,
-  type ShortcutAction,
 } from '@/lib/store'
 import {
   type PipelineConfig,
@@ -42,7 +42,6 @@ import {
   type TypesettingConfig,
 } from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
-import { Input } from '@koharu/ui/components/input'
 import { ScrollArea } from '@koharu/ui/components/scroll-area'
 import {
   Select,
@@ -331,177 +330,6 @@ function AppearancePreferences() {
         </PreferenceRow>
       </PreferenceSection>
     </PreferencePage>
-  )
-}
-
-function ShortcutPreferences({
-  value,
-  onChange,
-}: {
-  value: NormalizedShortcutsConfig
-  onChange: (next: NormalizedShortcutsConfig) => void
-}) {
-  const { t } = useTranslation()
-
-  const enabledSelect = (
-    enabled: boolean,
-    onEnabled: (enabled: boolean) => void,
-    label: string,
-  ) => (
-    <Select
-      value={enabled ? 'enabled' : 'disabled'}
-      items={{
-        enabled: t('settings.shortcuts.enabled'),
-        disabled: t('settings.shortcuts.disabled'),
-      }}
-      onValueChange={(next) => onEnabled(next === 'enabled')}
-    >
-      <SelectTrigger
-        size='sm'
-        aria-label={t('settings.shortcuts.stateLabel', { action: label })}
-        className='h-8 w-28 shrink-0 text-[11px]'
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value='enabled'>{t('settings.shortcuts.enabled')}</SelectItem>
-        <SelectItem value='disabled'>{t('settings.shortcuts.disabled')}</SelectItem>
-      </SelectContent>
-    </Select>
-  )
-
-  const modifierSelect = (
-    modifier: 'ctrl' | 'alt' | 'shift',
-    onModifier: (modifier: 'ctrl' | 'alt' | 'shift') => void,
-    label: string,
-  ) => (
-    <Select
-      value={modifier}
-      items={{ ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' }}
-      onValueChange={(next) => onModifier(next as 'ctrl' | 'alt' | 'shift')}
-    >
-      <SelectTrigger
-        size='sm'
-        aria-label={t('settings.shortcuts.modifierLabel', { action: label })}
-        className='h-8 w-24 shrink-0 text-[11px]'
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value='ctrl'>Ctrl</SelectItem>
-        <SelectItem value='alt'>Alt</SelectItem>
-        <SelectItem value='shift'>Shift</SelectItem>
-      </SelectContent>
-    </Select>
-  )
-
-  const keyRow = (action: ShortcutAction, label: string) => (
-    <ShortcutRow
-      label={label}
-      controls={
-        <>
-          <Input
-            aria-label={t('settings.shortcuts.inputLabel', { action: label })}
-            maxLength={1}
-            value={value.keys[action]}
-            className='h-8 w-14 text-center text-[12px] uppercase'
-            onChange={(event) =>
-              onChange({
-                ...value,
-                keys: { ...value.keys, [action]: event.currentTarget.value },
-              })
-            }
-          />
-          {enabledSelect(
-            value.enabled[action],
-            (enabled) => onChange({ ...value, enabled: { ...value.enabled, [action]: enabled } }),
-            label,
-          )}
-        </>
-      }
-    />
-  )
-
-  const modifierRow = (
-    name: 'undo' | 'redo' | 'select_all' | 'brush_wheel' | 'pan_horizontal_wheel' | 'zoom_wheel',
-    label: string,
-  ) => (
-    <ShortcutRow
-      label={label}
-      controls={
-        <>
-          {modifierSelect(
-            value[name].modifier,
-            (modifier) => onChange({ ...value, [name]: { ...value[name], modifier } }),
-            label,
-          )}
-          {enabledSelect(
-            value[name].enabled,
-            (enabled) => onChange({ ...value, [name]: { ...value[name], enabled } }),
-            label,
-          )}
-        </>
-      }
-    />
-  )
-
-  const toggleRow = (name: 'delete_layers' | 'cancel_gesture' | 'space_pan', label: string) => (
-    <ShortcutRow
-      label={label}
-      controls={enabledSelect(
-        value[name].enabled,
-        (enabled) => onChange({ ...value, [name]: { ...value[name], enabled } }),
-        label,
-      )}
-    />
-  )
-
-  return (
-    <PreferencePage
-      title={t('settings.shortcuts.title')}
-      description={t('settings.shortcuts.description')}
-    >
-      <PreferenceSection title={t('settings.shortcuts.tools')}>
-        {(
-          [
-            ['select', 'settings.shortcuts.select'],
-            ['text', 'settings.shortcuts.toolText'],
-            ['ocr_brush', 'settings.shortcuts.ocrBrush'],
-            ['draw', 'settings.shortcuts.draw'],
-            ['eraser', 'settings.shortcuts.eraser'],
-            ['color_picker', 'settings.shortcuts.colorPicker'],
-            ['remove', 'settings.shortcuts.remove'],
-            ['pan', 'settings.shortcuts.panTool'],
-          ] as const
-        ).map(([action, labelKey]) => keyRow(action, t(labelKey)))}
-        {keyRow('fit', t('settings.shortcuts.fitWindow'))}
-      </PreferenceSection>
-      <PreferenceSection title={t('settings.shortcuts.visibility')}>
-        {keyRow('toggle_text', t('settings.shortcuts.textVisibility'))}
-        {keyRow('toggle_cleanup', t('settings.shortcuts.cleanupVisibility'))}
-      </PreferenceSection>
-      <PreferenceSection title={t('settings.shortcuts.editing')}>
-        {modifierRow('undo', t('settings.shortcuts.undo'))}
-        {modifierRow('redo', t('settings.shortcuts.redo'))}
-        {modifierRow('select_all', t('settings.shortcuts.selectAll'))}
-        {toggleRow('delete_layers', t('settings.shortcuts.deleteLayers'))}
-        {toggleRow('cancel_gesture', t('settings.shortcuts.cancelGesture'))}
-        {toggleRow('space_pan', t('settings.shortcuts.spacePan'))}
-      </PreferenceSection>
-      <PreferenceSection title={t('settings.shortcuts.canvasNavigation')}>
-        {modifierRow('brush_wheel', t('settings.shortcuts.brushSizeWheel'))}
-        {modifierRow('pan_horizontal_wheel', t('settings.shortcuts.horizontalPanWheel'))}
-        {modifierRow('zoom_wheel', t('settings.shortcuts.zoomWheel'))}
-      </PreferenceSection>
-    </PreferencePage>
-  )
-}
-
-function ShortcutRow({ label, controls }: { label: string; controls: ReactNode }) {
-  return (
-    <PreferenceRow title={label}>
-      <div className='ml-auto flex h-8 shrink-0 items-center justify-end gap-2'>{controls}</div>
-    </PreferenceRow>
   )
 }
 
