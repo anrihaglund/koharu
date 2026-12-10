@@ -86,15 +86,6 @@ export function Providers({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    const setLanguage = (language: string) => {
-      document.documentElement.lang = language
-    }
-    setLanguage(i18n.language)
-    i18n.on('languageChanged', setLanguage)
-    return () => i18n.off('languageChanged', setLanguage)
-  }, [])
-
-  useEffect(() => {
     // Prevent the host webview from applying browser zoom; keep Ctrl+wheel for app handlers.
     const preventViewportScaling = (event: WheelEvent) => {
       if (event.ctrlKey) event.preventDefault()

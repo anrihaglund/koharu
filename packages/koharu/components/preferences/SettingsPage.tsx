@@ -27,7 +27,6 @@ import { ShortcutPreferences } from '@/components/preferences/ShortcutPreference
 import { TranslationPreferences } from '@/components/preferences/TranslationPreferences'
 import { TypesettingPreferences } from '@/components/preferences/TypesettingPreferences'
 import { refreshPreferences, refreshTranslationModels, savePreferences } from '@/lib/backend'
-import { supportedLanguages } from '@/lib/i18n'
 import {
   hydrateShortcuts,
   normalizeShortcuts,
@@ -43,13 +42,6 @@ import {
 } from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
 import { ScrollArea } from '@koharu/ui/components/scroll-area'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@koharu/ui/components/select'
 
 const tabs = [
   ['appearance', Palette],
@@ -267,7 +259,7 @@ export function SettingsPage() {
 
 function AppearancePreferences() {
   const { theme, setTheme } = useTheme()
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const themes = [
     ['light', Sun],
     ['dark', Moon],
@@ -307,26 +299,6 @@ function AppearancePreferences() {
               )
             })}
           </div>
-        </PreferenceRow>
-        <PreferenceRow title={t('settings.appearance.language')}>
-          <Select
-            value={i18n.language}
-            items={Object.fromEntries(
-              supportedLanguages.map((language) => [language, t(`languages.${language}`)]),
-            )}
-            onValueChange={(language) => language && i18n.changeLanguage(language)}
-          >
-            <SelectTrigger className='h-8 w-full text-[11px]'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {supportedLanguages.map((language) => (
-                <SelectItem key={language} value={language}>
-                  {t(`languages.${language}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </PreferenceRow>
       </PreferenceSection>
     </PreferencePage>
