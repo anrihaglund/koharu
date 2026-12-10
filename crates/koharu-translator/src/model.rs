@@ -31,7 +31,7 @@ impl Default for GenerationConfig {
             frequency_penalty: None,
             presence_penalty: None,
             reasoning: Some(false),
-            vision: Some(true),
+            vision: Some(false),
         }
     }
 }

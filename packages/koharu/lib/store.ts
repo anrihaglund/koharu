@@ -75,7 +75,7 @@ export const defaultGestures: GestureBindings = {
   redo: { modifier: 'ctrl', enabled: true },
   select_all: { modifier: 'ctrl', enabled: true },
   brush_wheel: { modifier: 'shift', enabled: true },
-  pan_horizontal_wheel: { modifier: 'shift', enabled: true },
+  pan_horizontal_wheel: { modifier: 'alt', enabled: true },
   zoom_wheel: { modifier: 'ctrl', enabled: true },
   delete_layers: { enabled: true },
   cancel_gesture: { enabled: true },

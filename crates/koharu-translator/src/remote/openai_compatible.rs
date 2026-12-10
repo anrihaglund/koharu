@@ -12,7 +12,7 @@ use crate::{
     display_name, prompt,
 };
 
-const DEFAULT_BASE_URL: &str = "http://localhost:11434/v1";
+const DEFAULT_BASE_URL: &str = "http://127.0.0.1:1337/v1";
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(default)]

@@ -156,7 +156,7 @@ impl Default for ShortcutsConfig {
                 enabled: true,
             },
             pan_horizontal_wheel: ModifierShortcut {
-                modifier: ShortcutModifier::Shift,
+                modifier: ShortcutModifier::Alt,
                 enabled: true,
             },
             zoom_wheel: ModifierShortcut {

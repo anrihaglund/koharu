@@ -175,7 +175,7 @@ describe('canvas interaction adapter', () => {
     await waitFor(() => expect(canvas.setView).toHaveBeenLastCalledWith(1, [0, -10]))
   })
 
-  it('resizes the brush on shift+wheel over brush tools and pans horizontally otherwise', async () => {
+  it('resizes the brush on shift+wheel over brush tools and pans horizontally on alt+wheel otherwise', async () => {
     installProject()
     useKoharuStore.setState({ tool: 'draw', brush: { diameter: 48, color: '#FFFFFF' } })
     const surface = renderWorkspace()
@@ -188,7 +188,7 @@ describe('canvas interaction adapter', () => {
     act(() => {
       useKoharuStore.setState({ tool: 'select' })
     })
-    fireEvent.wheel(surface, { clientX: 100, clientY: 100, deltaY: -4, shiftKey: true })
+    fireEvent.wheel(surface, { clientX: 100, clientY: 100, deltaY: -4, altKey: true })
     await waitFor(() => expect(canvas.setView).toHaveBeenLastCalledWith(1, [4, 0]))
   })
 
@@ -197,12 +197,13 @@ describe('canvas interaction adapter', () => {
     useKoharuStore.setState({ tool: 'draw', brush: { diameter: 48, color: '#FFFFFF' } })
     const surface = renderWorkspace()
 
-    // A rebound brush-size wheel (Alt) resizes; the previous Shift key keeps panning.
+    // A rebound brush-size wheel (Alt) resizes; Shift, rebound as the pan key, keeps panning.
     act(() => {
       useKoharuStore.setState({
         gestures: {
           ...useKoharuStore.getState().gestures,
           brush_wheel: { modifier: 'alt', enabled: true },
+          pan_horizontal_wheel: { modifier: 'shift', enabled: true },
         },
       })
     })
