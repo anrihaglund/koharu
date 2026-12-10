@@ -57,7 +57,6 @@ export function ShortcutPreferences({
         ['color_picker', t('settings.shortcuts.colorPicker')],
         ['remove', t('settings.shortcuts.remove')],
         ['pan', t('settings.shortcuts.panTool')],
-        ['fit', t('settings.shortcuts.fitWindow')],
       ],
     ],
     [
