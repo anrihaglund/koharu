@@ -120,6 +120,23 @@ describe('StartView', () => {
     expect(await screen.findByText('Volume 2')).toBeInTheDocument()
   })
 
+  it('keeps project shortcuts hidden unless the row is hovered, even while disabled', async () => {
+    vi.spyOn(commands, 'listProjects').mockResolvedValue([{ name: 'Blue Archive' }])
+    render(<StartView />)
+
+    for (const name of ['Rename', 'Copy', 'Delete']) {
+      const button = await screen.findByRole('button', { name: `${name} Blue Archive` })
+      // The Button base style dims disabled buttons to 50%, which used to
+      // override opacity-0 for every row while a project was opening.
+      expect(button).toHaveClass(
+        'opacity-0',
+        'disabled:opacity-0',
+        'group-hover:disabled:opacity-50',
+      )
+      expect(button).not.toHaveClass('disabled:opacity-50')
+    }
+  })
+
   it('copies a project', async () => {
     vi.spyOn(commands, 'listProjects')
       .mockResolvedValueOnce([{ name: 'Blue Archive' }])

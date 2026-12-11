@@ -2,15 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual'
-import {
-  ArrowDown,
-  ArrowUp,
-  FilePlus2,
-  FolderOpen,
-  LoaderCircle,
-  MoreHorizontal,
-  Trash2,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, FilePlus2, FolderOpen, LoaderCircle, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -49,7 +41,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@koharu/ui/components/dropdown-menu'
 import { Input } from '@koharu/ui/components/input'
@@ -294,7 +285,6 @@ export function PageRail() {
                       onDragStart={() => setDragged(page.id)}
                       onDragEnd={() => setDragged(null)}
                       onRename={() => openRename(page)}
-                      onDelete={() => deletePage(page.id)}
                       onMove={(delta) => movePage(page, delta)}
                       canMoveUp={index > 0}
                       canMoveDown={index < pages.length - 1}
@@ -330,7 +320,7 @@ export function PageRail() {
             }}
           >
             <DialogHeader>
-              <DialogTitle>{t('navigator.renameTitle')}</DialogTitle>
+              <DialogTitle>{t('navigator.editTitle')}</DialogTitle>
               <DialogDescription>{t('navigator.renameDescription')}</DialogDescription>
             </DialogHeader>
             <Input
@@ -340,13 +330,27 @@ export function PageRail() {
               className='mt-4'
               onChange={(event) => setRenameValue(event.currentTarget.value)}
             />
-            <DialogFooter className='mt-4'>
-              <Button type='button' variant='ghost' onClick={closeRename}>
-                {t('common.cancel')}
+            <DialogFooter className='mt-4 sm:justify-between'>
+              <Button
+                type='button'
+                variant='ghost'
+                className='text-destructive hover:bg-destructive/10 hover:text-destructive'
+                onClick={() => {
+                  if (renaming) deletePage(renaming.id)
+                  closeRename()
+                }}
+              >
+                <Trash2 />
+                {t('navigator.delete')}
               </Button>
-              <Button type='submit' disabled={!renameValue.trim()}>
-                {t('navigator.rename')}
-              </Button>
+              <div className='flex flex-col-reverse gap-2 sm:flex-row'>
+                <Button type='button' variant='ghost' onClick={closeRename}>
+                  {t('common.cancel')}
+                </Button>
+                <Button type='submit' disabled={!renameValue.trim()}>
+                  {t('navigator.rename')}
+                </Button>
+              </div>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -420,7 +424,6 @@ function PageItem({
   onDragStart,
   onDragEnd,
   onRename,
-  onDelete,
   onMove,
   canMoveUp,
   canMoveDown,
@@ -436,7 +439,6 @@ function PageItem({
   onDragStart: () => void
   onDragEnd: () => void
   onRename: () => void
-  onDelete: () => void
   onMove: (delta: number) => void
   canMoveUp: boolean
   canMoveDown: boolean
@@ -482,30 +484,7 @@ function PageItem({
         )}
       </div>
       <div className='min-w-0 py-0.5'>
-        <div className='flex items-start gap-1'>
-          <span className='min-w-0 flex-1 truncate text-[10px] font-medium'>{page.label}</span>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant='ghost'
-                  size='icon-xs'
-                  aria-label={t('navigator.actionsFor', { page: page.label })}
-                  className='-mt-1 shrink-0 opacity-0 shadow-none group-hover:opacity-100 aria-expanded:opacity-100'
-                />
-              }
-            >
-              <MoreHorizontal />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align='end'>
-              <DropdownMenuItem onClick={onRename}>{t('navigator.rename')}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant='destructive' onClick={onDelete}>
-                <Trash2 /> {t('navigator.delete')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <span className='block truncate text-[10px] font-medium'>{page.label}</span>
         <p className='mt-1 text-[9px] leading-3.5 text-muted-foreground'>
           {t('navigator.layerCount', { count: page.layer_count })}
         </p>

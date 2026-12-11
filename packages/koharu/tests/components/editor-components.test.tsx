@@ -6,6 +6,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'next-themes'
@@ -405,6 +406,43 @@ describe('greenfield editor', () => {
     },
   )
 
+  it('hides the File menu until a project is open', async () => {
+    vi.spyOn(commands, 'getProject').mockResolvedValue(null)
+    queryClient.setQueryData(projectKey, null)
+    render(<TitleBar />)
+
+    expect(screen.queryByRole('menuitem', { name: 'File' })).not.toBeInTheDocument()
+  })
+
+  it('edits a page from a dialog with Delete left of Rename and no actions menu', async () => {
+    const user = userEvent.setup()
+    installProject()
+    const rename = vi.spyOn(commands, 'renamePage').mockResolvedValue(null)
+    const remove = vi.spyOn(commands, 'deletePages').mockResolvedValue(null)
+    render(<PageRail />)
+
+    expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument()
+
+    fireEvent.doubleClick(screen.getByText('Page 1').closest('article')!)
+    const dialog = await screen.findByRole('dialog', { name: 'Edit page' })
+    const buttons = within(dialog)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+    expect(buttons.indexOf('Delete')).toBeGreaterThanOrEqual(0)
+    expect(buttons.indexOf('Delete')).toBeLessThan(buttons.indexOf('Rename'))
+
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Page name' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Page name' }), 'Cover')
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }))
+    await waitFor(() => expect(rename).toHaveBeenCalledWith('page', 'Cover'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    fireEvent.doubleClick(screen.getByText('Page 1').closest('article')!)
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(['page']))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   it('shows how many pages are selected', async () => {
     installProject()
     act(() => {
@@ -641,7 +679,7 @@ describe('greenfield editor', () => {
     const item = screen.getByText('Page 2').closest('article')!
 
     fireEvent.pointerEnter(item)
-    fireEvent.focus(screen.getByRole('button', { name: 'Actions for Page 2' }))
+    fireEvent.focus(item)
     await waitFor(() => expect(prefetch).toHaveBeenCalledTimes(1))
     fireEvent.pointerEnter(item)
     expect(prefetch).toHaveBeenCalledTimes(1)
@@ -1118,8 +1156,7 @@ describe('greenfield editor', () => {
     expect(screen.getByRole('button', { name: /Scope Project/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stages 4 stages/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Output English/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    expect(useKoharuStore.getState().settingsOpen).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
   })
 
   it('configures translation output from the runtime selector', async () => {
