@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Play,
-  Settings,
   Sparkles,
   Square,
 } from 'lucide-react'
@@ -112,7 +111,6 @@ function RuntimeSelector({
   const [savingOutput, setSavingOutput] = useState(false)
   const preferences = useKoharuStore((state) => state.preferences)
   const translationModels = useKoharuStore((state) => state.translationModels)
-  const setSettingsOpen = useKoharuStore((state) => state.setSettingsOpen)
   const model = preferences?.pipeline.translation.model ?? null
   const translation = preferences?.pipeline.translation ?? null
   const providers = preferences?.providers.entries ?? []
@@ -254,19 +252,6 @@ function RuntimeSelector({
               value={outputLabel}
               onClick={() => setView('output')}
             />
-            <div className='my-1 border-t border-border/70' />
-            <Button
-              type='button'
-              variant='ghost'
-              size='sm'
-              className='h-8 justify-start gap-2 rounded-lg px-2 text-[11px] font-normal text-muted-foreground hover:bg-primary/10 hover:text-foreground'
-              onClick={() => {
-                setOpen(false)
-                setSettingsOpen(true)
-              }}
-            >
-              <Settings className='size-3.5' /> {t('menu.settings')}
-            </Button>
           </div>
         )}
 

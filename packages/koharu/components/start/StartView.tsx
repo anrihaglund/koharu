@@ -289,7 +289,7 @@ export function StartView() {
                             type='button'
                             size='icon-sm'
                             variant='ghost'
-                            className='size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100'
+                            className='size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 disabled:opacity-0 group-hover:disabled:opacity-50'
                             aria-label={t('start.renameLabel', { name: project.name })}
                             onClick={() => setRenaming({ name: project.name, value: project.name })}
                             disabled={busy !== null}
@@ -300,7 +300,7 @@ export function StartView() {
                             type='button'
                             size='icon-sm'
                             variant='ghost'
-                            className='size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100'
+                            className='size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 disabled:opacity-0 group-hover:disabled:opacity-50'
                             aria-label={t('start.copyLabel', { name: project.name })}
                             onClick={() =>
                               void duplicateProject(project.name).catch(() => undefined)
@@ -313,7 +313,7 @@ export function StartView() {
                             type='button'
                             size='icon-sm'
                             variant='ghost'
-                            className='mr-2 size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100'
+                            className='mr-2 size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 disabled:opacity-0 group-hover:disabled:opacity-50'
                             aria-label={t('start.deleteLabel', { name: project.name })}
                             onClick={() => setProjectToDelete(project.name)}
                             disabled={busy !== null}

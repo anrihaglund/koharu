@@ -201,8 +201,8 @@
     "useModel": "Use {{model}} from {{provider}}"
   },
   "navigator": {
-    "actionsFor": "Actions for {{page}}",
     "delete": "Delete",
+    "editTitle": "Edit page",
     "emptyDescription": "Import image files or a folder to add pages.",
     "emptyTitle": "No pages yet",
     "importAction": "Import",
@@ -220,7 +220,6 @@
     "pages": "Pages",
     "rename": "Rename",
     "renameDescription": "Choose a new name for this page.",
-    "renameTitle": "Rename page",
     "selected": "{{count}} selected"
   },
   "outputPicker": {
