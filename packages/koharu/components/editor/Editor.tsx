@@ -24,7 +24,7 @@ export function Editor() {
             maxSize='22%'
             collapsible
             collapsedSize='4%'
-            className='min-h-0 overflow-hidden'
+            className='min-h-0 overflow-hidden border-r border-border/40 bg-[var(--surface-panel)]'
           >
             <PageRail />
           </ResizablePanel>
@@ -33,7 +33,7 @@ export function Editor() {
             id='canvas'
             defaultSize='58%'
             minSize='50%'
-            className='workspace-corner-mask relative z-10 min-h-0 rounded-tl-2xl bg-transparent shadow-[var(--shadow-content)]'
+            className='relative z-10 min-h-0 bg-transparent'
           >
             <CanvasWorkspace />
           </ResizablePanel>

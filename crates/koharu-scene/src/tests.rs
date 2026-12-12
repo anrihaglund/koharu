@@ -637,6 +637,61 @@ async fn text_analysis_content_and_presentation_have_distinct_ownership() {
 }
 
 #[tokio::test]
+async fn text_group_can_be_removed_with_its_layers_and_is_recreated_on_demand() {
+    let layout = TextLayout {
+        origin: Origin::User,
+        kind: TextLayoutKind::Paragraph,
+        angle_degrees: None,
+    };
+    let mut session = Session::memory().await.unwrap();
+    let mut ids = None;
+    let patch = session
+        .snapshot()
+        .patch(|edit| {
+            let page = edit.add_page(page(), At::End)?;
+            let content = edit.add_text_content(page, At::End)?;
+            let layer = edit.add_text_layer(page, At::End, content, &layout)?;
+            ids = Some((page, layer));
+            Ok(())
+        })
+        .unwrap();
+    let snapshot = session.commit(patch).await.unwrap().snapshot;
+    let (page, layer) = ids.unwrap();
+    let group = snapshot
+        .page(page)
+        .unwrap()
+        .text_group()
+        .unwrap()
+        .unwrap()
+        .id();
+
+    // Promoting the layers out of the group would orphan them from it.
+    assert!(
+        snapshot
+            .patch(|edit| edit.remove_entity(group, RemovePolicy::PromoteChildren))
+            .is_err()
+    );
+
+    let patch = snapshot
+        .patch(|edit| edit.remove_entity(group, RemovePolicy::Cascade))
+        .unwrap();
+    let snapshot = session.commit(patch).await.unwrap().snapshot;
+    assert!(snapshot.page(page).unwrap().text_group().unwrap().is_none());
+    assert!(snapshot.entity(layer).is_err());
+
+    // The next text layer brings the group back.
+    let patch = snapshot
+        .patch(|edit| {
+            let content = edit.add_text_content(page, At::End)?;
+            edit.add_text_layer(page, At::End, content, &layout)?;
+            Ok(())
+        })
+        .unwrap();
+    let snapshot = session.commit(patch).await.unwrap().snapshot;
+    assert!(snapshot.page(page).unwrap().text_group().unwrap().is_some());
+}
+
+#[tokio::test]
 async fn text_group_owns_the_canonical_text_order() {
     let mut session = Session::memory().await.unwrap();
     let mut ids = None;

@@ -368,7 +368,9 @@ function TypeInspector() {
             />
           </InspectorField>
           <InspectorField label={t('inspector.style')}>
-            <div className={`grid h-6 grid-cols-2 ${segmentedGroup} ${disabled ? 'opacity-50' : ''}`}>
+            <div
+              className={`grid h-6 grid-cols-2 ${segmentedGroup} ${disabled ? 'opacity-50' : ''}`}
+            >
               {(
                 [
                   ['bold', 'B', t('inspector.bold'), bold, boldAvailable, toggleBold, 'font-bold'],
@@ -391,7 +393,7 @@ function TypeInspector() {
                   aria-pressed={active}
                   disabled={disabled || !available}
                   data-active={active}
-                  className={`grid h-full place-items-center rounded-[7px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face} ${!disabled && !available ? 'opacity-40' : ''}`}
+                  className={`grid h-full place-items-center rounded-[7px] text-xs text-muted-foreground outline-none hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90 ${face} ${!disabled && !available ? 'opacity-40' : ''}`}
                   onClick={toggle}
                 >
                   {glyph}
@@ -403,7 +405,9 @@ function TypeInspector() {
 
         <div className='grid min-w-0 grid-cols-2 gap-1.5'>
           <InspectorField label={t('inspector.alignment')}>
-            <div className={`grid h-6 grid-cols-3 ${segmentedGroup} ${disabled ? 'opacity-50' : ''}`}>
+            <div
+              className={`grid h-6 grid-cols-3 ${segmentedGroup} ${disabled ? 'opacity-50' : ''}`}
+            >
               {(
                 [
                   [
@@ -434,7 +438,7 @@ function TypeInspector() {
                   aria-pressed={effectiveAlignment === alignment}
                   disabled={disabled}
                   data-active={effectiveAlignment === alignment}
-                  className='grid h-full place-items-center rounded-[7px] outline-none text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                  className='grid h-full place-items-center rounded-[7px] text-muted-foreground outline-none hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                   onClick={() =>
                     apply((value) => ({
                       ...value,
@@ -470,7 +474,7 @@ function TypeInspector() {
                     aria-pressed={active}
                     disabled={disabled}
                     data-active={active}
-                    className='grid h-full place-items-center rounded-[7px] outline-none text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
+                    className='grid h-full place-items-center rounded-[7px] text-xs text-muted-foreground outline-none hover:text-foreground disabled:cursor-not-allowed data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary/90'
                     onClick={() =>
                       apply((value) => ({
                         ...value,
@@ -572,16 +576,20 @@ function LayersInspector() {
 
   if (!page) return <EmptyInspector>{t('inspector.selectPage')}</EmptyInspector>
 
-  const deleteLayer = (layer: EntityId) =>
+  // Deleting a group removes what it holds (the Text group stays, emptied), so
+  // those layers leave the selection with it.
+  const deleteLayer = (layer: EntityId) => {
+    const removed = new Set([layer, ...layerChildren(page.layers, layer).map((child) => child.id)])
     void call(commands.deleteLayers, [layer])
       .then(() => {
-        if (selected.includes(layer)) {
-          selectLayers(selected.filter((selectedLayer) => selectedLayer !== layer))
+        if (selected.some((selectedLayer) => removed.has(selectedLayer))) {
+          selectLayers(selected.filter((selectedLayer) => !removed.has(selectedLayer)))
         }
-        setExpandedLayer((current) => (current === layer ? null : current))
+        setExpandedLayer((current) => (current !== null && removed.has(current) ? null : current))
         return refresh(projectKey, pageKey)
       })
       .catch(() => undefined)
+  }
 
   // Modifier semantics mirror the page rail: ctrl/meta toggles, shift selects a display range.
   const selectLayer = (layer: EntityId, additive: boolean, range: boolean) => {
@@ -632,6 +640,7 @@ function LayersInspector() {
         <div className='py-0.5'>
           {layers.map(({ layer, index, depth }) => {
             const locked = isLockedLayer(layer)
+            const armed = !locked && expandedLayer === layer.id
             return (
               <LayerRow
                 key={`${layer.type}:${layer.id}`}
@@ -639,12 +648,12 @@ function LayersInspector() {
                 index={index}
                 depth={depth}
                 selected={selected.includes(layer.id)}
-                expanded={!locked && expandedLayer === layer.id}
+                armed={armed}
                 locked={locked}
                 onSelect={(event) =>
                   selectLayer(layer.id, event.ctrlKey || event.metaKey, event.shiftKey)
                 }
-                onDelete={isGroupLayer(layer) ? undefined : () => deleteLayer(layer.id)}
+                onDelete={() => deleteLayer(layer.id)}
               />
             )
           })}
@@ -660,7 +669,7 @@ function LayerRow({
   index,
   depth,
   selected,
-  expanded,
+  armed,
   locked,
   onSelect,
   onDelete,
@@ -669,12 +678,16 @@ function LayerRow({
   index: number
   depth: number
   selected: boolean
-  expanded: boolean
+  /** The row was clicked on its own: its delete button shows and, for text, its editor opens. */
+  armed: boolean
   locked: boolean
   onSelect: (event: MouseEvent<HTMLButtonElement>) => void
   onDelete?: () => void
 }) {
   const { t } = useTranslation()
+  // Only text has anything to edit. Groups and rasters stay a fixed-height row.
+  const expandable = isTextLayer(layer)
+  const expanded = armed && expandable
   const name = localizedLayerName(layer, index, t)
   const detail = localizedLayerKind(layer, t)
   const Icon = layerIcon(layer)
@@ -689,7 +702,7 @@ function LayerRow({
           <button
             type='button'
             aria-label={t('layers.edit', { name })}
-            aria-expanded={locked ? undefined : expanded}
+            aria-expanded={expandable ? expanded : undefined}
             disabled={locked}
             className='flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/25'
             onClick={onSelect}
@@ -702,7 +715,7 @@ function LayerRow({
               </span>
             </span>
           </button>
-          {expanded && onDelete && (
+          {armed && onDelete && (
             <Tooltip>
               <TooltipTrigger
                 render={

@@ -201,13 +201,18 @@ impl Edit {
 
     pub fn remove_entity(&mut self, entity: EntityId, policy: RemovePolicy) -> Result<()> {
         let page = self.state.page_for(entity)?;
-        if entity != page
+        // The group may go with its text layers. Promoting those layers to the
+        // page would leave them outside the group that must contain them.
+        if policy == RemovePolicy::PromoteChildren
+            && entity != page
             && self
                 .state
                 .component(entity, &key::<TextGroup>()?)?
                 .is_some()
         {
-            return Err(Error::invalid("the page text group cannot be removed"));
+            return Err(Error::invalid(
+                "the page text group cannot promote its children",
+            ));
         }
         self.observe_page_write(page);
         if entity == page {

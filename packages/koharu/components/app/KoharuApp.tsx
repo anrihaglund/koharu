@@ -32,7 +32,7 @@ export function KoharuApp() {
     <div
       className={cn(
         'relative flex h-screen w-screen flex-col overflow-hidden text-foreground',
-        editorOpen ? 'bg-transparent' : 'bg-[var(--surface-titlebar)]',
+        editorOpen ? 'bg-transparent' : 'bg-[var(--surface-panel)]',
       )}
     >
       <TitleBar />

@@ -498,13 +498,18 @@ describe('greenfield editor', () => {
     const movePage = vi.spyOn(commands, 'movePage').mockResolvedValue(null)
     render(<PageRail />)
 
+    // Only the selected page offers the arrows.
     expect(screen.getByRole('button', { name: 'Move Page 1 up' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Move Page 1 down' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Move Page 2 up' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Move Page 2 down' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /^Move Page 2/ })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Move Page 1 down' }))
     await waitFor(() => expect(movePage).toHaveBeenCalledWith('page', 1))
+
+    act(() => {
+      useKoharuStore.setState({ selectedPages: ['page-2'] })
+    })
+    expect(screen.getByRole('button', { name: 'Move Page 2 up' })).toBeEnabled()
   })
 
   it('keeps rapid page switches on the latest native selection', async () => {
@@ -1014,6 +1019,64 @@ describe('greenfield editor', () => {
     expect(screen.getByRole('button', { name: 'Edit Dialogue line' })).toHaveTextContent('Dialogue')
     expect(screen.getByRole('button', { name: 'Edit Caption' })).toHaveTextContent('Free text')
     expect(screen.queryByText('Onomatopoeia')).not.toBeInTheDocument()
+  })
+
+  const textGroupLayer: Layer = {
+    type: 'group',
+    id: 'text-group',
+    parent: 'page',
+    visibility: { visible: true, opacity: 1 },
+    name: 'Text',
+    role: 'text',
+  }
+
+  const cleanupLayer: Layer = {
+    type: 'raster',
+    id: 'cleanup',
+    parent: 'page',
+    visibility: { visible: true, opacity: 1 },
+    image: null,
+    name: 'Cleanup',
+    kind: 'cleanup',
+  }
+
+  function installGroupFixture() {
+    installProject()
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: [cleanupLayer, textGroupLayer, { ...textLayer, parent: 'text-group' }],
+    }))
+    act(() => {
+      useKoharuStore.setState({ selectedLayers: [] })
+    })
+  }
+
+  it('keeps the Text group and Cleanup rows static when selected', () => {
+    installGroupFixture()
+    render(<Inspector />)
+
+    for (const name of ['Edit Text', 'Edit Cleanup']) {
+      const row = screen.getByRole('button', { name })
+      expect(row).not.toHaveAttribute('aria-expanded')
+      fireEvent.click(row)
+      expect(row).not.toHaveAttribute('aria-expanded')
+      // Nothing opens under the row, so it keeps its height.
+      expect(row.closest('[data-expanded]')?.children).toHaveLength(1)
+    }
+  })
+
+  it('deletes the Text group like any other layer', async () => {
+    installGroupFixture()
+    const remove = vi.spyOn(commands, 'deleteLayers').mockResolvedValue(null)
+    act(() => {
+      useKoharuStore.setState({ selectedLayers: ['text-group', 'element'] })
+    })
+    render(<Inspector />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Text' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Text' }))
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(['text-group']))
+    await waitFor(() => expect(useKoharuStore.getState().selectedLayers).toEqual([]))
   })
 
   function installLayerSelectionFixture() {

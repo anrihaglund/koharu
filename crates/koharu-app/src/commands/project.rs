@@ -937,17 +937,19 @@ impl Project {
 
     pub(crate) async fn delete_layers(&mut self, layers: Vec<EntityId>) -> Result<Commit> {
         let snapshot = self.snapshot();
-        let mut expanded = Vec::new();
-        for layer in layers {
-            if snapshot.component::<SceneTextGroup>(layer)?.is_some() {
-                expanded.extend(snapshot.children(layer)?);
-            } else {
-                expanded.push(layer);
+        let layers = Self::unique_roots(&snapshot, layers)?;
+        // Deleting the text group takes its text layers with it, so their
+        // content entities can be orphaned too.
+        let mut holders = layers.clone();
+        for layer in &layers {
+            if snapshot.component::<SceneTextGroup>(*layer)?.is_some() {
+                holders.extend(snapshot.children(*layer)?);
             }
         }
-        let layers = Self::unique_roots(&snapshot, expanded)?;
+        holders.sort_unstable();
+        holders.dedup();
         let mut orphaned_contents = Vec::new();
-        for layer in &layers {
+        for layer in &holders {
             let Some(relation) = snapshot.relation_from::<Presents>(*layer)? else {
                 continue;
             };
