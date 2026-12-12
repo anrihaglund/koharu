@@ -1,7 +1,7 @@
 <!--
 Thank you for contributing to Koharu. Please discuss substantial changes in an
 issue before starting implementation. See the contribution guide:
-https://koharu.rs/development/contributing/
+https://github.com/anrihaglund/koharu/blob/master/packages/docs/en/development/contributing.mdx
 
 If AI substantially helped design or implement this change, briefly mention how
 in your summary. Routine code completion, grammar fixes, and translation do not

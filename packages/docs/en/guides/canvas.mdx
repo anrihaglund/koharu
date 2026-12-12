@@ -8,7 +8,7 @@ The toolbar controls pointer behavior. The inspector changes the selected layer'
 
 ## Navigate and select
 
-Use **Pan** to move the view and the status bar to change zoom. **View → Fit Window**, or `0` by default, fits the active page. Switching pages returns to a fitted view.
+Use **Pan** to move the view and `Ctrl` + scroll to zoom. `0` by default fits the active page. Switching pages returns to a fitted view.
 
 Use **Select** to pick editable layers; hold `Shift`, `Ctrl`, or `Command` to add or remove layers. Text layers can be moved, resized, and rotated. Resize and rotate handles appear for a single selection; a multiple selection can only be moved. A drag previews the transform; finishing commits it, and canceling restores the previous presentation.
 
@@ -20,10 +20,16 @@ Use **Select** to pick editable layers; hold `Shift`, `Ctrl`, or `Command` to ad
     translation in the inspector and adjust [typography and fitting](/en/guides/typesetting).
   </Tab>
   <Tab title='Brush and Eraser'>
-    **Brush** paints on the selected raster layer with the chosen color and diameter, or creates a
-    new Paint layer when no raster layer is selected. **Eraser** needs a selected raster layer. Both
-    tools also accept the cleanup layer that inpainting produced; painting on it makes that layer
-    yours. Hold `Alt` and scroll to change the diameter.
+    **Brush** paints into the page's cleanup layer with the chosen color and diameter, and
+    **Eraser** removes paint from it; strokes merge into that one layer rather than creating a
+    layer per stroke. Painting on the layer inpainting produced makes it yours. Hold `Shift` and
+    scroll to change the diameter.
+  </Tab>
+  <Tab title='OCR Brush'>
+    Paint over text with **OCR Brush** (`O`). Releasing the stroke creates a text box around the
+    painted area, reads only what you painted, translates it, and cleans just those pixels. It uses
+    the same brush size as the other brush tools and never runs detection, so it works where
+    detection missed text.
   </Tab>
   <Tab title='Color picker'>
     Sample the composited canvas with **Color picker**. Apply the sampled color to brush strokes or

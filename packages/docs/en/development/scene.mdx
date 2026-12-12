@@ -32,7 +32,7 @@ Snapshots are immutable and cheap to clone. A patch binds to a project and base 
 
 ## Publish a state
 
-Storage is domain-agnostic. It saves an opaque complete scene payload into alternating `state-a.khr` and `state-b.khr` slots, with immutable content-addressed blobs, checksums, and a referenced-blob set.
+Storage is domain-agnostic. It saves an opaque complete scene payload into one transaction on the project's single `.khr` SQLite file, alongside immutable content-addressed blobs and the referenced-blob set.
 
 <Steps>
   <Step title='Publish missing blobs'>

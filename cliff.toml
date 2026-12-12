@@ -3,7 +3,7 @@
 
 [remote.github]
 # Canonical repository owner used for generated changelog links.
-owner = "koharu-rs"
+owner = "anrihaglund"
 repo = "koharu"
 
 [changelog]
@@ -69,9 +69,9 @@ trim = true
 # An array of regex based postprocessors to modify the changelog.
 postprocessors = [
   # Replace the placeholder `<REPO>` with a URL.
-  { pattern = '<REPO>', replace = "https://github.com/koharu-rs/koharu" }, # replace repository URL
+  { pattern = '<REPO>', replace = "https://github.com/anrihaglund/koharu" }, # replace repository URL
   # Rewrite repository URLs embedded in historical commit messages.
-  { pattern = 'https://github\.com/mayocream/koharu', replace = "https://github.com/koharu-rs/koharu" },
+  { pattern = 'https://github\.com/(mayocream|koharu-rs)/koharu', replace = "https://github.com/anrihaglund/koharu" },
 ]
 
 [git]

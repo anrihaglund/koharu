@@ -6,20 +6,10 @@ use tokio::sync::OnceCell;
 mod backend;
 mod image;
 
-pub mod comic_layout_yolo26s;
-pub mod comic_onomatopoeia;
-pub mod comic_text_bubble_detector;
-pub mod comic_text_detector;
-pub mod font_detector;
 pub mod hayai_ocr;
 pub mod koharu_layout_highres;
 pub mod lama;
 pub mod llm;
-pub mod manga_text_mask;
-pub mod pp_doclayout_v3;
-pub mod pp_ocr_v6;
-pub mod speech_bubble_yolo11n;
-pub mod speech_bubble_yolov8m;
 
 pub use backend::make_current;
 pub use koharu_llama as llama;

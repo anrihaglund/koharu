@@ -1,4 +1,4 @@
-//! Translation through local and hosted providers.
+//! Translation through a local GGUF model or an OpenAI-compatible server.
 
 mod backend;
 mod error;

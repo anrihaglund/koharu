@@ -20,14 +20,13 @@ jobs:
           issue_message: |
             Thanks for opening your first issue in Koharu.
 
-            We appreciate the time you took to provide the requested details. If you need support or want faster discussion, you can also use Discord:
-            https://discord.gg/mHvHkxGnUY
+            We appreciate the time you took to provide the requested details.
 
           pr_message: |
             Thanks for your first PR to Koharu.
 
             Please review our contribution guide before review:
-            https://koharu.rs/development/contributing/
+            https://github.com/anrihaglund/koharu/blob/master/packages/docs/en/development/contributing.mdx
 
             In the PR description, include:
             - what changed

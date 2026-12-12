@@ -4796,13 +4796,11 @@ dependencies = [
 name = "koharu-ml"
 version = "0.83.5"
 dependencies = [
- "ab_glyph",
  "anyhow",
  "clap",
  "criterion",
  "encoding_rs",
  "fast_image_resize",
- "icu_properties",
  "image",
  "imageproc",
  "koharu-llama",
@@ -4812,11 +4810,9 @@ dependencies = [
  "llguidance",
  "minijinja",
  "minijinja-contrib",
- "rayon",
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "tempfile",
  "tokenizers",
  "tokio",
  "tokio-rayon",

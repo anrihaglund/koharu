@@ -20,7 +20,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{BlobId, DocumentId, Error, Result, Revision};
 
-/// "KHRF" — Koharu (fork). Distinguishes our container from upstream's "KHRU":
+/// "KHFR" — Koharu (fork). Distinguishes our container from upstream's "KHRU":
 /// both are SQLite files, but our page/scene schema differs, so the files must
 /// never be confused.
 const APPLICATION_ID: i32 = 0x4B48_4652;
