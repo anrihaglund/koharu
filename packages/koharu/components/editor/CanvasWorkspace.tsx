@@ -619,7 +619,7 @@ export function CanvasWorkspace() {
   }
 
   return (
-    <main className='relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-tl-2xl bg-[var(--surface-canvas)]'>
+    <main className='relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--surface-canvas)]'>
       <CanvasCommandBar />
       <div className='relative flex min-h-0 min-w-0 flex-1'>
         <ToolBar />
