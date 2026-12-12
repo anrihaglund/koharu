@@ -7,7 +7,8 @@ use koharu_scene::{
     AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin,
     Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft, Point as ScenePoint,
     FitsTo, Presents, RasterLayer as SceneRasterLayer, RecognizedFrom, RasterLayerKind, Region as SceneRegion,
-    RemovePolicy, Revision, Session, Snapshot, SourceText as SceneSourceText, TEXT_FILL_EXTENSION,
+    RegionSpec, RemovePolicy, Revision, Session, Snapshot, SourceText as SceneSourceText,
+    TEXT_FILL_EXTENSION,
     TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TextGroup as SceneTextGroup,
     TextLayout as SceneTextLayout, TextLayoutKind, TextRegion, Translation as SceneTranslation,
     Typography as SceneTypography, Visibility as SceneVisibility,
@@ -958,6 +959,26 @@ impl Project {
                 orphaned_contents.push(content);
             }
         }
+        // A text region whose only text is going away is a leftover of detection
+        // that nothing refers to; it would otherwise make the next detection run
+        // believe the page was already detected.
+        let mut orphaned_regions = Vec::new();
+        for content in &orphaned_contents {
+            for relation in snapshot.relations_from_as::<RecognizedFrom>(*content) {
+                let region = relation.value().target;
+                let is_text_region = snapshot
+                    .component::<SceneRegion>(region)?
+                    .is_some_and(|value| value.kind == TextRegion::kind());
+                let kept = snapshot
+                    .relations_to_as::<RecognizedFrom>(region)
+                    .any(|other| !orphaned_contents.contains(&other.value().source));
+                if is_text_region && !kept {
+                    orphaned_regions.push(region);
+                }
+            }
+        }
+        orphaned_regions.sort_unstable();
+        orphaned_regions.dedup();
         let patch = snapshot.patch(|edit| {
             for layer in layers {
                 if snapshot.page(layer).is_ok() {
@@ -970,6 +991,11 @@ impl Project {
             for content in orphaned_contents {
                 if snapshot.entity(content).is_ok() {
                     edit.remove_entity(content, RemovePolicy::Cascade)?;
+                }
+            }
+            for region in orphaned_regions {
+                if snapshot.entity(region).is_ok() {
+                    edit.remove_entity(region, RemovePolicy::Cascade)?;
                 }
             }
             Ok(())

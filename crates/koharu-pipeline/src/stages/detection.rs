@@ -106,10 +106,19 @@ impl StageProcessor for Processor {
     fn skip(&self, input: &StageInput) -> Result<bool> {
         for entity in input.scene.descendants(input.page)? {
             let id = entity.id();
+            // A text region counts as a detection result only while text content
+            // is still recognized from it. Deleting the text layers removes that
+            // content and leaves the region behind, and such a leftover must not
+            // stop the next run from detecting the text again.
             if input.contains_entity(id)?
                 && entity
                     .component::<Region>()?
                     .is_some_and(|region| region.kind == TextRegion::kind())
+                && input
+                    .scene
+                    .relations_to_as::<RecognizedFrom>(id)
+                    .next()
+                    .is_some()
             {
                 return Ok(true);
             }
@@ -1969,8 +1978,9 @@ mod tests {
         morphology::{close, dilate},
     };
     use koharu_scene::{
-        At, BubbleRegion, FitsTo, FlowsIn, Geometry, Inside, Origin, PageDraft, Session,
-        TextLayout, TextLayoutKind, TextRegion, Typography, WritingMode,
+        At, BubbleRegion, EntityId, FitsTo, FlowsIn, Geometry, Inside, Origin, PageDraft,
+        RecognizedFrom, Region, RemovePolicy, Session, TextLayout, TextLayoutKind, TextRegion,
+        Typography, WritingMode,
     };
 
     use super::{
@@ -2001,26 +2011,41 @@ mod tests {
         assert_eq!(settings.panel_threshold, Some(0.55));
     }
 
-    #[tokio::test]
-    async fn detection_skips_a_page_with_existing_text() {
+    async fn page_with_detected_text() -> (Session, EntityId, EntityId, EntityId) {
         let mut session = Session::memory().await.unwrap();
-        let mut page = None;
+        let mut ids = None;
         let patch = session
             .snapshot()
             .patch(|edit| {
-                let id = edit.add_page(PageDraft::new("page", 100.0, 100.0), At::End)?;
-                edit.add_analysis_region::<TextRegion>(
-                    id,
+                let page = edit.add_page(PageDraft::new("page", 100.0, 100.0), At::End)?;
+                let region = edit.add_analysis_region::<TextRegion>(
+                    page,
                     At::End,
                     &Geometry::rectangle(10.0, 10.0, 20.0, 20.0),
                     None,
                 )?;
-                page = Some(id);
+                let content = edit.add_text_content(page, At::End)?;
+                let layer = edit.add_text_layer(
+                    page,
+                    At::End,
+                    content,
+                    &TextLayout {
+                        origin: Origin::User,
+                        kind: TextLayoutKind::Paragraph,
+                        angle_degrees: None,
+                    },
+                )?;
+                edit.relate::<RecognizedFrom>(content, region)?;
+                ids = Some((page, content, layer));
                 Ok(())
             })
             .unwrap();
-        let snapshot = session.commit(patch).await.unwrap().snapshot;
-        let page = page.unwrap();
+        session.commit(patch).await.unwrap();
+        let (page, content, layer) = ids.unwrap();
+        (session, page, content, layer)
+    }
+
+    fn detection_skips(snapshot: koharu_scene::Snapshot, page: EntityId) -> bool {
         let input = StageInput::new(
             snapshot,
             page,
@@ -2029,12 +2054,42 @@ mod tests {
             std::sync::Arc::new(crate::ImageCache::default()),
             None,
         );
-        let processor = Processor::new(
+        Processor::new(
             DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig::default()),
             koharu_ml::Device::cpu(),
-        );
+        )
+        .skip(&input)
+        .unwrap()
+    }
 
-        assert!(processor.skip(&input).unwrap());
+    #[tokio::test]
+    async fn detection_skips_a_page_with_existing_text() {
+        let (session, page, _, _) = page_with_detected_text().await;
+
+        assert!(detection_skips(session.snapshot(), page));
+    }
+
+    #[tokio::test]
+    async fn detection_runs_again_once_the_text_was_deleted() {
+        let (mut session, page, content, layer) = page_with_detected_text().await;
+        let patch = session
+            .snapshot()
+            .patch(|edit| {
+                edit.remove_entity(layer, RemovePolicy::Cascade)?;
+                edit.remove_entity(content, RemovePolicy::Cascade)?;
+                Ok(())
+            })
+            .unwrap();
+        let snapshot = session.commit(patch).await.unwrap().snapshot;
+
+        // The text region itself is still there, but nothing is recognized from it.
+        assert!(
+            snapshot
+                .descendants(page)
+                .unwrap()
+                .any(|entity| entity.component::<Region>().unwrap().is_some())
+        );
+        assert!(!detection_skips(snapshot, page));
     }
 
     #[tokio::test]
