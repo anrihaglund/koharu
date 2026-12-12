@@ -6,7 +6,6 @@ description = "Local and OpenAI-compatible translation backends for Koharu."
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-homepage.workspace = true
 repository.workspace = true
 keywords.workspace = true
 publish.workspace = true

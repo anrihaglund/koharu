@@ -6,7 +6,6 @@ description = "Portable prepared frames and shared Vello/WGPU composition for Ko
 license.workspace = true
 authors.workspace = true
 readme = "README.md"
-homepage.workspace = true
 repository.workspace = true
 keywords.workspace = true
 publish.workspace = true
