@@ -44,7 +44,7 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region='deep'
-      className='relative flex h-10 shrink-0 items-center bg-[var(--surface-titlebar)] text-[12px]'
+      className='relative flex h-10 shrink-0 items-center bg-[var(--surface-panel)] text-[12px]'
     >
       {macOS ? (
         <div className='w-[84px] shrink-0' />

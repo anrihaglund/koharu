@@ -49,6 +49,30 @@ import { cn } from '@koharu/ui/lib/utils'
 
 const emptyPages: PageSummary[] = []
 
+// Height of one page row. The virtualizer lays rows out by this estimate and
+// does not measure them, so `PageItem` must be exactly this tall.
+const pageRowHeight = 72
+
+// Lucide has no fanned-cards icon: three sheets spread like a hand of playing cards.
+function PagesIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      strokeWidth={2}
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      aria-hidden='true'
+      className={className}
+    >
+      <rect x='9' y='6' width='6' height='13' rx='1.5' transform='rotate(-28 12 21)' />
+      <rect x='9' y='6' width='6' height='13' rx='1.5' transform='rotate(28 12 21)' />
+      <rect x='9' y='6' width='6' height='13' rx='1.5' className='fill-[var(--surface-panel)]' />
+    </svg>
+  )
+}
+
 interface IntentPrefetchState {
   project: string
   revision: number
@@ -76,7 +100,7 @@ export function PageRail() {
     count: visiblePages.length,
     getScrollElement: () => pageList.current,
     getItemKey: (index) => visiblePages[index]?.page.id ?? index,
-    estimateSize: () => 72,
+    estimateSize: () => pageRowHeight,
     gap: 2,
     overscan: 6,
     initialRect: { width: 240, height: 600 },
@@ -226,14 +250,11 @@ export function PageRail() {
 
   return (
     <>
-      <aside className='flex h-full min-h-0 flex-col bg-[var(--surface-sidebar)]'>
-        <header className='flex h-10 shrink-0 items-center px-2.5'>
-          <div className='flex min-w-0 items-center gap-2'>
-            <h2 className='text-[11px] font-semibold'>{t('navigator.pages')}</h2>
-            <span className='rounded-full bg-primary/[0.07] px-1.5 py-0.5 text-[9px] text-muted-foreground tabular-nums'>
-              {pages.length}
-            </span>
-          </div>
+      <aside className='flex h-full min-h-0 flex-col bg-[var(--surface-panel)]'>
+        <header className='flex h-10 shrink-0 items-center gap-1.5 border-b border-border/80 px-2'>
+          <PagesIcon className='size-3 text-primary' />
+          <h2 className='text-[10px] font-semibold'>{t('navigator.pages')}</h2>
+          <span className='text-[9px] text-muted-foreground tabular-nums'>{pages.length}</span>
           {/* One selected page behaves exactly like acting on the active
               page, so saying so would be noise. */}
           {selected.length > 1 && (
@@ -260,7 +281,7 @@ export function PageRail() {
         ) : (
           <ScrollArea
             className='min-h-0 flex-1'
-            viewportClassName='px-1.5 py-1.5'
+            viewportClassName='px-1 py-0.5'
             viewportRef={pageList}
           >
             <div className='relative w-full' style={{ height: pageVirtualizer.getTotalSize() }}>
@@ -446,19 +467,18 @@ function PageItem({
   onDrop: () => void
 }) {
   const { t } = useTranslation()
+  // Same highlight as a selected text layer. The reorder arrows belong to it too.
+  const highlighted = active || selected
 
   return (
     <article
       draggable
       data-active={active}
       data-selected={selected}
+      style={{ height: pageRowHeight }}
       className={cn(
-        'group relative grid cursor-default grid-cols-[48px_minmax(0,1fr)] gap-2.5 rounded-xl p-1.5 transition-colors select-none',
-        active
-          ? 'bg-primary/[0.09] hover:bg-primary/[0.09]'
-          : selected
-            ? 'bg-foreground/[0.06] hover:bg-foreground/[0.08]'
-            : 'hover:bg-foreground/[0.045]',
+        'group relative grid cursor-default grid-cols-[48px_minmax(0,1fr)] gap-2.5 rounded-lg p-1 transition-colors select-none',
+        highlighted ? 'bg-accent' : 'hover:bg-foreground/[0.05]',
         dragged && 'opacity-50',
       )}
       onPointerEnter={onIntent}
@@ -492,28 +512,28 @@ function PageItem({
           {page.size.width} × {page.size.height}
         </p>
       </div>
-      <div
-        className={`pointer-events-none absolute top-1/2 right-1.5 z-10 flex -translate-y-1/2 rounded-md bg-background/80 p-0.5 opacity-0 shadow-sm ring-1 ring-border/40 backdrop-blur-md transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none`}
-      >
-        <button
-          type='button'
-          aria-label={t('navigator.moveUp', { page: page.label })}
-          disabled={reordering || !canMoveUp}
-          className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
-          onClick={() => onMove(-1)}
-        >
-          <ArrowUp className='size-3' />
-        </button>
-        <button
-          type='button'
-          aria-label={t('navigator.moveDown', { page: page.label })}
-          disabled={reordering || !canMoveDown}
-          className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
-          onClick={() => onMove(1)}
-        >
-          <ArrowDown className='size-3' />
-        </button>
-      </div>
+      {highlighted && (
+        <div className='pointer-events-none absolute top-1/2 right-1.5 z-10 flex -translate-y-1/2 rounded-md bg-background/80 p-0.5 opacity-0 shadow-sm ring-1 ring-border/40 backdrop-blur-md transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none'>
+          <button
+            type='button'
+            aria-label={t('navigator.moveUp', { page: page.label })}
+            disabled={reordering || !canMoveUp}
+            className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
+            onClick={() => onMove(-1)}
+          >
+            <ArrowUp className='size-3' />
+          </button>
+          <button
+            type='button'
+            aria-label={t('navigator.moveDown', { page: page.label })}
+            disabled={reordering || !canMoveDown}
+            className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
+            onClick={() => onMove(1)}
+          >
+            <ArrowDown className='size-3' />
+          </button>
+        </div>
+      )}
     </article>
   )
 }

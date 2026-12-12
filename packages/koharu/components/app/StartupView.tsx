@@ -11,10 +11,10 @@ export function StartupView() {
   const macOS = useMacOS()
 
   return (
-    <div className='relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--surface-titlebar)] text-foreground'>
+    <div className='relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--surface-panel)] text-foreground'>
       <header
         data-tauri-drag-region='deep'
-        className='grid h-10 shrink-0 grid-cols-[132px_1fr_132px] items-center border-b border-border/80 bg-[var(--surface-titlebar)] shadow-[var(--shadow-titlebar)]'
+        className='grid h-10 shrink-0 grid-cols-[132px_1fr_132px] items-center border-b border-border/80 bg-[var(--surface-panel)] shadow-[var(--shadow-titlebar)]'
       >
         <div className='flex h-full items-center'>
           {!macOS && (

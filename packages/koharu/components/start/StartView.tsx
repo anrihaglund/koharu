@@ -155,7 +155,7 @@ export function StartView() {
             </header>
 
             <div className='mt-7 grid min-h-[390px] overflow-hidden rounded-2xl border border-border/80 bg-[var(--surface-panel)] md:grid-cols-[300px_minmax(0,1fr)]'>
-              <aside className='flex flex-col border-b border-border/80 bg-[var(--surface-titlebar)]/55 p-6 md:border-r md:border-b-0'>
+              <aside className='flex flex-col border-b border-border/80 bg-[var(--surface-panel)]/55 p-6 md:border-r md:border-b-0'>
                 <span className='grid size-10 place-items-center rounded-xl bg-accent text-accent-foreground'>
                   <FolderPlus className='size-[18px]' />
                 </span>
