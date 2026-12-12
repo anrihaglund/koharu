@@ -163,7 +163,7 @@ export function SettingsPage() {
 
   return (
     <section className='settings-page flex min-h-0 flex-1 bg-[var(--surface-panel)] text-foreground'>
-      <nav className='flex w-64 shrink-0 flex-col border-r border-border/40 bg-[var(--surface-panel)] px-3 py-4'>
+      <nav className='flex w-64 shrink-0 flex-col border-r border-border/80 bg-[var(--surface-panel)] px-3 py-4'>
         <Button
           type='button'
           variant='ghost'

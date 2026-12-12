@@ -252,7 +252,7 @@ export function PageRail() {
     <>
       <aside className='flex h-full min-h-0 flex-col bg-[var(--surface-panel)]'>
         <header className='flex h-10 shrink-0 items-center gap-1.5 border-b border-border/80 px-2'>
-          <PagesIcon className='size-3 text-primary' />
+          <PagesIcon className='size-3.5 text-primary' />
           <h2 className='text-[10px] font-semibold'>{t('navigator.pages')}</h2>
           <span className='text-[9px] text-muted-foreground tabular-nums'>{pages.length}</span>
           {/* One selected page behaves exactly like acting on the active

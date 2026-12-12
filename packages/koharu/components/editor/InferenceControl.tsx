@@ -222,9 +222,9 @@ function RuntimeSelector({
       </PopoverTrigger>
 
       <PopoverContent
-        align='start'
+        align='end'
         sideOffset={4}
-        className='w-64 min-w-0 gap-0 overflow-hidden rounded-xl border border-border/50 p-1 shadow-sm ring-0'
+        className='w-60 min-w-0 gap-0 overflow-hidden rounded-xl border border-border/50 p-1 shadow-sm ring-0'
       >
         {view === 'root' && (
           <div className='grid gap-0.5' aria-label={t('inference.shortcuts')}>
