@@ -19,6 +19,7 @@ let report = pipeline
             scope: Scope::Project,
             stop: stop.clone(),
             progress: Some(progress),
+            ..Request::default()
         },
         &mut committer,
     )
@@ -78,6 +79,12 @@ this workflow:
 - `Full`
 - `Through(Stage)`
 - `Only(Stage)`
+- `Stages(Vec<Stage>)`
+
+`Scope` selects the whole project, a set of pages, one region of a page, or a
+set of entities. A `Request` may also carry an `InpaintingMask` and an `OcrMask`
+for one page: the OCR stage blanks everything in a region's crop that the mask
+does not cover, so the model reads only what the user painted.
 
 For each page, a stage starts only after its selected prerequisite commits.
 Pages enter in project order and the scheduler always selects the oldest ready
@@ -198,5 +205,4 @@ src/
 ```powershell
 cargo test -p koharu-pipeline --all-targets
 cargo clippy -p koharu-pipeline --all-targets --no-deps -- -D warnings
-cargo bench --profile dev -p koharu-ml --bench pipeline_overlap
 ```

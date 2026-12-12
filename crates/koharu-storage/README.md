@@ -1,54 +1,62 @@
 # koharu-storage
 
-`koharu-storage` owns one filesystem-native project format: the latest complete
-opaque state plus immutable content-addressed blobs. It is document persistence,
-not version control. Undo, redo, scene semantics, rendering, and autosave policy
-belong above this crate.
+`koharu-storage` owns one project format: a single `.khr` SQLite container
+holding the latest complete opaque state plus immutable content-addressed blobs.
+It is document persistence, not version control. Undo, redo, scene semantics,
+rendering, and autosave policy belong above this crate.
 
 ## Format
 
-```text
-project.khrproj/
-|-- state-a.khr
-|-- state-b.khr
-|-- blobs/
-|   `-- ab/
-|       `-- <BLAKE3 blob id>
-`-- project.lock
-```
+A project is one file whose first 16 bytes are the standard SQLite header. The
+file's `application_id` is `0x4B484652` ("KHFR"), deliberately different from
+upstream's "KHRU" so the two applications never open each other's files. It
+holds four `STRICT` tables:
 
-The two state files are alternating complete snapshots. Each contains a magic
-value, format version, document ID, monotonic revision, complete referenced-blob
-set, opaque payload, and BLAKE3 checksum. On open, storage validates both slots
-and selects the newest complete state whose blobs exist. If that slot is corrupt
-or incomplete, the previous valid slot is used.
+- `project`: singleton row with the container version and the document ID.
+- `state`: singleton row with the revision, the opaque payload, and the
+  referenced-blob list.
+- `blobs`: `hash` primary key and `bytes`, `WITHOUT ROWID`. The hash is the
+  BLAKE3 hash of the exact bytes, so reusing an ID performs no write.
+- `meta`: key/value settings that live outside the scene and its undo history
+  (for example the colour well's recent colours). It is created with
+  `CREATE TABLE IF NOT EXISTS` on open, so older files gain it.
 
-There is no RocksDB database, operation log, commit graph, `HEAD`, checkpoint
-policy, storage snapshot wrapper, or Koharu-managed temporary directory.
+The default rollback journal is used (no WAL). While a project is open a
+`<name>.khr-journal` sits beside it and disappears on close, so a closed project
+is exactly one file.
 
-Blob files are immutable and named by the BLAKE3 hash of their exact bytes.
-Reusing an ID performs no write. Large durable blobs are returned as
-owner-backed `bytes::Bytes` over a read-only `memmap2::Mmap`; small blobs and
-newly produced bytes use the same `Bytes` type without exposing where their
-storage came from.
+Legacy `.khrproj` folders (two alternating `state-*.khr` slots plus sharded
+blob files) are read only by `legacy.rs`. Opening one converts it to a `.khr`
+file and renames the folder to `<name>.khrproj.backup`. Nothing writes the old
+layout.
 
 ## Ownership
 
-`Session` owns the project path, single-writer interprocess lock, serialized
-publisher, and current durable head. Clones share those owners.
+`Session` owns the project path, the exclusive database handle, the serialized
+publisher, and the current durable head. Clones share those owners.
 
 `State` is one immutable opaque payload and its complete `Blobs` scope. `Blobs`
-owns both reachability and byte lifetimes. A mapped byte value retains its lease,
-so garbage collection cannot delete its file while it can still be read.
+owns both reachability and byte lifetimes: live states hold `Weak` leases on the
+blobs they read, so garbage collection cannot remove a blob that can still be
+read. Blob bytes are read only through the blob API (`read_blob(BlobId)`); no
+file paths leave the crate.
 
 `koharu-scene` owns payload encoding, entity invariants, referenced-blob
 enumeration, and in-memory undo. The application owns dirty state and autosave
-scheduling. Neither layer implements filesystem durability.
+scheduling.
+
+## Exclusivity
+
+Opening sets `locking_mode=EXCLUSIVE` and runs `BEGIN EXCLUSIVE; COMMIT;` right
+after connecting, with a zero busy timeout. A second opener gets `SQLITE_BUSY`,
+reported as `Error::Locked`; `open` retries for two seconds at 100 ms intervals
+so a predecessor process can finish releasing the file. The lock lasts as long
+as any blob handle or loaded state exists. No sidecar lock file is used;
+opening deletes a stale `.khr.lock` left by older builds.
 
 ## Public API
 
-The public API passes one complete state. Blob bytes are not a parallel argument
-and there is no public blob lease or batch wrapper:
+The public API passes one complete state:
 
 ```rust,ignore
 let session = Session::open(path).await?;
@@ -70,63 +78,29 @@ session.collect_garbage().await?;
 
 `State::update` derives a new complete state from an existing one. It retains
 still-referenced pending bytes, validates newly available bytes against their
-IDs, and rejects bytes that the state does not reference. `Session::save`
-publishes missing blobs first and then the state, returning a canonical state
-whose blob scope is entirely durable.
+IDs, and rejects bytes that the state does not reference.
 
-There is deliberately no generic backend trait, repository, manager,
-transaction, `Save`, `Blob`, `BlobBatch`, `BlobLease`, or `Snapshot` facade.
+## Publication
 
-## Publication and recovery
+Only one save per open project publishes at a time. A save validates document
+ownership, requires a revision newer than the durable head, and then writes the
+missing blobs and the state in one SQLite transaction. The in-memory durable
+head advances only after the transaction commits, so a failed save leaves the
+previous state loadable.
 
-Only one save per open project publishes at a time:
-
-1. Validate document ownership and require a revision newer than the durable
-   head.
-2. Publish each missing referenced blob with `tempfile::NamedTempFile` created
-   beside its destination, flush it, and atomically persist it under its hash.
-3. Encode the complete state and checksum.
-4. Publish it through another destination-local `NamedTempFile` into the
-   inactive state slot.
-5. Advance the in-memory durable head only after publication succeeds.
-
-Koharu does not create or clean a temporary folder. An unpublished tempfile is
-never considered state. The active slot is left untouched while the inactive
-slot is built, so a failed save cannot destroy the previous loadable state.
-
-All filesystem work, hashing, and mapping that may block runs on Tokio blocking
-workers. Async here protects the UI executor; it does not imply concurrent
-writes to one project.
+All blocking database work runs on Tokio blocking workers.
 
 ## Garbage collection
 
-Collection marks blob IDs referenced by both valid on-disk state slots and all
-live `Blobs` scopes, including mapped readers and scene undo history. It then
-removes unmarked immutable blob files. Collection is explicit and never part of
-the save critical path.
-
-## Performance rules
-
-- State loading is bounded and validates lengths before allocation.
-- A state payload is decoded only by its owning layer.
-- Blob presence checks do not read bytes.
-- Blob IDs are deduplicated and sorted in state files.
-- Large reads are lazy OS-backed mappings with no second full-size byte buffer.
-- Saves skip already published blobs.
-- The writer lock is never held by scene mutation code.
-
-The initial format writes one complete scene payload per save. Before adding
-page sharding or another indirection, benchmarks must show that scene encoding
-or state-file writes dominate representative saves. Content-addressed immutable
-pages would still be a snapshot format, not a reason to reintroduce commits.
+Collection is explicit (`collect_garbage`), keeps every blob referenced by the
+stored state or leased by a live `Blobs` scope (including scene undo history),
+and deletes the rest in its own transaction. It never runs inside a save.
 
 ## Required verification
 
-Focused tests and benchmarks cover create/open/save, newest-slot selection,
-corrupt and missing-blob fallback, stale-save rejection, lock lifetime, blob
-hash validation, mmap reads, deduplication, live-lease retention, garbage
-collection, hostile state bounds, and representative open/save/read costs.
-
-The RocksDB format is intentionally not accepted through compatibility code. A
-one-shot migration utility, if real user data requires one, is a separate
-explicit project.
+Focused tests cover save/reopen and large blobs, rejecting a file that is not a
+project, a missing blob, lock lifetime and retry, garbage collection, stale-save
+rejection, legacy folder conversion, the single-file guarantee, and project
+settings in `meta`. State payloads above 512 MiB are refused. Tests that corrupt
+blobs or reopen a project must drop every `Session` and blob handle first,
+because those handles hold the database lock.

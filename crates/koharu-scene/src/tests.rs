@@ -184,7 +184,7 @@ async fn built_in_component_kinds_express_domain_ownership() {
 #[tokio::test]
 async fn revision_one_project_components_upgrade_when_their_schema_evolves() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("evolving.khrproj");
+    let path = directory.path().join("evolving.khr");
     let entity;
     {
         let mut session = Session::create(&path).await.unwrap();
@@ -254,7 +254,7 @@ async fn revision_one_text_layout_opens_without_an_angle() {
     }
 
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("old-text-layout.khrproj");
+    let path = directory.path().join("old-text-layout.khr");
     let layer;
     {
         let mut session = Session::create(&path).await.unwrap();
@@ -1219,7 +1219,7 @@ async fn repeated_asset_writes_rebase_over_an_unrelated_page_edit() {
 #[tokio::test]
 async fn disk_scene_reopens_and_validates() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("scene.khrproj");
+    let path = directory.path().join("scene.khr");
     {
         let mut session = Session::create(&path).await.unwrap();
         let patch = session
@@ -1235,7 +1235,7 @@ async fn disk_scene_reopens_and_validates() {
 #[tokio::test]
 async fn reopen_updates_page_local_component_queries() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("refresh.khrproj");
+    let path = directory.path().join("refresh.khr");
     let mut writer = Session::create(&path).await.unwrap();
     let mut entity = None;
     let create = writer

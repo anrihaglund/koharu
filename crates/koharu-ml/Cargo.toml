@@ -16,18 +16,15 @@ koharu-llama = { workspace = true, features = ["llguidance"] }
 koharu-runtime = { workspace = true }
 koharu-torch = { workspace = true }
 llguidance = { workspace = true }
-ab_glyph = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 image = { workspace = true }
 fast_image_resize = { workspace = true }
 imageproc = { workspace = true }
-icu_properties = { workspace = true }
 libloading = { workspace = true }
 encoding_rs = { workspace = true }
 minijinja = { workspace = true }
 minijinja-contrib = { workspace = true }
-rayon = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -39,57 +36,11 @@ tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
-tempfile = { workspace = true }
-
-[[bench]]
-name = "pp_doclayout_v3"
-harness = false
-
-[[bench]]
-name = "pp_ocr_v6_det"
-harness = false
-
-[[bench]]
-name = "pp_ocr_v6_rec"
-harness = false
 
 [[bench]]
 name = "lama"
 harness = false
 
 [[bench]]
-name = "comic_text_detector"
-harness = false
-
-[[bench]]
-name = "comic_text_bubble_detector"
-harness = false
-
-[[bench]]
-name = "comic_onomatopoeia"
-harness = false
-
-[[bench]]
-name = "speech_bubble_yolov8m"
-harness = false
-
-[[bench]]
-name = "speech_bubble_yolo11n"
-harness = false
-
-[[bench]]
-name = "comic_layout_yolo26s"
-harness = false
-
-[[bench]]
 name = "hayai_ocr"
 harness = false
-
-[[bench]]
-name = "manga_text_mask"
-harness = false
-
-[[bench]]
-name = "font_detector"
-harness = false
-

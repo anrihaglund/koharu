@@ -1,7 +1,7 @@
 # Koharu Translator
 
 koharu-translator provides one segment-preserving translation interface for
-local GGUF models and hosted providers.
+local GGUF models and OpenAI-compatible servers.
 
 Model metadata is provider-neutral: each model has a stable provider ID, a
 display name, and (for local models) selectable GGUF quantizations. Every

@@ -2,7 +2,7 @@
 name = "koharu-translator"
 version.workspace = true
 edition.workspace = true
-description = "Local and hosted translation backends for Koharu."
+description = "Local and OpenAI-compatible translation backends for Koharu."
 license.workspace = true
 authors.workspace = true
 readme.workspace = true

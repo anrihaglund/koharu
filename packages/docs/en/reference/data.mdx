@@ -9,7 +9,7 @@ icon: 'database'
 | Purpose             | Format                              |
 | ------------------- | ----------------------------------- |
 | Import              | PNG, JPEG, WebP, CBZ, ZIP, RAR, PDF |
-| Flattened export    | PNG                                 |
+| Flattened export    | PNG, CBZ                            |
 | Layered interchange | PSD                                 |
 | Working project     | `.khr` file                         |
 
@@ -24,7 +24,7 @@ Projects live at `Documents/Koharu/<project-name>.khr`. Each is one SQLite file 
 
 ## Settings and credentials
 
-Non-secret typed settings live in `~/.koharu/config.toml`, with sections for the pipeline (including translation), providers, typesetting, and HTTP timeouts. Missing settings use defaults. Invalid manual edits can prevent initialization; use the Settings UI.
+Non-secret typed settings live in `~/.koharu/config.toml`, with sections for the pipeline (including translation), providers, typesetting, shortcuts, and HTTP timeouts. Missing settings use defaults. Invalid manual edits can prevent initialization; use the Settings UI.
 
 Provider credentials use the operating system's secure credential service. A project backup does not include provider keys.
 
@@ -37,9 +37,9 @@ Never remove a package while the desktop process may still have a native library
 ## Back up safely
 
 <Steps>
-  <Step title='Close the project'>Finish current work before copying its files.</Step>
-  <Step title='Copy the entire directory'>
-    Keep the state files and blobs together. A PSD export is not a project backup.
+  <Step title='Close the project'>Finish current work before copying the file.</Step>
+  <Step title='Copy the project file'>
+    Copy the single `.khr` file; it holds the state and every blob. A PSD export is not a project backup.
   </Step>
   <Step title='Save settings separately'>
     Copy `config.toml` if needed. Reconfigure credentials through Koharu on the restored machine.

@@ -4,8 +4,8 @@ use koharu_runtime::HuggingFaceFile;
 
 use crate::{ModelGeneration, ModelSelection, QuantizationDefinition};
 
-/// Dormant while the GGUF catalog is empty (hosted-only translation); the
-/// machinery stays for future catalog entries.
+/// Dormant while the GGUF catalog is empty (translation runs through an
+/// OpenAI-compatible server); the machinery stays for future catalog entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
 pub(crate) enum SupportedLanguages {
@@ -41,7 +41,7 @@ pub(crate) struct LocalModelDescriptor {
 pub struct LocalConfig {}
 
 // The GGUF catalog is intentionally empty: translation runs through
-// localhost servers (LM Studio, OpenAI-compatible) and hosted API providers.
+// OpenAI-compatible servers such as LM Studio.
 // Reintroduce a descriptor here to offer an embedded model again.
 pub(super) static MODELS: &[LocalModelDescriptor] = &[];
 

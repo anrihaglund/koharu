@@ -4,7 +4,7 @@ description: 'Choose processors for detection, OCR, and artwork reconstruction.'
 icon: 'eye'
 ---
 
-Open **Settings → Pipeline** and choose a model for each stage. Models own their preprocessing and options; the [workflow](/en/guides/processing) stays the same.
+Open **Settings → Pipeline** to see the model for each stage. This build ships one model per stage: Koharu Layout HighRes for detection, Hayai OCR for OCR, and LaMa for inpainting. Models own their preprocessing and options; the [workflow](/en/guides/processing) stays the same.
 
 ## Detection
 
@@ -14,34 +14,20 @@ Text, bubble, and panel thresholds control how much evidence each class needs. L
 
 ## OCR
 
-| Processor        | Use                                               |
-| ---------------- | ------------------------------------------------- |
-| PaddleOCR-VL 1.6 | Default general vision-language OCR               |
-| Manga OCR        | Japanese manga text                               |
-| Baberu OCR       | Alternative manga-oriented recognition            |
-| Hayai OCR        | Chinese, Korean, Japanese, and English manga text |
+**Hayai OCR** reads Chinese, Korean, Japanese, and English manga text from detected regions.
 
 <Note>
   OCR reads detected text regions. Check detection first when text is missing: changing the
-  recognizer cannot recover a region that was never passed to it.
+  recognizer cannot recover a region that was never passed to it. The OCR Brush reads exactly the
+  area you paint, so it can recover text detection missed.
 </Note>
 
 ## Inpainting
 
-<Tabs>
-  <Tab title="Direct">
-    **LaMa** is the default. **AOT Inpainting** is another direct reconstruction model. Start here for routine lettering removal.
-  </Tab>
-  <Tab title="Generative">
-    **FLUX.2 Klein** accepts a reconstruction prompt. **RORem Mixed** is manga-focused and exposes positive and negative prompts.
-
-    These choices generally need more runtime data, memory, and time. Describe surrounding artwork and the removal of letters; typeset the translation with text layers.
-
-  </Tab>
-</Tabs>
+**LaMa** reconstructs the artwork beneath removed lettering. Paint a precise mask rather than a large one; see [cleanup](/en/guides/cleanup).
 
 ## Profiles and first runs
 
-Supported processors keep independent settings profiles. Returning to a generative model restores its prompt fields instead of inheriting another model's options.
+Each processor keeps its own settings profile.
 
-Models load on demand and stay loaded until settings are saved or an out-of-memory retry unloads them. A first run includes download and loading costs, so compare warmed models on identical pages before selecting a project default.
+Models load on demand and stay loaded until settings are saved or an out-of-memory retry unloads them. A first run includes download and loading costs, so expect the first page to run slower than later ones.

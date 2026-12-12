@@ -35,10 +35,9 @@ Stopping a processing job does not turn its temporary removal mask into visible 
 
 ## Choose a model
 
-**LaMa** and **AOT** provide direct inpainting. **FLUX.2 Klein** and **RORem Mixed** are generative alternatives with prompt controls and larger resource requirements. See [vision and inpainting models](/en/models/vision).
+**LaMa** is the only inpainting model in this build. See [vision and inpainting models](/en/models/vision).
 
-<Warning>
-  **Brush** strokes made while the cleanup layer is selected land on that layer, and a later
-  **Remove** stroke merges into it. Clear the selection before painting to keep manual touch-ups on
-  a separate Paint layer.
-</Warning>
+<Note>
+  **Brush**, **Eraser**, and **Remove** strokes all merge into the page's one cleanup layer; no
+  separate layer is created per stroke.
+</Note>

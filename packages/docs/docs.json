@@ -27,20 +27,18 @@
           "links": [
             {
               "type": "github",
-              "href": "https://github.com/koharu-rs/koharu"
+              "href": "https://github.com/anrihaglund/koharu"
             }
           ],
           "primary": {
             "type": "button",
             "label": "Download Koharu",
-            "href": "https://github.com/koharu-rs/koharu/releases/latest"
+            "href": "https://github.com/anrihaglund/koharu/releases/latest"
           }
         },
         "footer": {
           "socials": {
-            "github": "https://github.com/koharu-rs/koharu",
-            "discord": "https://discord.gg/mHvHkxGnUY",
-            "x": "https://x.com/mayo_irl"
+            "github": "https://github.com/anrihaglund/koharu"
           },
           "links": [
             {
@@ -65,11 +63,11 @@
               "items": [
                 {
                   "label": "GitHub",
-                  "href": "https://github.com/koharu-rs/koharu"
+                  "href": "https://github.com/anrihaglund/koharu"
                 },
                 {
                   "label": "Releases",
-                  "href": "https://github.com/koharu-rs/koharu/releases"
+                  "href": "https://github.com/anrihaglund/koharu/releases"
                 },
                 {
                   "label": "Contribute",
@@ -83,10 +81,6 @@
                 {
                   "label": "Troubleshooting",
                   "href": "/en/reference/troubleshooting"
-                },
-                {
-                  "label": "Community",
-                  "href": "https://discord.gg/mHvHkxGnUY"
                 }
               ]
             }
@@ -154,9 +148,7 @@
   },
   "footer": {
     "socials": {
-      "github": "https://github.com/koharu-rs/koharu",
-      "discord": "https://discord.gg/mHvHkxGnUY",
-      "x": "https://x.com/mayo_irl"
+      "github": "https://github.com/anrihaglund/koharu"
     }
   }
 }
