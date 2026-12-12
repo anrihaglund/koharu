@@ -6,7 +6,6 @@ description = "Filesystem-native snapshot and blob storage for Koharu."
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-homepage.workspace = true
 repository.workspace = true
 keywords.workspace = true
 publish.workspace = true

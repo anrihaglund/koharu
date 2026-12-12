@@ -13,7 +13,6 @@ authors = [
     "Wangchong Zhou <fffonion@gmail.com>",
 ]
 readme = "README.md"
-homepage = "https://github.com/anrihaglund/koharu"
 repository = "https://github.com/anrihaglund/koharu"
 keywords = ["manga", "ocr", "translation", "deep_learning", "computer_vision"]
 publish = false
