@@ -27,7 +27,7 @@ Document only durable, repository-specific constraints here. Do not record curre
 
 ## Storage
 
-- Projects are single-file `.khr` SQLite containers (application id "KHRF", distinct from upstream's "KHRU"); do not reintroduce the legacy `.khrproj` folder format — existing folders auto-convert to `.khr` on open and are retired as `.khrproj.backup`.
+- Projects are single-file `.khr` SQLite containers (application id "KHFR", distinct from upstream's "KHRU"); do not reintroduce the legacy `.khrproj` folder format — existing folders auto-convert to `.khr` on open and are retired as `.khrproj.backup`.
 - Blob bytes are read exclusively through the storage crate's blob API (`read_blob(BlobId)`); never expose or depend on on-disk blob paths outside the crate.
 - Garbage collection is explicit and lease-protected: live blob handles hold leases, and collection never runs inside the save transaction.
 

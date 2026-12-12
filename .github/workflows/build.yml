@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: ['main']
+    branches: ['master']
   pull_request:
 
 permissions:
@@ -39,7 +39,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: koharu-app-${{ matrix.os }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Install macOS CEF helper targets
         if: startsWith(matrix.os, 'macos')
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
