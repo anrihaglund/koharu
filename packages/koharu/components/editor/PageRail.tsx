@@ -469,6 +469,8 @@ function PageItem({
   const { t } = useTranslation()
   // Same highlight as a selected text layer. The reorder arrows belong to it too.
   const highlighted = active || selected
+  // Hover works as on a layer row: an instant `foreground/5` tint over whatever background
+  // the row has (a `before:` overlay behind the content), so a highlighted page shifts too.
 
   return (
     <article
@@ -477,8 +479,8 @@ function PageItem({
       data-selected={selected}
       style={{ height: pageRowHeight }}
       className={cn(
-        'group relative grid cursor-default grid-cols-[48px_minmax(0,1fr)] gap-2.5 rounded-lg p-1 transition-colors select-none',
-        highlighted ? 'bg-accent' : 'hover:bg-foreground/[0.05]',
+        'group relative isolate grid cursor-default grid-cols-[48px_minmax(0,1fr)] gap-2.5 rounded-lg p-1 transition-colors duration-150 select-none motion-reduce:transition-none before:absolute before:inset-0 before:-z-10 before:rounded-lg hover:before:bg-foreground/[0.05]',
+        highlighted && 'bg-accent',
         dragged && 'opacity-50',
       )}
       onPointerEnter={onIntent}
