@@ -269,3 +269,50 @@ async fn project_settings_persist_in_the_file() {
         Some(r##"["#00FF00"]"##)
     );
 }
+
+#[tokio::test]
+async fn garbage_collection_gives_the_space_back_to_the_file() {
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
+        .await
+        .unwrap();
+    let initial = session.load().await.unwrap();
+    let blobs = (1..=4u8)
+        .map(|fill| {
+            let bytes = Bytes::from(vec![fill; 600 * 1024]);
+            (BlobId::for_bytes(&bytes), bytes)
+        })
+        .collect::<Vec<_>>();
+    let all = initial
+        .update(
+            Revision::new(1),
+            Bytes::from_static(b"all"),
+            blobs.iter().map(|(id, _)| *id),
+            blobs.iter().cloned(),
+        )
+        .unwrap();
+    let first = session.save(&all).await.unwrap();
+    let (kept, kept_bytes) = blobs[3].clone();
+    let only_last = first
+        .update(Revision::new(2), Bytes::from_static(b"last"), [kept], [])
+        .unwrap();
+    let second = session.save(&only_last).await.unwrap();
+    // Live states lease their blobs, so release every handle before collecting.
+    drop((initial, all, first, only_last, second));
+
+    let bloated = fs::metadata(&file).unwrap().len();
+    assert!(bloated > 4 * 600 * 1024);
+    let report = session.collect_garbage().await.unwrap();
+    assert_eq!(report.blobs, 3);
+    assert_eq!(report.bytes, 3 * 600 * 1024);
+    // Deleting rows alone leaves the pages in the file; compaction returns them.
+    let compacted = fs::metadata(&file).unwrap().len();
+    assert!(compacted < bloated / 2, "{compacted} bytes from {bloated}");
+    drop(session);
+
+    let reopened = Session::open(&file).await.unwrap();
+    let loaded = reopened.load().await.unwrap();
+    assert_eq!(loaded.revision(), Revision::new(2));
+    assert_eq!(loaded.blobs().get(kept).await.unwrap(), kept_bytes);
+}

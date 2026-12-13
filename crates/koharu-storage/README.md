@@ -96,6 +96,15 @@ Collection is explicit (`collect_garbage`), keeps every blob referenced by the
 stored state or leased by a live `Blobs` scope (including scene undo history),
 and deletes the rest in its own transaction. It never runs inside a save.
 
+A save only ever adds blobs, and every edit that replaces an image leaves the
+old one behind, so a project that is never collected grows without bound.
+Deleting rows does not shrink a SQLite file (`auto_vacuum` is off), so after
+deleting, collection runs `VACUUM` when at least 1 MiB of free pages has piled
+up. `VACUUM` rewrites the file and needs temporary disk space of up to the
+file's size. Callers collect when a project opens (no undo history yet, so
+everything unreferenced is garbage) and when it closes (after dropping the
+history that was leasing superseded blobs).
+
 ## Required verification
 
 Focused tests cover save/reopen and large blobs, rejecting a file that is not a

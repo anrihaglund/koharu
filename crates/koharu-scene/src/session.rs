@@ -193,6 +193,18 @@ impl Session {
         self.storage.collect_garbage().await.map_err(Into::into)
     }
 
+    /// Ends the session: forgets the undo history, then collects garbage and
+    /// compacts the file.
+    ///
+    /// Every undoable revision leases the blobs it could restore, so while the
+    /// session is open nothing an edit has superseded can be collected. The
+    /// history never outlives the session, so closing is where those blobs
+    /// become garbage and the file shrinks back to what the scene references.
+    pub async fn close(mut self) -> Result<koharu_storage::GcReport> {
+        self.history.clear();
+        self.collect_garbage().await
+    }
+
     async fn assemble(storage: koharu_storage::Session, state: State) -> Result<Self> {
         let stored = storage.load().await?;
         let current = Snapshot::new(Arc::new(state), stored)?;

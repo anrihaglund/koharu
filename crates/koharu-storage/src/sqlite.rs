@@ -321,6 +321,28 @@ impl Database {
         transaction.commit().map_err(Error::from)?;
         Ok(report)
     }
+
+    /// Rewrites the file without its free pages when at least `min_reclaim`
+    /// bytes of them have piled up, reporting whether it did. `reap` only
+    /// deletes rows, and SQLite keeps the emptied pages inside the file
+    /// (`auto_vacuum` is off), so a collected project would otherwise stay as
+    /// large on disk as it was before.
+    pub(crate) fn compact(&self, min_reclaim: u64) -> Result<bool> {
+        let connection = self.connection.lock();
+        let pragma = |name: &str| -> Result<i64> {
+            connection
+                .query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
+                .map_err(Error::from)
+        };
+        let reclaimable =
+            u64::try_from(pragma("page_size")?.saturating_mul(pragma("freelist_count")?))
+                .unwrap_or(0);
+        if reclaimable == 0 || reclaimable < min_reclaim {
+            return Ok(false);
+        }
+        connection.execute_batch("VACUUM").map_err(Error::from)?;
+        Ok(true)
+    }
 }
 
 fn initialize(connection: &Connection, document: DocumentId) -> Result<()> {
