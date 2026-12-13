@@ -1672,3 +1672,56 @@ async fn closing_forgets_undo_history_and_shrinks_the_file() {
         vec![3u8; 600 * 1024].as_slice()
     );
 }
+
+#[tokio::test]
+async fn a_long_session_forgets_old_undo_steps_and_their_blobs() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("long.khr");
+    let role = AssetRole::new("source").unwrap();
+    let mut session = Session::create(&path).await.unwrap();
+    let mut page_id = None;
+    let create = session
+        .snapshot()
+        .patch(|edit| {
+            page_id = Some(edit.add_page(page(), At::End)?);
+            Ok(())
+        })
+        .unwrap();
+    session.commit(create).await.unwrap();
+    let page_id = page_id.unwrap();
+
+    let mut revisions = Vec::new();
+    for stroke in 0..330u16 {
+        let mut bytes = vec![0u8; 4096];
+        bytes[..2].copy_from_slice(&stroke.to_le_bytes());
+        let replace = session
+            .snapshot()
+            .patch(|edit| {
+                edit.set_asset(
+                    page_id,
+                    &role,
+                    AssetInput::new(
+                        Arc::<[u8]>::from(bytes),
+                        "image/test",
+                        AssetMetadata {
+                            width: None,
+                            height: None,
+                            attributes: BTreeMap::new(),
+                        },
+                    ),
+                )
+            })
+            .unwrap();
+        revisions.push(session.commit(replace).await.unwrap().revision);
+    }
+
+    // The history was cut back, so the oldest strokes can no longer be undone
+    // and the newest still can.
+    let oldest = session.oldest_undoable().unwrap();
+    assert!(oldest > revisions[0]);
+    assert!(session.undo(revisions[0]).await.is_err());
+    // What only those steps could restore was deleted along the way, so a
+    // collection now finds nothing left over.
+    assert_eq!(session.collect_garbage().await.unwrap().blobs, 0);
+    session.undo(*revisions.last().unwrap()).await.unwrap();
+}

@@ -1247,6 +1247,7 @@ impl Project {
             }
         };
         self.redo.push(vec![commit.revision]);
+        self.forget_trimmed_steps();
         Ok(commit)
     }
 
@@ -1260,7 +1261,20 @@ impl Project {
             }
         };
         self.undo.push(vec![commit.revision]);
+        self.forget_trimmed_steps();
         Ok(commit)
+    }
+
+    /// Drops the undo and redo steps that reach back past what the session
+    /// still keeps. The session caps its history, and asking it to undo a
+    /// revision it dropped is an error.
+    fn forget_trimmed_steps(&mut self) {
+        let oldest = self.session.oldest_undoable();
+        let restorable = |steps: &Vec<Revision>| {
+            oldest.is_some_and(|oldest| steps.iter().all(|revision| *revision >= oldest))
+        };
+        self.undo.retain(restorable);
+        self.redo.retain(restorable);
     }
 
     pub(crate) fn record(&mut self, revisions: Vec<Revision>) {
@@ -1300,7 +1314,9 @@ impl Project {
     }
 
     async fn commit(&mut self, patch: koharu_scene::Patch) -> Result<Commit> {
-        Ok(self.session.commit(patch).await?)
+        let commit = self.session.commit(patch).await?;
+        self.forget_trimmed_steps();
+        Ok(commit)
     }
 
     pub(crate) fn page(snapshot: &Snapshot, page: EntityId) -> Result<Page> {

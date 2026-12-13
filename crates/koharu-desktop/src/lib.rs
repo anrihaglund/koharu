@@ -55,6 +55,11 @@ struct PresentationState {
 
 const MAX_CACHED_PAGE_FRAMES: usize = 8;
 
+/// Cached frames also stop at this many bytes of raster data, because one
+/// frame of a tall scan is hundreds of megabytes. The newest frame is always
+/// kept, whatever its size.
+const MAX_CACHED_PAGE_FRAME_BYTES: usize = 768 * 1024 * 1024;
+
 #[derive(Default)]
 struct PageFrameCache {
     clock: u64,
@@ -65,6 +70,7 @@ struct CachedPageFrame {
     page: EntityId,
     revision: Revision,
     frame: RenderedFrame,
+    bytes: usize,
     last_used: u64,
 }
 
@@ -481,6 +487,7 @@ impl PageFrameCache {
             .iter_mut()
             .find(|entry| entry.page == frame.page() && entry.revision == frame.revision())
         {
+            entry.bytes = frame.raster_byte_len();
             entry.frame = frame;
             entry.last_used = self.clock;
             return;
@@ -488,10 +495,15 @@ impl PageFrameCache {
         self.entries.push(CachedPageFrame {
             page: frame.page(),
             revision: frame.revision(),
+            bytes: frame.raster_byte_len(),
             frame,
             last_used: self.clock,
         });
-        if self.entries.len() > MAX_CACHED_PAGE_FRAMES {
+        while self.entries.len() > MAX_CACHED_PAGE_FRAMES
+            || (self.entries.len() > 1
+                && self.entries.iter().map(|entry| entry.bytes).sum::<usize>()
+                    > MAX_CACHED_PAGE_FRAME_BYTES)
+        {
             let oldest = self
                 .entries
                 .iter()

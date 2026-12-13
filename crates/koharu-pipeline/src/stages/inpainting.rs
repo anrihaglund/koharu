@@ -9,8 +9,9 @@ use crate::{InpaintingModel, ModelCell};
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use async_trait::async_trait;
 use image::{
-    DynamicImage, GenericImageView as _, GrayImage, ImageBuffer, ImageFormat, Luma, Rgb, RgbImage,
-    Rgba, RgbaImage,
+    DynamicImage, ExtendedColorType, GenericImageView as _, GrayImage, ImageBuffer,
+    ImageEncoder as _, Luma, Rgb, RgbImage, Rgba, RgbaImage,
+    codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use imageproc::region_labelling::{Connectivity, connected_components};
 use koharu_ml::lama::{InpaintRequest, LaMa};
@@ -159,7 +160,11 @@ impl Model {
         let mut bytes = Cursor::new(Vec::new());
         let width = overlay.width();
         let height = overlay.height();
-        DynamicImage::ImageRgba8(overlay).write_to(&mut bytes, ImageFormat::Png)?;
+        // Every stroke stores a whole new Cleanup image, so its size is what
+        // a project grows by. The encoder `write_to` picks is the fastest one
+        // and about twice as large as this; the model run dwarfs the extra time.
+        PngEncoder::new_with_quality(&mut bytes, CompressionType::Default, FilterType::Adaptive)
+            .write_image(overlay.as_raw(), width, height, ExtendedColorType::Rgba8)?;
         let cleanup_entity = if let Some(entity) = cleanup_entity {
             if manual {
                 let mut layer = input
@@ -732,6 +737,7 @@ fn composite_generated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::ImageFormat;
 
     #[tokio::test]
     async fn transient_inpainting_mask_replaces_persistent_page_masks() {

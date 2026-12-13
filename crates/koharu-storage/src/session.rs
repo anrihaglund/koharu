@@ -253,17 +253,37 @@ impl Session {
     /// of up to the file's size and is skipped when under 1 MiB would come back.
     #[tracing::instrument(level = "info", skip_all)]
     pub async fn collect_garbage(&self) -> Result<GcReport> {
+        self.collect(true).await
+    }
+
+    /// Like [`Session::collect_garbage`], but leaves the file as large as it
+    /// is. SQLite reuses the emptied pages for the next blobs, so the file
+    /// stops growing without the pause of rewriting it. For use while a
+    /// project is open; closing it compacts.
+    #[tracing::instrument(level = "info", skip_all)]
+    pub async fn collect_garbage_in_place(&self) -> Result<GcReport> {
+        self.collect(false).await
+    }
+
+    async fn collect(&self, compact: bool) -> Result<GcReport> {
         let _writer = self.inner.writer.lock().await;
         let stored = self.inner.head.read().stored.clone();
         let store = self.inner.blobs.clone();
         tokio::task::spawn_blocking(move || {
             let saved: BTreeSet<BlobId> = stored.blobs.iter().copied().collect();
             let (blobs, bytes) = store.collect(saved)?;
-            store.database().compact(COMPACT_THRESHOLD)?;
+            if compact {
+                store.database().compact(COMPACT_THRESHOLD)?;
+            }
             Ok::<_, Error>(GcReport { blobs, bytes })
         })
         .await
         .context("storage garbage collection task failed")?
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lease_count(&self) -> usize {
+        self.inner.blobs.lease_count()
     }
 }
 
