@@ -25,9 +25,10 @@
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install) 1.97.1 or later (Rust 2024 edition)
-- [Bun](https://bun.sh/) 1.3.14 or later
-- [LLVM](https://llvm.org/) 22.1.8 or later
+- [Rust](https://github.com/rust-lang/rust)
+- [Bun](https://github.com/oven-sh/bun)
+- [Ninja](https://github.com/ninja-build/ninja)
+- [LLVM](https://github.com/llvm/llvm-project)
 
 ### Building
 
@@ -37,6 +38,16 @@ cargo tauri build --bundles nsis
 ```
 
 The installer is written to `target/release/bundle/nsis`.
+
+If the compile fails try cleaning rust cargo cache. 
+```bash
+cargo clean
+rmdir /s /q "%USERPROFILE%\.cargo\registry\cache"
+rmdir /s /q "%USERPROFILE%\.cargo\registry\src"
+rmdir /s /q "%USERPROFILE%\.cargo\registry\index"
+rmdir /s /q "%USERPROFILE%\.cargo\git"
+cargo fetch --locked
+```
 
 ## License
 
