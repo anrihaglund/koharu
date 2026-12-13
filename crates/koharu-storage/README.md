@@ -105,6 +105,12 @@ file's size. Callers collect when a project opens (no undo history yet, so
 everything unreferenced is garbage) and when it closes (after dropping the
 history that was leasing superseded blobs).
 
+While a project stays open, `collect_garbage_in_place` deletes the same blobs
+without the `VACUUM`: SQLite hands the emptied pages to the next saves, so the
+file stops growing without a pause of rewriting it. The scene session calls it
+after cutting back its undo history. `Blobs` scopes register their lease when
+they are created and drop the entries of dead leases at the same time.
+
 ## Required verification
 
 Focused tests cover save/reopen and large blobs, rejecting a file that is not a

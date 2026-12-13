@@ -41,7 +41,13 @@ impl BlobStore {
             }
         }
         let lease = Arc::new(referenced);
-        self.leases.lock().push(Arc::downgrade(&lease));
+        {
+            // Dead entries would otherwise pile up until the next collection,
+            // one per commit, for as long as the project stays open.
+            let mut leases = self.leases.lock();
+            leases.retain(|lease| lease.strong_count() > 0);
+            leases.push(Arc::downgrade(&lease));
+        }
         Ok(Blobs {
             inner: Arc::new(BlobScope {
                 store: self.clone(),
@@ -80,6 +86,11 @@ impl BlobStore {
     pub(crate) fn durable_scope(self: &Arc<Self>, ids: BTreeSet<BlobId>) -> Result<Blobs> {
         self.verify_references(&ids)?;
         self.scope(ids, BTreeMap::new())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lease_count(&self) -> usize {
+        self.leases.lock().len()
     }
 
     pub(crate) fn database(&self) -> &Database {

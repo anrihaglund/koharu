@@ -2,7 +2,7 @@ use std::{fs, time::Duration};
 
 use bytes::Bytes;
 
-use crate::{BlobId, DocumentId, Error, Revision, Session};
+use crate::{BlobId, DocumentId, Error, Revision, Session, State};
 
 fn session_file(root: &std::path::Path, name: &str) -> std::path::PathBuf {
     root.join(format!("{name}.khr"))
@@ -315,4 +315,74 @@ async fn garbage_collection_gives_the_space_back_to_the_file() {
     let loaded = reopened.load().await.unwrap();
     assert_eq!(loaded.revision(), Revision::new(2));
     assert_eq!(loaded.blobs().get(kept).await.unwrap(), kept_bytes);
+}
+
+#[tokio::test]
+async fn in_place_collection_lets_the_next_saves_reuse_the_space() {
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
+        .await
+        .unwrap();
+    let blob = |fill: u8| {
+        let bytes = Bytes::from(vec![fill; 600 * 1024]);
+        (BlobId::for_bytes(&bytes), bytes)
+    };
+    let mut state = session.load().await.unwrap();
+    let mut revision = 0;
+    let mut save = async |state: &State, fill: u8| {
+        revision += 1;
+        let (id, bytes) = blob(fill);
+        let proposed = state
+            .update(
+                Revision::new(revision),
+                Bytes::from_static(b"stroke"),
+                [id],
+                [(id, bytes)],
+            )
+            .unwrap();
+        session.save(&proposed).await.unwrap()
+    };
+    // Each state supersedes the last, like successive brush strokes.
+    for fill in 1..=4u8 {
+        state = save(&state, fill).await;
+    }
+    let grown = fs::metadata(&file).unwrap().len();
+    assert!(grown > 4 * 600 * 1024);
+
+    // Only the head is still referenced once the older states are gone.
+    let report = session.collect_garbage_in_place().await.unwrap();
+    assert_eq!(report.blobs, 3);
+    assert_eq!(fs::metadata(&file).unwrap().len(), grown);
+
+    // The freed pages take the following strokes, so the file stays put.
+    for fill in 5..=7u8 {
+        state = save(&state, fill).await;
+    }
+    let after = fs::metadata(&file).unwrap().len();
+    assert!(after <= grown + 256 * 1024, "{after} bytes from {grown}");
+}
+
+#[tokio::test]
+async fn dead_leases_are_pruned_as_new_states_arrive() {
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
+        .await
+        .unwrap();
+    let mut state = session.load().await.unwrap();
+    for revision in 1..=50u64 {
+        let bytes = Bytes::from(vec![revision as u8; 16]);
+        let id = BlobId::for_bytes(&bytes);
+        let proposed = state
+            .update(
+                Revision::new(revision),
+                Bytes::from_static(b"edit"),
+                [id],
+                [(id, bytes)],
+            )
+            .unwrap();
+        state = session.save(&proposed).await.unwrap();
+    }
+    assert!(session.lease_count() < 10, "{}", session.lease_count());
 }

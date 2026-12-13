@@ -8,6 +8,16 @@ use crate::{
     state::{State, StoredState},
 };
 
+/// How many revisions stay undoable. Each one leases the blobs it could
+/// restore, so without a limit a long session of brush strokes keeps one
+/// page-sized image per stroke in the file until the project is closed.
+const MAX_UNDOABLE: usize = 256;
+
+/// The history is cut back to [`MAX_UNDOABLE`] only once it is this much
+/// longer, so the collection that follows runs once per batch of commits
+/// instead of after every one.
+const TRIM_BATCH: usize = 64;
+
 struct HistoryEntry {
     inverse: Arc<[Operation]>,
     // A revision's inverse may restore blobs that the current state no longer
@@ -131,6 +141,7 @@ impl Session {
         let changes =
             Change::from_operations(patch.base_revision, next_revision, &patch.operations);
         self.current = snapshot.clone();
+        self.trim_history().await;
         Ok(Commit {
             revision: next_revision,
             changes,
@@ -187,6 +198,29 @@ impl Session {
 
     pub async fn set_meta(&self, key: &str, value: &str) -> Result<()> {
         self.storage.set_meta(key, value).await.map_err(Into::into)
+    }
+
+    /// The oldest revision that can still be undone, or `None` when nothing
+    /// can. Revisions below it fell out of the history.
+    #[must_use]
+    pub fn oldest_undoable(&self) -> Option<crate::Revision> {
+        self.history.keys().next().copied()
+    }
+
+    /// Forgets the oldest revisions once the history has outgrown its limit,
+    /// then deletes the blobs only they could restore. The file is not
+    /// compacted: the emptied pages take the next saves, and closing the
+    /// session compacts. Collecting is best effort, as it only costs space.
+    async fn trim_history(&mut self) {
+        if self.history.len() <= MAX_UNDOABLE + TRIM_BATCH {
+            return;
+        }
+        while self.history.len() > MAX_UNDOABLE {
+            self.history.pop_first();
+        }
+        if let Err(error) = self.storage.collect_garbage_in_place().await {
+            tracing::warn!(%error, "garbage collection after trimming the undo history failed");
+        }
     }
 
     pub async fn collect_garbage(&self) -> Result<koharu_storage::GcReport> {

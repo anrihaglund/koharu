@@ -100,6 +100,16 @@ impl Frame {
         self.0.stats
     }
 
+    /// Bytes the frame's raster layers keep in memory. Layers that several
+    /// frames share are counted in each of them.
+    #[must_use]
+    pub fn raster_byte_len(&self) -> usize {
+        self.layers()
+            .iter()
+            .filter_map(|layer| layer.raster_image())
+            .fold(0, |total, image| total.saturating_add(image.byte_len()))
+    }
+
     #[must_use]
     pub fn prepared(&self) -> &PreparedFrameBundle {
         &self.0.prepared
@@ -363,6 +373,12 @@ impl RasterImage {
     #[must_use]
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
+    }
+
+    /// Bytes the image keeps in memory: the encoded file and the decoded pixels.
+    #[must_use]
+    pub fn byte_len(&self) -> usize {
+        self.encoded.len().saturating_add(self.pixels.len())
     }
 }
 
