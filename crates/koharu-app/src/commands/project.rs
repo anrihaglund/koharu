@@ -388,7 +388,42 @@ impl Project {
         let session = Session::open(&path)
             .await
             .with_context(|| format!("failed to open {}", path.display()))?;
+        // A fresh session has no undo history, so every blob the saved scene
+        // no longer references is left over from an earlier session (or a
+        // crash). Only the file's size is at stake, so a failure is not fatal.
+        match session.collect_garbage().await {
+            Ok(report) if report.blobs > 0 => tracing::info!(
+                project = %name,
+                blobs = report.blobs,
+                bytes = report.bytes,
+                "collected unreferenced blobs on open"
+            ),
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(project = %name, %error, "garbage collection on open failed");
+            }
+        }
         Ok(Self::new(session, name))
+    }
+
+    /// Ends the project: forgets its undo history, then collects the blobs
+    /// that history was keeping alive and compacts the file. It returns once
+    /// the file is released. Failing only leaves the file larger than needed,
+    /// and the next open collects again.
+    pub(crate) async fn close(self) {
+        let name = self.name;
+        match self.session.close().await {
+            Ok(report) if report.blobs > 0 => tracing::info!(
+                project = %name,
+                blobs = report.blobs,
+                bytes = report.bytes,
+                "collected unreferenced blobs on close"
+            ),
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(project = %name, %error, "garbage collection on close failed");
+            }
+        }
     }
 
     fn new(session: Session, name: String) -> Self {

@@ -99,6 +99,11 @@ impl State {
     }
 }
 
+/// Free space below this is not worth rewriting the whole file to give back.
+const COMPACT_THRESHOLD: u64 = 1024 * 1024;
+
+/// What a collection removed. `bytes` counts blob content; the file itself
+/// shrinks only when [`Session::collect_garbage`] also compacted it.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
 pub struct GcReport {
     pub blobs: usize,
@@ -242,6 +247,10 @@ impl Session {
         })
     }
 
+    /// Deletes every blob neither the stored head nor a live state leases, then
+    /// compacts the file so the space goes back to the disk. Never runs inside
+    /// a save. Compaction rewrites the file, so it needs temporary disk space
+    /// of up to the file's size and is skipped when under 1 MiB would come back.
     #[tracing::instrument(level = "info", skip_all)]
     pub async fn collect_garbage(&self) -> Result<GcReport> {
         let _writer = self.inner.writer.lock().await;
@@ -250,6 +259,7 @@ impl Session {
         tokio::task::spawn_blocking(move || {
             let saved: BTreeSet<BlobId> = stored.blobs.iter().copied().collect();
             let (blobs, bytes) = store.collect(saved)?;
+            store.database().compact(COMPACT_THRESHOLD)?;
             Ok::<_, Error>(GcReport { blobs, bytes })
         })
         .await

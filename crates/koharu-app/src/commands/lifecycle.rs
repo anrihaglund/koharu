@@ -200,9 +200,13 @@ async fn replace_project(handle: &AppHandle<CefRuntime>, opened: Project) -> Res
     let desktop = handle.state::<Desktop>();
     desktop.show_page(&snapshot, page).await?;
     let canvas = desktop.canvas_state();
-    drop(previous);
     handle.state::<CanvasChannel>().channel.publish(canvas);
     handle.state::<ProjectChannel>().channel.publish(Some(info));
+    // The new project is already on screen; the old one's file is released
+    // once its garbage is collected.
+    if let Some(previous) = previous {
+        previous.close().await;
+    }
     Ok(())
 }
 
@@ -394,7 +398,12 @@ pub(crate) async fn close_current_project(handle: &AppHandle<CefRuntime>) -> Res
     let desktop = handle.state::<Desktop>();
     desktop.clear().await;
     let result = desktop.canvas_state();
-    drop(previous);
+    // Collect before reporting the project closed: callers delete, rename,
+    // copy or exit as soon as this returns, and the file stays locked until
+    // the collection is done.
+    if let Some(previous) = previous {
+        previous.close().await;
+    }
     handle.state::<CanvasChannel>().channel.publish(result);
     handle.state::<ProjectChannel>().channel.publish(None);
     Ok(())

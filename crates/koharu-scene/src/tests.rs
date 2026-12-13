@@ -1613,3 +1613,62 @@ async fn user_promotion_protects_generated_entity_and_relation_lifecycle() {
         Err(Error::Authorship(_))
     ));
 }
+
+#[tokio::test]
+async fn closing_forgets_undo_history_and_shrinks_the_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("closing.khr");
+    let role = AssetRole::new("source").unwrap();
+    let mut session = Session::create(&path).await.unwrap();
+    let mut page_id = None;
+    let create = session
+        .snapshot()
+        .patch(|edit| {
+            page_id = Some(edit.add_page(page(), At::End)?);
+            Ok(())
+        })
+        .unwrap();
+    session.commit(create).await.unwrap();
+    let page_id = page_id.unwrap();
+
+    // Each edit replaces the page's asset, as every brush stroke replaces the
+    // page's Cleanup layer with a new full-size image.
+    for fill in 0..4u8 {
+        let replace = session
+            .snapshot()
+            .patch(|edit| {
+                edit.set_asset(
+                    page_id,
+                    &role,
+                    AssetInput::new(
+                        Arc::<[u8]>::from(vec![fill; 600 * 1024]),
+                        "image/test",
+                        AssetMetadata {
+                            width: None,
+                            height: None,
+                            attributes: BTreeMap::new(),
+                        },
+                    ),
+                )
+            })
+            .unwrap();
+        session.commit(replace).await.unwrap();
+    }
+    let size = || std::fs::metadata(&path).unwrap().len();
+    let bloated = size();
+    assert!(bloated > 4 * 600 * 1024);
+
+    // Undo can still restore the replaced images, so an open session keeps them.
+    assert_eq!(session.collect_garbage().await.unwrap().blobs, 0);
+    let report = session.close().await.unwrap();
+    assert_eq!(report.blobs, 3);
+    assert!(size() < bloated / 2, "{} bytes from {bloated}", size());
+
+    let reopened = Session::open(&path).await.unwrap();
+    let snapshot = reopened.snapshot();
+    let asset = snapshot.asset(page_id, &role).unwrap().unwrap();
+    assert_eq!(
+        snapshot.read_blob(asset.blob).await.unwrap().as_ref(),
+        vec![3u8; 600 * 1024].as_slice()
+    );
+}
