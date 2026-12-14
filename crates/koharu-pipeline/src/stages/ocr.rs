@@ -260,8 +260,7 @@ fn keep_visible(crop: &DynamicImage, mask: &GrayImage, left: u32, top: u32) -> D
             if shown(x, y) {
                 continue;
             }
-            let near = (-RING..=RING)
-                .any(|dy| (-RING..=RING).any(|dx| shown(x + dx, y + dy)));
+            let near = (-RING..=RING).any(|dy| (-RING..=RING).any(|dx| shown(x + dx, y + dy)));
             if near {
                 let pixel = image.get_pixel(x as u32, y as u32);
                 for (samples, value) in around.iter_mut().zip(pixel.0) {
@@ -321,8 +320,7 @@ mod tests {
                 mask.put_pixel(x, y, Luma([255]));
             }
         }
-        let result =
-            keep_visible(&DynamicImage::ImageRgb8(crop), &mask, 5, 7).to_rgb8();
+        let result = keep_visible(&DynamicImage::ImageRgb8(crop), &mask, 5, 7).to_rgb8();
         assert_eq!(result.get_pixel(5, 4).0, [0, 0, 0]);
         assert_eq!(result.get_pixel(15, 4).0, [250, 250, 250]);
         assert_eq!(result.get_pixel(0, 0).0, [250, 250, 250]);

@@ -3,10 +3,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use strum::{Display, EnumIter, EnumString, IntoStaticStr, VariantArray};
 
-use crate::{
-    local::LocalConfig,
-    remote::OpenAiCompatibleConfig,
-};
+use crate::{local::LocalConfig, remote::OpenAiCompatibleConfig};
 
 macro_rules! define_providers {
     ($(

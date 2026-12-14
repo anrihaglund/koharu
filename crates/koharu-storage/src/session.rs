@@ -137,7 +137,12 @@ impl Session {
     pub async fn memory(document: DocumentId, payload: Bytes) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
             let temporary = tempfile::tempdir()?;
-            create_project(temporary.path().join("memory.khr"), document, payload, Some(temporary))
+            create_project(
+                temporary.path().join("memory.khr"),
+                document,
+                payload,
+                Some(temporary),
+            )
         })
         .await
         .context("temporary project creation task failed")?
@@ -300,7 +305,13 @@ fn create_project(
         blobs: Vec::new(),
         payload: payload.to_vec(),
     };
-    database.save_head(document, Revision::ZERO, &stored.payload, &stored.blobs, &[])?;
+    database.save_head(
+        document,
+        Revision::ZERO,
+        &stored.payload,
+        &stored.blobs,
+        &[],
+    )?;
     Ok(Session {
         inner: Arc::new(Inner {
             blobs: Arc::new(BlobStore::new(database, temporary)),
@@ -325,9 +336,7 @@ fn open_project(path: PathBuf, temporary: Option<TempDir>) -> Result<Session> {
     let database = Db::open(&file)?;
     // Builds that locked through a sidecar file left an empty one behind.
     fs::remove_file(sidecar(&file, ".lock")).ok();
-    let stored = database
-        .head()?
-        .ok_or(Error::NotAProject)?;
+    let stored = database.head()?.ok_or(Error::NotAProject)?;
     let store = Arc::new(BlobStore::new(database, temporary));
     let ids: BTreeSet<BlobId> = stored.blobs.iter().copied().collect();
     store.verify_references(&ids)?;
@@ -351,9 +360,7 @@ fn convert_folder(folder: &Path) -> Result<PathBuf> {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| Error::invalid("project folder has no name"))?;
-    let name = folder_name
-        .strip_suffix(".khrproj")
-        .unwrap_or(folder_name);
+    let name = folder_name.strip_suffix(".khrproj").unwrap_or(folder_name);
     let file = folder.with_file_name(format!("{name}.khr"));
     if file.try_exists()? {
         // Already converted by an earlier attempt.
@@ -373,15 +380,20 @@ fn convert_folder(folder: &Path) -> Result<PathBuf> {
         }
     }
     candidates.sort_by_key(|state| std::cmp::Reverse(state.revision));
-    let stored = candidates.into_iter().next().ok_or_else(|| {
-        first_error.unwrap_or(Error::NotAProject)
-    })?;
+    let stored = candidates
+        .into_iter()
+        .next()
+        .ok_or_else(|| first_error.unwrap_or(Error::NotAProject))?;
 
     let database = Db::create(&file, stored.document)?;
     let writes = stored
         .blobs
         .iter()
-        .filter_map(|id| legacy::read_blob(folder, *id).ok().map(|bytes| (*id, bytes)))
+        .filter_map(|id| {
+            legacy::read_blob(folder, *id)
+                .ok()
+                .map(|bytes| (*id, bytes))
+        })
         .collect::<Vec<_>>();
     let result = database.save_head(
         stored.document,

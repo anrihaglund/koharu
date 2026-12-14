@@ -147,7 +147,8 @@ impl Translator {
                     provider = provider_id,
                     "the answer didn't fit its page; asking once more"
                 );
-                self.translate_once(selection, &generation, &request).await?
+                self.translate_once(selection, &generation, &request)
+                    .await?
             }
             Err(error) => return Err(error),
         };

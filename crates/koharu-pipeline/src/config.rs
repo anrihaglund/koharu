@@ -268,10 +268,7 @@ mod tests {
                 if config.text_threshold == Some(0.25)
         ));
         assert!(matches!(config.ocr, OcrModel::HayaiOcr));
-        assert!(matches!(
-            config.inpainting(),
-            Ok(InpaintingModel::LaMa {})
-        ));
+        assert!(matches!(config.inpainting(), Ok(InpaintingModel::LaMa {})));
     }
 
     #[test]

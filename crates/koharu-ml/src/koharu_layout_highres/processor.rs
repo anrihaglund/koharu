@@ -129,11 +129,12 @@ impl ImageProcessor {
 
         // PostProcess ranks every query/class pair, including the checkpoint's
         // fifth background logit slot, before applying the caller threshold.
-        let (scores, indexes) = output
-            .pred_logits
-            .sigmoid()
-            .view([1, -1])
-            .topk(self.num_select, 1, true, true);
+        let (scores, indexes) =
+            output
+                .pred_logits
+                .sigmoid()
+                .view([1, -1])
+                .topk(self.num_select, 1, true, true);
         let scores = scores.i(0);
         let indexes = indexes.i(0);
         let query_indexes = indexes.floor_divide_scalar(5);
@@ -153,15 +154,9 @@ impl ImageProcessor {
         let query_indexes = query_indexes.index_select(0, &selected);
         let boxes = output.pred_boxes.i(0).index_select(0, &query_indexes);
         let center = boxes.i((.., 0..2));
-        let half_size = boxes.i((.., 2..4))/ 2.0;
-        let boxes = Tensor::cat(
-            &[
-                &center - &half_size,
-                &center + &half_size,
-            ],
-            1,
-        )
-        * f64::from(square);
+        let half_size = boxes.i((.., 2..4)) / 2.0;
+        let boxes =
+            Tensor::cat(&[&center - &half_size, &center + &half_size], 1) * f64::from(square);
 
         // Gathering before interpolation is output-equivalent to upstream and
         // avoids allocating resized masks for candidates rejected by threshold.
@@ -226,14 +221,12 @@ impl ImageProcessor {
                 Vec::new()
             } else {
                 Vec::<u8>::try_from(
-                    &(mask
-                        .i((
-                            0,
-                            0,
-                            i64::from(y)..i64::from(bottom),
-                            i64::from(x)..i64::from(right),
-                        ))
-                        * 255)
+                    &(mask.i((
+                        0,
+                        0,
+                        i64::from(y)..i64::from(bottom),
+                        i64::from(x)..i64::from(right),
+                    )) * 255)
                         .reshape([-1]),
                 )?
             };
@@ -310,7 +303,9 @@ fn area_weights(input: i64, output: i64, device: Device) -> Tensor {
             row[last as usize] += ((end - last as f64).min(1.0).min(cell) / cell) as f32;
         }
     }
-    Tensor::from_slice(&weights).view([output, input]).to(device)
+    Tensor::from_slice(&weights)
+        .view([output, input])
+        .to(device)
 }
 
 fn validate_thresholds(thresholds: Thresholds) -> Result<()> {

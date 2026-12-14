@@ -167,7 +167,7 @@ fn holder(glyphs: &Mask, bubbles: &[Bubble]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::super::processor::Detection;
-    use super::{build, Kind, Layout};
+    use super::{Kind, Layout, build};
 
     fn detection(label: &str, score: f32, bbox: [f32; 4]) -> Detection {
         Detection {

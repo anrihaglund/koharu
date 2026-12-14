@@ -1,4 +1,4 @@
-﻿//! utilities for working with session files
+//! utilities for working with session files
 
 use crate::context::LlamaContext;
 use crate::token::LlamaToken;
@@ -472,11 +472,7 @@ impl LlamaContext<'_> {
     /// help wanted: not entirely sure what the safety requirements are here.
     pub unsafe fn set_state_data(&mut self, src: &[u8]) -> usize {
         unsafe {
-            koharu_llama_sys::llama_state_set_data(
-                self.context.as_ptr(),
-                src.as_ptr(),
-                src.len(),
-            )
+            koharu_llama_sys::llama_state_set_data(self.context.as_ptr(), src.as_ptr(), src.len())
         }
     }
 

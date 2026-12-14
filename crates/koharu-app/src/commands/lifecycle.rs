@@ -362,9 +362,11 @@ pub(crate) async fn duplicate_project(
 ) -> std::result::Result<String, Error> {
     close_if_active(&handle, &name).await?;
     let library = handle.state::<ProjectLibrary>().inner().clone();
-    Ok(tokio::task::spawn_blocking(move || library.duplicate(&name))
-        .await
-        .context("project copy task failed")??)
+    Ok(
+        tokio::task::spawn_blocking(move || library.duplicate(&name))
+            .await
+            .context("project copy task failed")??,
+    )
 }
 
 /// An open project holds its file locked, so it closes before the file is

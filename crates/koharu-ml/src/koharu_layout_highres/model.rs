@@ -272,9 +272,7 @@ impl DinoEmbeddings {
         let width = RESOLUTION / PATCH_SIZE;
         let height_per_window = height / NUM_WINDOWS;
         let width_per_window = width / NUM_WINDOWS;
-        let cls = embeddings
-            .i((.., ..1))
-            .repeat([NUM_WINDOWS.pow(2), 1, 1]);
+        let cls = embeddings.i((.., ..1)).repeat([NUM_WINDOWS.pow(2), 1, 1]);
         let windows = embeddings
             .i((.., 1..))
             .view([batch_size, height, width, DINO_DIM])
@@ -427,8 +425,16 @@ fn attention(query: &Tensor, key: &Tensor, value: &Tensor) -> Tensor {
     // libtorch registers its kernel choice for CUDA devices, which HIP ones
     // are to it, and not for MPS.
     let math = matches!(query.device(), Device::Cuda(_))
-        && Tensor::internal_fused_sdp_choice(query, key, value, None::<&Tensor>, 0.0, false, None, false)
-            == MATH;
+        && Tensor::internal_fused_sdp_choice(
+            query,
+            key,
+            value,
+            None::<&Tensor>,
+            0.0,
+            false,
+            None,
+            false,
+        ) == MATH;
     if !math || rows <= ROWS {
         return attend(query);
     }
@@ -454,7 +460,8 @@ impl DinoMlp {
     }
 
     fn forward(&self, hidden_states: &Tensor) -> Tensor {
-        self.fc2.forward(&self.fc1.forward(hidden_states).gelu("none"))
+        self.fc2
+            .forward(&self.fc1.forward(hidden_states).gelu("none"))
     }
 }
 
@@ -916,7 +923,10 @@ impl MultiscaleDeformableAttention {
             .view([batch_size, num_queries, num_heads, num_points])
             .softmax(-1, None::<Kind>)
             .unsqueeze(3);
-        let locations = reference_points.i((.., .., .., 0..2)).unsqueeze(2).unsqueeze(4)
+        let locations = reference_points
+            .i((.., .., .., 0..2))
+            .unsqueeze(2)
+            .unsqueeze(4)
             + (offsets / num_points as f64
                 * reference_points
                     .i((.., .., .., 2..4))
@@ -939,12 +949,10 @@ impl MultiscaleDeformableAttention {
             .transpose(1, 2)
             .flatten(0, 1);
         let sampled = value.grid_sampler_2d(&grid, 0, 0, false);
-        let weights = weights.transpose(1, 2).reshape([
-            batch_size * num_heads,
-            1,
-            num_queries,
-            num_points,
-        ]);
+        let weights =
+            weights
+                .transpose(1, 2)
+                .reshape([batch_size * num_heads, 1, num_queries, num_points]);
         let output = (sampled * weights)
             .sum_dim_intlist(&[-1i64][..], false, None::<Kind>)
             .view([batch_size, HIDDEN_DIM, num_queries])
@@ -1104,7 +1112,7 @@ impl SegmentationHead {
                 image_size.0 / 4,
                 image_size.1 / 4,
             ]))
-        + &self.bias
+            + &self.bias
     }
 }
 
@@ -1170,7 +1178,9 @@ impl QueryMlpBlock {
     }
 
     fn forward(&self, xs: &Tensor) -> Tensor {
-        xs + self.second.forward(&self.first.forward(&self.norm_in.forward(xs)).gelu("none"))
+        xs + self
+            .second
+            .forward(&self.first.forward(&self.norm_in.forward(xs)).gelu("none"))
     }
 }
 

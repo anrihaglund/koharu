@@ -10,9 +10,8 @@ use anyhow::{Context as _, Result};
 use clap::{Parser, ValueEnum};
 use koharu_config::Config;
 use koharu_pipeline::{
-    Committer, DetectionModel, InpaintingModel, KoharuLayoutHighresConfig,
-    OcrModel, Operation, Pipeline, PipelineConfig, Progress, Request, Scope,
-    StageOutput, TranslationConfig,
+    Committer, DetectionModel, InpaintingModel, KoharuLayoutHighresConfig, OcrModel, Operation,
+    Pipeline, PipelineConfig, Progress, Request, Scope, StageOutput, TranslationConfig,
 };
 use koharu_rasterizer::{RasterOptions, Rasterizer};
 use koharu_renderer::Renderer;

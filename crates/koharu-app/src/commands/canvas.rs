@@ -313,7 +313,7 @@ fn oriented_frame(mask: &GrayImage, bounds: &koharu_pipeline::Bounds) -> Option<
         let Some(first) = row.next() else {
             continue;
         };
-        let last = row.last().unwrap_or(first);
+        let last = row.next_back().unwrap_or(first);
         let (y, first, last) = (f64::from(y), f64::from(first), f64::from(last) + 1.0);
         outline.extend([(first, y), (first, y + 1.0), (last, y), (last, y + 1.0)]);
     }
@@ -329,8 +329,7 @@ fn oriented_frame(mask: &GrayImage, bounds: &koharu_pipeline::Bounds) -> Option<
             continue;
         }
         let (ux, uy) = ((b.0 - a.0) / length, (b.1 - a.1) / length);
-        let (mut min_u, mut max_u, mut min_v, mut max_v) =
-            (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        let (mut min_u, mut max_u, mut min_v, mut max_v) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
         for &(x, y) in &hull {
             let u = x * ux + y * uy;
             let v = -x * uy + y * ux;
