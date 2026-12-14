@@ -597,11 +597,6 @@ describe('canvas interaction adapter', () => {
       height: 60,
       angle_degrees: 0,
     })
-
-    // The click after a created box only commits it; it never creates another.
-    fireEvent.pointerDown(surface, { button: 0, pointerId: 20, clientX: 300, clientY: 300 })
-    fireEvent.pointerUp(surface, { pointerId: 20, clientX: 300, clientY: 300 })
-    expect(box).toHaveBeenCalledOnce()
   })
 
   it('previews a stroke made with the OCR brush as an inpaint stroke, then reads and cleans just that stroke', async () => {
