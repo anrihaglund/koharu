@@ -1,0 +1,41 @@
+name: Upstream watch
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  release:
+    name: Check upstream release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open an issue for a new upstream release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM: koharu-rs/koharu
+        run: |
+          release=$(gh api "repos/$UPSTREAM/releases/latest")
+          tag=$(jq -r .tag_name <<<"$release")
+          title="Upstream release $tag"
+
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all \
+            --limit 200 --json title --jq '.[].title')
+          if grep -Fxq "$title" <<<"$existing"; then
+            echo "Already tracked: $tag"
+            exit 0
+          fi
+
+          notes=$(jq -r '.body // ""' <<<"$release")
+          {
+            echo "Upstream published [$tag](https://github.com/$UPSTREAM/releases/tag/$tag)."
+            echo
+            echo "Review it for fixes worth porting, then close this issue."
+            echo
+            echo "${notes:0:6000}"
+          } > body.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
