@@ -1,9 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
-rem Keep this file in the repo root.
-rem Checks only: fmt, clippy, tests, and frontend if packages/ differs from upstream.
-rem Every step runs even if an earlier one fails; a summary is printed at the end.
-rem Does not apply patches, commit, or push.
+rem Keep this file in the repo root. 
+rem Checks only: fmt, clippy, tests, and frontend if packages/ differs from upstream. 
+rem Every step runs even if an earlier one fails; a summary is printed at the end. 
+rem Does not apply patches, commit, or push. 
 
 cd /d "%~dp0"
 set "FAILED="
