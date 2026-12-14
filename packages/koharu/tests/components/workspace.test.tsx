@@ -574,12 +574,9 @@ describe('canvas interaction adapter', () => {
     expect(commit).toHaveBeenCalledWith(1, expect.arrayContaining([{ x: 20, y: 20 }]), 48)
   })
 
-  it('creates point text on click and paragraph text on drag', async () => {
+  it('creates a text box only by dragging, never by clicking', async () => {
     installProject()
     useKoharuStore.setState({ tool: 'text' })
-    const point = vi
-      .spyOn(commands, 'addPointText')
-      .mockResolvedValue({ revision: 2, layer: 'point-text' })
     const box = vi
       .spyOn(commands, 'addTextBox')
       .mockResolvedValue({ revision: 3, layer: 'box-text' })
@@ -587,12 +584,7 @@ describe('canvas interaction adapter', () => {
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 13, clientX: 30, clientY: 40 })
     fireEvent.pointerUp(surface, { pointerId: 13, clientX: 30, clientY: 40 })
-    await waitFor(() => expect(point).toHaveBeenCalledWith({ x: 20, y: 20 }))
-
-    // The click after a created box only commits it; it never creates another.
-    fireEvent.pointerDown(surface, { button: 0, pointerId: 20, clientX: 300, clientY: 300 })
-    fireEvent.pointerUp(surface, { pointerId: 20, clientX: 300, clientY: 300 })
-    expect(point).toHaveBeenCalledOnce()
+    expect(box).not.toHaveBeenCalled()
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 14, clientX: 40, clientY: 50 })
     fireEvent.pointerMove(surface, { pointerId: 14, clientX: 140, clientY: 110 })
@@ -605,6 +597,11 @@ describe('canvas interaction adapter', () => {
       height: 60,
       angle_degrees: 0,
     })
+
+    // The click after a created box only commits it; it never creates another.
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 20, clientX: 300, clientY: 300 })
+    fireEvent.pointerUp(surface, { pointerId: 20, clientX: 300, clientY: 300 })
+    expect(box).toHaveBeenCalledOnce()
   })
 
   it('previews a stroke made with the OCR brush as an inpaint stroke, then reads and cleans just that stroke', async () => {

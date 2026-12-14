@@ -555,15 +555,13 @@ export function CanvasWorkspace() {
     if (current.kind === 'move') {
       finishTransform()
     } else if (current.kind === 'text') {
+      // A text box exists only as a dragged area; a click never creates one.
       const { zoom } = useKoharuStore.getState().camera
-      const pointText = current.frame.width < 4 / zoom && current.frame.height < 4 / zoom
+      const dragged = current.frame.width >= 4 / zoom || current.frame.height >= 4 / zoom
       setDraft(null)
+      if (!dragged) return
       commitNext.current = true
-      void (
-        pointText
-          ? call(commands.addPointText, current.start)
-          : call(commands.addTextBox, current.frame)
-      )
+      void call(commands.addTextBox, current.frame)
         .then((result) => {
           selectLayers([result.layer])
           requestTranslationFocus(result.layer)
