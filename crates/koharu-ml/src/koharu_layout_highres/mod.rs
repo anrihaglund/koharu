@@ -207,11 +207,10 @@ mod tests {
         {
             assert!((actual - expected).abs() < 20.0);
         }
-        for (actual, expected) in
-            middle_panel
-                .bbox
-                .into_iter()
-                .zip([68.926, 552.693_5, 699.970_5, 788.836_5])
+        for (actual, expected) in middle_panel
+            .bbox
+            .into_iter()
+            .zip([68.926, 552.693_5, 699.970_5, 788.836_5])
         {
             assert!((actual - expected).abs() < 5.0);
         }

@@ -4,14 +4,14 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use koharu_desktop::Frame;
 use koharu_scene::{
-    AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin,
+    AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin, FitsTo,
     Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft, Point as ScenePoint,
-    FitsTo, Presents, RasterLayer as SceneRasterLayer, RecognizedFrom, RasterLayerKind, Region as SceneRegion,
-    RegionSpec, RemovePolicy, Revision, Session, Snapshot, SourceText as SceneSourceText,
-    TEXT_FILL_EXTENSION,
-    TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TextGroup as SceneTextGroup,
-    TextLayout as SceneTextLayout, TextLayoutKind, TextRegion, Translation as SceneTranslation,
-    Typography as SceneTypography, Visibility as SceneVisibility,
+    Presents, RasterLayer as SceneRasterLayer, RasterLayerKind, RecognizedFrom,
+    Region as SceneRegion, RegionSpec, RemovePolicy, Revision, Session, Snapshot,
+    SourceText as SceneSourceText, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION,
+    TEXT_STROKE_FILL_ROLE, TextGroup as SceneTextGroup, TextLayout as SceneTextLayout,
+    TextLayoutKind, TextRegion, Translation as SceneTranslation, Typography as SceneTypography,
+    Visibility as SceneVisibility,
 };
 use serde::Serialize;
 use specta::Type;
@@ -662,8 +662,7 @@ impl Project {
         let geometry = Self::geometry_from_frame(frame)?;
         let mut layer = None;
         let patch = snapshot.patch(|edit| {
-            let region =
-                edit.add_analysis_region::<TextRegion>(page, At::End, &geometry, None)?;
+            let region = edit.add_analysis_region::<TextRegion>(page, At::End, &geometry, None)?;
             let content = edit.add_text_content(page, At::End)?;
             let added_layer = edit.add_text_layer(
                 page,

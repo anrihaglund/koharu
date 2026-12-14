@@ -1,4 +1,4 @@
-﻿//! A safe wrapper around `llama_model`.
+//! A safe wrapper around `llama_model`.
 use std::ffi::{CStr, CString, c_char};
 use std::num::NonZeroU16;
 use std::os::raw::c_int;
@@ -833,9 +833,8 @@ impl LlamaModel {
         params: LlamaContextParams,
     ) -> Result<LlamaContext<'a>, LlamaContextLoadError> {
         let context_params = params.context_params;
-        let context = unsafe {
-            koharu_llama_sys::llama_init_from_model(self.model.as_ptr(), context_params)
-        };
+        let context =
+            unsafe { koharu_llama_sys::llama_init_from_model(self.model.as_ptr(), context_params) };
         let context = NonNull::new(context).ok_or(LlamaContextLoadError::NullReturn)?;
 
         Ok(LlamaContext::new(self, context, params.embeddings()))
@@ -857,9 +856,8 @@ impl LlamaModel {
     ) -> Result<LlamaContext<'a>, LlamaContextLoadError> {
         let mut context_params = params.context_params;
         context_params.ctx_other = ctx_other.context.as_ptr();
-        let context = unsafe {
-            koharu_llama_sys::llama_init_from_model(self.model.as_ptr(), context_params)
-        };
+        let context =
+            unsafe { koharu_llama_sys::llama_init_from_model(self.model.as_ptr(), context_params) };
         let context = NonNull::new(context).ok_or(LlamaContextLoadError::NullReturn)?;
         Ok(LlamaContext::new(self, context, params.embeddings()))
     }
@@ -894,9 +892,8 @@ impl LlamaModel {
             context_params.samplers = sampler_configs.as_mut_ptr();
             context_params.n_samplers = sampler_configs.len();
         }
-        let context = unsafe {
-            koharu_llama_sys::llama_init_from_model(self.model.as_ptr(), context_params)
-        };
+        let context =
+            unsafe { koharu_llama_sys::llama_init_from_model(self.model.as_ptr(), context_params) };
         let context = NonNull::new(context).ok_or(LlamaContextLoadError::NullReturn)?;
         Ok(LlamaContext::with_samplers(
             self,

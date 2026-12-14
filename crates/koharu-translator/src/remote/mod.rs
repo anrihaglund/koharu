@@ -140,7 +140,12 @@ async fn send_with<T: DeserializeOwned>(
                     Some(asked) => asked,
                     None => backoff(attempt),
                 };
-                tracing::warn!(provider, ?wait, attempt, "the reply failed for now; asking again");
+                tracing::warn!(
+                    provider,
+                    ?wait,
+                    attempt,
+                    "the reply failed for now; asking again"
+                );
                 tokio::time::sleep(wait).await;
             }
         }
@@ -164,8 +169,9 @@ async fn send_one<T: DeserializeOwned>(
             // isn't running, isn't tried again; a connection lost on the way
             // is.
             let connect = error.is_connect();
-            let error =
-                Error::Other(anyhow::Error::new(error).context(format!("{provider} request failed")));
+            let error = Error::Other(
+                anyhow::Error::new(error).context(format!("{provider} request failed")),
+            );
             return if connect {
                 Attempt::Failed(error)
             } else {
@@ -216,11 +222,9 @@ async fn send_one<T: DeserializeOwned>(
 
     match serde_json::from_str(&text) {
         Ok(value) => Attempt::Done(value),
-        Err(error) => Attempt::Failed(
-            Error::Other(
-                anyhow::Error::new(error).context(format!("failed to decode {provider} response")),
-            ),
-        ),
+        Err(error) => Attempt::Failed(Error::Other(
+            anyhow::Error::new(error).context(format!("failed to decode {provider} response")),
+        )),
     }
 }
 
@@ -234,7 +238,10 @@ fn retry_after(headers: &header::HeaderMap) -> Option<Duration> {
 /// reset. OpenRouter says so in place of a wait.
 fn reset_wait(headers: &header::HeaderMap) -> Option<Duration> {
     [
-        ("x-ratelimit-remaining-requests", "x-ratelimit-reset-requests"),
+        (
+            "x-ratelimit-remaining-requests",
+            "x-ratelimit-reset-requests",
+        ),
         ("x-ratelimit-remaining-tokens", "x-ratelimit-reset-tokens"),
     ]
     .into_iter()

@@ -22,7 +22,6 @@ async fn main() -> Result<()> {
 
     koharu_ml::init().await?;
     let model = HayaiOcr::load(koharu_ml::device(cli.cpu)).await?;
-    println!("{}", model.inference(&[image])?.join("
-"));
+    println!("{}", model.inference(&[image])?.join("\n"));
     Ok(())
 }

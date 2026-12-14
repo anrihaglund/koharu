@@ -66,7 +66,9 @@ const LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(100);
 /// or another) gets `SQLITE_BUSY`, reported as [`Error::Locked`].
 fn claim(connection: &Connection) -> Result<()> {
     // rusqlite waits 5 s on a busy database by default; the caller retries.
-    connection.busy_timeout(Duration::ZERO).map_err(Error::from)?;
+    connection
+        .busy_timeout(Duration::ZERO)
+        .map_err(Error::from)?;
     connection
         .pragma_update(None, "locking_mode", "EXCLUSIVE")
         .map_err(Error::from)?;
@@ -109,8 +111,8 @@ impl Database {
         if path.try_exists()? {
             return Err(Error::invalid("project file already exists"));
         }
-        let connection =
-            Connection::open(path).with_context(|| format!("failed to create {}", path.display()))?;
+        let connection = Connection::open(path)
+            .with_context(|| format!("failed to create {}", path.display()))?;
         claim(&connection)?;
         initialize(&connection, document)?;
         Ok(Self {
@@ -176,9 +178,11 @@ impl Database {
     pub(crate) fn meta(&self, key: &str) -> Result<Option<String>> {
         self.connection
             .lock()
-            .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT value FROM meta WHERE key = ?1",
+                params![key],
+                |row| row.get(0),
+            )
             .optional()
             .map_err(Error::from)
     }
@@ -247,9 +251,7 @@ impl Database {
         }
         let blobs_json = encode_blob_ids(blobs)?;
         let mut connection = self.connection.lock();
-        let transaction = connection
-            .transaction()
-            .map_err(Error::from)?;
+        let transaction = connection.transaction().map_err(Error::from)?;
         for (id, bytes) in writes {
             transaction
                 .execute(
@@ -276,9 +278,7 @@ impl Database {
                 ],
             )
             .map_err(Error::from)?;
-        transaction
-            .commit()
-            .map_err(Error::from)?;
+        transaction.commit().map_err(Error::from)?;
         Ok(())
     }
 

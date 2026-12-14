@@ -95,10 +95,7 @@ async fn project_lock_lives_as_long_as_blob_scopes() {
         .unwrap();
     let state = session.load().await.unwrap();
     drop(session);
-    assert!(matches!(
-        Session::open(&file).await,
-        Err(Error::Locked)
-    ));
+    assert!(matches!(Session::open(&file).await, Err(Error::Locked)));
     drop(state);
     Session::open(&file).await.unwrap();
 }
@@ -119,8 +116,12 @@ async fn open_retries_until_a_lingering_lock_is_released() {
     let (locked_signal, locked_signal_rx) = std::sync::mpsc::channel();
     let holder = std::thread::spawn(move || {
         let connection = rusqlite::Connection::open(&held).unwrap();
-        connection.pragma_update(None, "locking_mode", "EXCLUSIVE").unwrap();
-        connection.execute_batch("BEGIN EXCLUSIVE; COMMIT;").unwrap();
+        connection
+            .pragma_update(None, "locking_mode", "EXCLUSIVE")
+            .unwrap();
+        connection
+            .execute_batch("BEGIN EXCLUSIVE; COMMIT;")
+            .unwrap();
         locked_signal.send(()).unwrap();
         std::thread::sleep(Duration::from_millis(500));
         drop(connection);
@@ -132,7 +133,8 @@ async fn open_retries_until_a_lingering_lock_is_released() {
     let opened = Session::open(&file).await.unwrap();
     holder.join().unwrap();
     assert_eq!(opened.revision(), Revision::ZERO);
-}#[tokio::test]
+}
+#[tokio::test]
 async fn garbage_collection_removes_unreferenced_blobs() {
     let root = tempfile::tempdir().unwrap();
     let file = session_file(root.path(), "project");
@@ -218,8 +220,13 @@ async fn legacy_folders_convert_to_the_single_file_container() {
     drop((session, loaded));
 
     // Reopening uses the converted container directly.
-    let reopened = Session::open(session_file(root.path(), "legacy")).await.unwrap();
-    assert_eq!(reopened.load().await.unwrap().payload(), &Bytes::from_static(b"legacy payload"));
+    let reopened = Session::open(session_file(root.path(), "legacy"))
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.load().await.unwrap().payload(),
+        &Bytes::from_static(b"legacy payload")
+    );
 }
 
 #[tokio::test]
@@ -259,8 +266,14 @@ async fn project_settings_persist_in_the_file() {
         .await
         .unwrap();
     assert_eq!(session.meta("recent_colors").await.unwrap(), None);
-    session.set_meta("recent_colors", r##"["#FF0000"]"##).await.unwrap();
-    session.set_meta("recent_colors", r##"["#00FF00"]"##).await.unwrap();
+    session
+        .set_meta("recent_colors", r##"["#FF0000"]"##)
+        .await
+        .unwrap();
+    session
+        .set_meta("recent_colors", r##"["#00FF00"]"##)
+        .await
+        .unwrap();
     drop(session);
 
     let reopened = Session::open(&file).await.unwrap();

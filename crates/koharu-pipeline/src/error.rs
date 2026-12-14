@@ -56,17 +56,29 @@ impl fmt::Display for PipelineError {
                 )
             }
             (Some(stage), Some(page)) => {
-                write!(formatter, "pipeline {stage} failed on page {page}: {}", self.source)
+                write!(
+                    formatter,
+                    "pipeline {stage} failed on page {page}: {}",
+                    self.source
+                )
             }
             (Some(stage), None) if formatter.alternate() => {
                 write!(formatter, "pipeline {stage} failed: {:#}", self.source)
             }
             (Some(stage), None) => write!(formatter, "pipeline {stage} failed: {}", self.source),
             (None, Some(page)) if formatter.alternate() => {
-                write!(formatter, "pipeline failed on page {page}: {:#}", self.source)
+                write!(
+                    formatter,
+                    "pipeline failed on page {page}: {:#}",
+                    self.source
+                )
             }
-            (None, Some(page)) => write!(formatter, "pipeline failed on page {page}: {}", self.source),
-            (None, None) if formatter.alternate() => write!(formatter, "pipeline failed: {:#}", self.source),
+            (None, Some(page)) => {
+                write!(formatter, "pipeline failed on page {page}: {}", self.source)
+            }
+            (None, None) if formatter.alternate() => {
+                write!(formatter, "pipeline failed: {:#}", self.source)
+            }
             (None, None) => write!(formatter, "pipeline failed: {}", self.source),
         }
     }

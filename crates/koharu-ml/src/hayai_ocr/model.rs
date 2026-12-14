@@ -12,8 +12,8 @@
 
 use std::path::Path;
 
-use koharu_torch::nn::{self, Module};
 use anyhow::{Result, ensure};
+use koharu_torch::nn::{self, Module};
 use koharu_torch::{Device, Kind, Tensor};
 
 use super::{
@@ -192,17 +192,15 @@ impl Model {
             None
         };
         let key_mask = |text_keys: i64| -> Option<Tensor> {
-            vision_key_mask
-                .as_ref()
-                .map(|vision| {
-                    Tensor::cat(
-                        &[
-                            vision.shallow_clone(),
-                            Tensor::zeros([rows as i64, 1, 1, text_keys], (kind, device)),
-                        ],
-                        3,
-                    )
-                })
+            vision_key_mask.as_ref().map(|vision| {
+                Tensor::cat(
+                    &[
+                        vision.shallow_clone(),
+                        Tensor::zeros([rows as i64, 1, 1, text_keys], (kind, device)),
+                    ],
+                    3,
+                )
+            })
         };
         let prefill_mask = match key_mask(1) {
             Some(keys) => prefill_mask + keys,
@@ -347,11 +345,7 @@ fn inverse_frequencies(d_axis: i64, theta: f64, device: Device) -> Tensor {
 /// Applies an interleaved (even/odd pairs) rotary embedding over the last
 /// dimension (upstream `apply_rotary_emb_2d`). Angles have shape
 /// `(batch, sequence, head_dim / 2)` and broadcast across heads.
-fn apply_rotary_emb(
-    x: &Tensor,
-    angles_cos: &Tensor,
-    angles_sin: &Tensor,
-) -> Tensor {
+fn apply_rotary_emb(x: &Tensor, angles_cos: &Tensor, angles_sin: &Tensor) -> Tensor {
     let original_kind = x.kind();
     let original_size = x.size();
     let mut pairs_shape = original_size.clone();
@@ -376,8 +370,7 @@ fn apply_rotary_emb(
 /// Converts a `[batch, keys]` padding mask into an additive SDPA bias,
 /// `[batch, 1, 1, keys]`, where `0` entries become forbidden keys.
 fn additive_mask(mask: &Tensor, kind: Kind) -> Tensor {
-    mask
-        .lt(0.5)
+    mask.lt(0.5)
         .to_kind(Kind::Float)
         .g_mul_scalar(f32::MIN as f64)
         .to_kind(kind)
@@ -452,7 +445,11 @@ impl PoolingHead {
         let attention = path / "attention";
         Self {
             _probe: path.var("probe", &[1, 1, hidden], nn::Init::Const(0.0)),
-            _in_proj_weight: attention.var("in_proj_weight", &[3 * hidden, hidden], nn::Init::Const(0.0)),
+            _in_proj_weight: attention.var(
+                "in_proj_weight",
+                &[3 * hidden, hidden],
+                nn::Init::Const(0.0),
+            ),
             _in_proj_bias: attention.var("in_proj_bias", &[3 * hidden], nn::Init::Const(0.0)),
             _out_proj: nn::linear(&attention / "out_proj", hidden, hidden, Default::default()),
             _layernorm: nn::layer_norm(
@@ -497,11 +494,7 @@ impl VisionEmbeddings {
     /// Patch embeddings plus each image's position embeddings, resized to its
     /// patch grid (upstream `resize_positional_embeddings`, which loops over
     /// the batch).
-    fn forward(
-        &self,
-        pixel_values: &Tensor,
-        spatial_shapes: &[[i64; 2]],
-    ) -> Tensor {
+    fn forward(&self, pixel_values: &Tensor, spatial_shapes: &[[i64; 2]]) -> Tensor {
         let patch_embeds = self.patch_embedding.forward(pixel_values);
         let patches = pixel_values.size()[1];
         let position_embeddings = spatial_shapes
@@ -509,11 +502,15 @@ impl VisionEmbeddings {
             .map(|&[height, width]| {
                 // Padded patches get none, as upstream adds them only to a
                 // crop's own.
-                self.position_embeddings(height, width)
-                    .constant_pad_nd([0, 0, 0, patches - height * width])
+                self.position_embeddings(height, width).constant_pad_nd([
+                    0,
+                    0,
+                    0,
+                    patches - height * width,
+                ])
             })
             .collect::<Vec<_>>();
-        patch_embeds+ &Tensor::stack(&position_embeddings, 0)
+        patch_embeds + &Tensor::stack(&position_embeddings, 0)
     }
 
     fn position_embeddings(&self, height: i64, width: i64) -> Tensor {
@@ -565,11 +562,7 @@ impl VisionEncoderLayer {
         }
     }
 
-    fn forward(
-        &self,
-        hidden_states: &Tensor,
-        attention_mask: Option<&Tensor>,
-    ) -> Tensor {
+    fn forward(&self, hidden_states: &Tensor, attention_mask: Option<&Tensor>) -> Tensor {
         let attended = self
             .attention
             .forward(&self.layer_norm1.forward(hidden_states), attention_mask);
@@ -621,11 +614,7 @@ impl VisionAttention {
         }
     }
 
-    fn forward(
-        &self,
-        hidden_states: &Tensor,
-        attention_mask: Option<&Tensor>,
-    ) -> Tensor {
+    fn forward(&self, hidden_states: &Tensor, attention_mask: Option<&Tensor>) -> Tensor {
         let size = hidden_states.size();
         let [batch_size, sequence_length] = [size[0], size[1]];
         let shape = [batch_size, sequence_length, self.num_heads, self.head_dim];
@@ -634,11 +623,7 @@ impl VisionAttention {
             .forward(hidden_states)
             .view(shape)
             .transpose(1, 2);
-        let key = self
-            .key
-            .forward(hidden_states)
-            .view(shape)
-            .transpose(1, 2);
+        let key = self.key.forward(hidden_states).view(shape).transpose(1, 2);
         let value = self
             .value
             .forward(hidden_states)
@@ -715,9 +700,9 @@ impl Decoder {
                 config.d_model,
                 config.num_ids_classes,
                 nn::LinearConfig {
-            bias: false,
-            ..Default::default()
-        },
+                    bias: false,
+                    ..Default::default()
+                },
             ),
             projector: Projector::new(&(path / "projector"), config.d_vision, config.d_model),
             depth_fusion: DepthFusion::new(&(path / "depth_fusion"), config),
@@ -738,9 +723,9 @@ impl Decoder {
                 config.d_model,
                 config.vocab_size,
                 nn::LinearConfig {
-            bias: false,
-            ..Default::default()
-        },
+                    bias: false,
+                    ..Default::default()
+                },
             ),
         }
     }
@@ -872,10 +857,11 @@ impl Projector {
             .reshape([rows * length, d_model])
             .index_select(0, &index)
             .view([rows, length, 9, d_model]);
-        let filtered = neighbours
-            .g_mul(&self.dw_weight)
-            .sum_dim_intlist(&[2i64][..], false, None::<Kind>)
-            + &self.dw_bias;
+        let filtered =
+            neighbours
+                .g_mul(&self.dw_weight)
+                .sum_dim_intlist(&[2i64][..], false, None::<Kind>)
+                + &self.dw_bias;
         neighbours.select(2, 4) + &filtered
     }
 }
@@ -937,11 +923,7 @@ impl CausalFlow {
 /// tokens, tokens)`: the first half of the heads lets a token see the grid's
 /// tokens up to it row by row, the second half column by column from the
 /// right. A token past its crop's grid sees the first, so no row is empty.
-fn dual_causal_mask(
-    merged: &[[i64; 2]],
-    length: i64,
-    device: Device,
-) -> Tensor {
+fn dual_causal_mask(merged: &[[i64; 2]], length: i64, device: Device) -> Tensor {
     let mut mask = Vec::with_capacity(merged.len() * 2 * (length * length) as usize);
     for &[height, width] in merged {
         let (height, width) = (height.max(1), width.max(1));
@@ -996,7 +978,11 @@ impl DepthFusion {
                     ..Default::default()
                 },
             ),
-            gamma: path.var("gamma", &[config.n_layers as i64, config.d_model], nn::Init::Const(0.0)),
+            gamma: path.var(
+                "gamma",
+                &[config.n_layers as i64, config.d_model],
+                nn::Init::Const(0.0),
+            ),
             depth_logits: path.var(
                 "depth_logits",
                 &[config.n_layers as i64, config.n_vision_layers as i64],
@@ -1005,12 +991,7 @@ impl DepthFusion {
         }
     }
 
-    fn forward(
-        &self,
-        states: &[Tensor],
-        blocks: &Tensor,
-        length: i64,
-    ) -> Tensor {
+    fn forward(&self, states: &[Tensor], blocks: &Tensor, length: i64) -> Tensor {
         let r = decoder::DOWNSCALE;
         let projected = self
             .norms
@@ -1072,13 +1053,9 @@ impl DecoderLayer {
         let (attention, present) =
             self.attn
                 .forward(&normalized, attention_mask, rope, past_key_value);
-        let hidden_states =
-            hidden_states + &(&self.attn_res_scale * &attention);
+        let hidden_states = hidden_states + &(&self.attn_res_scale * &attention);
         let ffn = self.ffn.forward(&self.ffn_norm.forward(&hidden_states));
-        (
-            hidden_states + &(&self.ffn_res_scale * &ffn),
-            present,
-        )
+        (hidden_states + &(&self.ffn_res_scale * &ffn), present)
     }
 }
 
@@ -1259,11 +1236,10 @@ impl RmsNorm {
     fn forward(&self, hidden_states: &Tensor) -> Tensor {
         let input_kind = hidden_states.kind();
         let hidden_states = hidden_states.to_kind(Kind::Float);
-        let variance = hidden_states.pow_tensor_scalar(2.0).mean_dim(
-            &[-1i64][..],
-            true,
-            Some(Kind::Float),
-        );
+        let variance =
+            hidden_states
+                .pow_tensor_scalar(2.0)
+                .mean_dim(&[-1i64][..], true, Some(Kind::Float));
         self.weight
             .g_mul(&hidden_states)
             .g_mul(&variance.g_add_scalar(RMS_NORM_EPS).rsqrt())
