@@ -91,8 +91,6 @@ export function CanvasWorkspace() {
   const gesture = useRef<Gesture | null>(null)
   const previousPageIndex = useRef<number | null>(null)
   const spaceHeld = useRef(false)
-  // Set when the text tool has just drawn a box: the next click selects instead of drawing another.
-  const commitNext = useRef(false)
   const transformActive = useRef(false)
   const transformRevision = useRef<number | null>(null)
   const transformFinal = useRef<TransformFrame[]>([])
@@ -317,10 +315,6 @@ export function CanvasWorkspace() {
   }, [fitCanvas, fitCanvasRequest])
 
   useEffect(() => cancelGesture, [cancelGesture, canvasGeneration, canvasRevision, page?.id, tool])
-
-  useEffect(() => {
-    commitNext.current = false
-  }, [page?.id, tool])
 
   useEffect(() => {
     const editable = (target: EventTarget | null) =>
@@ -560,16 +554,11 @@ export function CanvasWorkspace() {
       const dragged = current.frame.width >= 4 / zoom || current.frame.height >= 4 / zoom
       setDraft(null)
       if (!dragged) return
-      commitNext.current = true
-      void call(commands.addTextBox, current.frame)
-        .then((result) => {
-          selectLayers([result.layer])
-          requestTranslationFocus(result.layer)
-          return refresh(projectKey, pagesKey, pageKey)
-        })
-        .catch(() => {
-          commitNext.current = false
-        })
+      void call(commands.addTextBox, current.frame).then((result) => {
+        selectLayers([result.layer])
+        requestTranslationFocus(result.layer)
+        return refresh(projectKey, pagesKey, pageKey)
+      })
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
       strokeUpdates.commit()
       try {
@@ -650,9 +639,6 @@ export function CanvasWorkspace() {
             setCursor(physical)
 
             const panning = event.button === 1 || tool === 'pan' || spaceHeld.current
-            const commitClick = tool === 'text' && commitNext.current && !panning
-            if (!panning) commitNext.current = false
-
             if (panning) {
               gesture.current = {
                 kind: 'pan',
@@ -660,7 +646,7 @@ export function CanvasWorkspace() {
                 start: physical,
                 translation: useKoharuStore.getState().camera.translation,
               }
-            } else if (tool === 'select' || commitClick) {
+            } else if (tool === 'select') {
               const target = hitTestLayers(page.layers, point, layerFrames)
               const additive = event.shiftKey || event.ctrlKey || event.metaKey
               if (!target) {
