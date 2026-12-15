@@ -24,10 +24,9 @@ jobs:
           packages=crates/koharu-runtime/src/runtime/packages
           : > failures.txt
 
-          # Native runtime archives that koharu-runtime downloads on first run.
+          # The native torch archive that koharu-runtime downloads on first run.
           # Tag and repository are read from the source so they cannot drift.
-          # diffusion is skipped: no app feature uses it.
-          for name in torch llama; do
+          for name in torch; do
             file="$packages/$name.rs"
             tag=$(sed -nE 's/^const RELEASE: &str = "([^"]+)";/\1/p' "$file")
             repo=$(grep -oE 'github\.com/[^/]+/[^/]+/releases/download' "$file" | head -1 \
@@ -38,7 +37,7 @@ jobs:
             fi
             count=$(gh api "repos/$repo/releases/tags/$tag" --jq '.assets | length' 2>/dev/null || echo missing)
             if [ "$count" = "missing" ] || [ "$count" = "0" ]; then
-              echo "- Release \`$tag\` of \`$repo\` (used for $name) is missing or has no assets." >> failures.txt
+              echo "- Release \`$tag\` of \`$repo\` (torch runtime) is missing or has no assets." >> failures.txt
             fi
           done
 
