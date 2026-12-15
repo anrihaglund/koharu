@@ -1,5 +1,4 @@
 use anyhow::Context;
-use koharu_llama::llama_backend::LlamaBackend;
 use koharu_runtime::{Feature, Hardware, Runtime};
 use tokio::sync::OnceCell;
 
@@ -9,14 +8,11 @@ mod image;
 pub mod hayai_ocr;
 pub mod koharu_layout_highres;
 pub mod lama;
-pub mod llm;
 
 pub use backend::make_current;
-pub use koharu_llama as llama;
 pub use koharu_runtime::{Backend, Device, DeviceType};
 pub use koharu_torch as torch;
 
-static LLAMA: OnceCell<LlamaBackend> = OnceCell::const_new();
 static READY: OnceCell<Device> = OnceCell::const_new();
 
 /// Initializes every process-wide native runtime used by Koharu.
@@ -29,18 +25,11 @@ static READY: OnceCell<Device> = OnceCell::const_new();
 pub async fn init() -> anyhow::Result<()> {
     READY
         .get_or_try_init(|| async {
-            let runtime = Runtime::discover([Feature::Torch, Feature::Llama])?;
+            let runtime = Runtime::discover([Feature::Torch])?;
             let device = runtime
                 .initialize()
                 .await
                 .context("failed to initialize runtimes")?;
-
-            LLAMA
-                .get_or_try_init(|| async {
-                    koharu_llama::send_logs_to_tracing(koharu_llama::LogOptions::default());
-                    LlamaBackend::init().context("failed to initialize llama.cpp backend")
-                })
-                .await?;
             Ok::<Device, anyhow::Error>(device)
         })
         .await?;
@@ -60,12 +49,6 @@ pub fn device(cpu: bool) -> Device {
         tracing::warn!("GPU is not available, falling back to CPU");
         Device::cpu()
     }
-}
-
-/// Returns the initialized process-wide llama.cpp backend.
-#[must_use]
-pub fn llama_backend() -> Option<&'static LlamaBackend> {
-    LLAMA.get()
 }
 
 macro_rules! model_repository {

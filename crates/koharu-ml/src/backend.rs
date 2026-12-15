@@ -14,8 +14,7 @@ static SET_DEVICE: OnceLock<Result<SetDevice, String>> = OnceLock::new();
 /// reads where an operation doesn't take the device from its tensors:
 /// `scaled_dot_product_attention` picks its kernel by the current device, so
 /// on a second GPU it would run the math fallback over the whole score
-/// matrix (koharu-rs/koharu#1408). Every model call makes it current, as
-/// ggml, which llama.cpp runs here on, sets it too.
+/// matrix (koharu-rs/koharu#1408). Every model call makes it current.
 pub fn make_current(device: &Device) {
     if device.backend != Backend::Cuda || Cuda::device_count() <= 0 {
         return;

@@ -32,9 +32,6 @@ struct Args {
     instructions: Option<String>,
 
     #[arg(long)]
-    cpu: bool,
-
-    #[arg(long)]
     json: bool,
 
     #[arg(required = true, num_args = 1..)]
@@ -48,34 +45,22 @@ async fn main() -> Result<()> {
         .provider
         .parse::<Provider>()
         .with_context(|| format!("unknown translation provider '{}'", args.provider))?;
-    if provider == Provider::Local {
-        koharu_ml::init().await?;
-    }
     prepare_secret(&args, provider)?;
 
     let mut providers = ProvidersConfig::default();
     if let Some(base_url) = args.base_url.clone() {
         match provider {
             Provider::OpenAiCompatible => providers.openai_compatible.base_url = Some(base_url),
-            _ => anyhow::bail!("--base-url is not supported by this provider"),
         }
     }
-    let model = args.model.clone().or_else(|| {
-        (provider == Provider::Local).then(|| {
-            ModelSelection::default()
-                .model
-                .expect("local translation has a default model")
-        })
-    });
+    let model = args.model.clone();
     if model.is_none() {
         anyhow::bail!("--model is required for {provider}");
     }
-    let translator =
-        Translator::from_config(koharu_ml::device(args.cpu), Config::memory(providers))?;
+    let translator = Translator::from_config(Config::memory(providers))?;
     let selection = ModelSelection {
         provider,
         model,
-        quantization: None,
         vision: true,
         reasoning: true,
     };
@@ -100,7 +85,6 @@ async fn main() -> Result<()> {
 fn prepare_secret(args: &Args, provider: Provider) -> Result<()> {
     let provider_id: &'static str = provider.into();
     let Some((variable, required)) = (match provider {
-        Provider::Local => None,
         Provider::OpenAiCompatible => Some(("OPENAI_COMPATIBLE_API_KEY", false)),
     }) else {
         return Ok(());

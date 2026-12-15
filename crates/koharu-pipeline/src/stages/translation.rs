@@ -41,11 +41,11 @@ impl StageProcessor for Processor {
     }
 
     fn unload(&self) -> bool {
-        self.translator.unload()
+        false
     }
 
     async fn load(&self) -> Result<()> {
-        self.translator.load_model(&self.config.model).await
+        Ok(())
     }
 
     async fn process(&self, input: StageInput) -> Result<koharu_scene::Patch> {

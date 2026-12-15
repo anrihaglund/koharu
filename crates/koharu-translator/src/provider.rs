@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use strum::{Display, EnumIter, EnumString, IntoStaticStr, VariantArray};
 
-use crate::{local::LocalConfig, remote::OpenAiCompatibleConfig};
+use crate::remote::OpenAiCompatibleConfig;
 
 macro_rules! define_providers {
     ($(
@@ -123,12 +123,6 @@ macro_rules! define_providers {
 }
 
 define_providers! {
-    Local {
-        id: "local",
-        name: "Local",
-        field: local,
-        config: LocalConfig,
-    }
     OpenAiCompatible {
         id: "openai-compatible",
         name: "OpenAI-compatible",

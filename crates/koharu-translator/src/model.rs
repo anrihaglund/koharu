@@ -1,4 +1,3 @@
-use koharu_ml::llm::GenerationOptions;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -56,32 +55,22 @@ pub struct ModelSelection {
     #[serde(default)]
     pub model: Option<String>,
     #[serde(default)]
-    pub quantization: Option<String>,
-    #[serde(default)]
     pub vision: bool,
     #[serde(default)]
     pub reasoning: bool,
 }
 
 impl Default for ModelSelection {
-    /// The GGUF catalog is empty, so the default points at the
-    /// OpenAI-compatible localhost server; a model must be picked there.
+    /// The default points at the OpenAI-compatible localhost server; a model
+    /// must be picked there.
     fn default() -> Self {
         Self {
             provider: Provider::OpenAiCompatible,
             model: None,
-            quantization: None,
             vision: false,
             reasoning: false,
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
-pub struct Quantization {
-    pub id: String,
-    pub name: String,
-    pub downloaded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Type)]
@@ -89,60 +78,8 @@ pub struct Model {
     pub provider: Provider,
     pub model: Option<String>,
     pub name: String,
-    pub quantizations: Vec<Quantization>,
     pub vision: bool,
     pub reasoning: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct QuantizationDefinition {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub filename: &'static str,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct ModelGeneration {
-    pub temperature: Option<f32>,
-    pub top_k: Option<u32>,
-    pub top_p: Option<f32>,
-    pub min_p: Option<f32>,
-    pub max_tokens: Option<u32>,
-    pub repeat_penalty: Option<f32>,
-    pub frequency_penalty: Option<f32>,
-    pub presence_penalty: Option<f32>,
-}
-
-impl ModelGeneration {
-    pub(crate) fn options(self, overrides: GenerationConfig) -> GenerationOptions {
-        let defaults = GenerationOptions::default();
-        GenerationOptions {
-            max_tokens: overrides
-                .max_tokens
-                .or(self.max_tokens)
-                .map_or(1000, |value| value as usize),
-            temperature: overrides
-                .temperature
-                .or(self.temperature)
-                .unwrap_or(defaults.temperature),
-            top_k: overrides.top_k.or(self.top_k).map(|value| value as usize),
-            top_p: overrides.top_p.or(self.top_p),
-            min_p: overrides.min_p.or(self.min_p),
-            repeat_penalty: overrides
-                .repeat_penalty
-                .or(self.repeat_penalty)
-                .unwrap_or(defaults.repeat_penalty),
-            frequency_penalty: overrides
-                .frequency_penalty
-                .or(self.frequency_penalty)
-                .unwrap_or(defaults.frequency_penalty),
-            presence_penalty: overrides
-                .presence_penalty
-                .or(self.presence_penalty)
-                .unwrap_or(defaults.presence_penalty),
-            ..defaults
-        }
-    }
 }
 
 #[must_use]
@@ -170,7 +107,6 @@ mod tests {
         ModelSelection {
             provider: Provider::OpenAiCompatible,
             model: Some("publisher/model".to_owned()),
-            quantization: None,
             vision,
             reasoning,
         }
@@ -206,8 +142,7 @@ mod tests {
     fn model_selection_defaults_missing_capabilities() {
         let selection: ModelSelection = serde_json::from_value(serde_json::json!({
             "provider": "openai-compatible",
-            "model": "publisher/model",
-            "quantization": null
+            "model": "publisher/model"
         }))
         .unwrap();
         assert!(!selection.vision);

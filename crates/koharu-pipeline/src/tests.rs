@@ -36,7 +36,6 @@ async fn stop_after_a_page_keeps_completed_progress() {
         model: koharu_translator::ModelSelection {
             provider: koharu_translator::Provider::OpenAiCompatible,
             model: Some("gpt-5.6-luna".to_owned()),
-            quantization: None,
             vision: true,
             reasoning: true,
         },

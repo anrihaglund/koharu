@@ -1,57 +1,34 @@
-//! Translation through a local GGUF model or an OpenAI-compatible server.
+//! Translation through an OpenAI-compatible server.
 
 mod backend;
 mod error;
 mod language;
-mod local;
 mod model;
 mod prompt;
 mod provider;
 mod remote;
 
-use std::{sync::Arc, time::Duration};
-
-use koharu_ml::Device;
+use std::time::Duration;
 
 use error::{Error, Misfit, Result};
-use local::LocalTranslator;
 
 pub use backend::{TranslationContext, TranslationRequest};
 pub use language::Language;
-pub use model::{GenerationConfig, Model, ModelSelection, Quantization};
-pub(crate) use model::{ModelGeneration, QuantizationDefinition, display_name};
+pub use model::{GenerationConfig, Model, ModelSelection};
+pub(crate) use model::display_name;
 pub use provider::{Provider, ProviderConfig, ProvidersConfig};
 
 #[derive(Clone)]
 pub struct Translator {
     providers: koharu_config::Config<ProvidersConfig>,
-    local: Arc<tokio::sync::Mutex<Option<LoadedLocal>>>,
     client: reqwest::Client,
-    device: Device,
-}
-
-struct LoadedLocal {
-    model: Option<String>,
-    quantization: Option<String>,
-    translator: Arc<LocalTranslator>,
-}
-
-impl LoadedLocal {
-    fn matches(&self, selection: &ModelSelection) -> bool {
-        self.model == selection.model && self.quantization == selection.quantization
-    }
 }
 
 impl Translator {
-    pub fn from_config(
-        device: Device,
-        providers: koharu_config::Config<ProvidersConfig>,
-    ) -> anyhow::Result<Self> {
+    pub fn from_config(providers: koharu_config::Config<ProvidersConfig>) -> anyhow::Result<Self> {
         Ok(Self {
             providers,
-            local: Arc::new(tokio::sync::Mutex::new(None)),
             client: koharu_runtime::http_client()?,
-            device,
         })
     }
 
@@ -61,39 +38,8 @@ impl Translator {
     }
 
     #[must_use]
-    pub fn supports_vision(selection: &ModelSelection, generation: &GenerationConfig) -> bool {
+    pub fn supports_vision(_selection: &ModelSelection, generation: &GenerationConfig) -> bool {
         generation.vision.unwrap_or(false)
-            && (selection.provider != Provider::Local || local::supports_vision(selection))
-    }
-
-    #[must_use]
-    pub fn loaded(&self, selection: &ModelSelection) -> bool {
-        if selection.provider != Provider::Local {
-            return true;
-        }
-        self.local
-            .try_lock()
-            .map(|loaded| {
-                loaded
-                    .as_ref()
-                    .is_some_and(|loaded| loaded.matches(selection))
-            })
-            .unwrap_or(true)
-    }
-
-    pub fn unload(&self) -> bool {
-        self.local
-            .try_lock()
-            .map(|mut loaded| loaded.take().is_some())
-            .unwrap_or(false)
-    }
-
-    #[tracing::instrument(skip_all)]
-    pub async fn load_model(&self, selection: &ModelSelection) -> anyhow::Result<()> {
-        if selection.provider == Provider::Local {
-            self.local(selection).await?;
-        }
-        Ok(())
     }
 
     #[tracing::instrument(
@@ -171,16 +117,8 @@ impl Translator {
         generation: &GenerationConfig,
         request: &TranslationRequest,
     ) -> anyhow::Result<Vec<String>> {
-        if selection.provider == Provider::Local {
-            Ok(self
-                .local(selection)
-                .await?
-                .translate(request.clone(), *generation)
-                .await?)
-        } else {
-            let providers = self.providers.read()?.clone();
-            Ok(remote::translate(&self.client, &providers, selection, generation, request).await?)
-        }
+        let providers = self.providers.read()?.clone();
+        Ok(remote::translate(&self.client, &providers, selection, generation, request).await?)
     }
 
     #[tracing::instrument(skip_all)]
@@ -196,28 +134,6 @@ impl Translator {
                     .build()
             })
             .await?;
-        let mut models = local::models();
-        models.extend(remote::models(client, &providers).await);
-        Ok(models)
-    }
-
-    async fn local(&self, selection: &ModelSelection) -> Result<Arc<LocalTranslator>> {
-        let mut loaded = self.local.lock().await;
-        if loaded
-            .as_ref()
-            .is_none_or(|loaded| !loaded.matches(selection))
-        {
-            *loaded = Some(LoadedLocal {
-                model: selection.model.clone(),
-                quantization: selection.quantization.clone(),
-                translator: Arc::new(LocalTranslator::load(self.device.clone(), selection).await?),
-            });
-        }
-        Ok(Arc::clone(
-            &loaded
-                .as_ref()
-                .expect("local translator was loaded")
-                .translator,
-        ))
+        Ok(remote::models(client, &providers).await)
     }
 }

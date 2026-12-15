@@ -38,7 +38,6 @@ pub(crate) async fn translate(
             )
             .await
         }
-        Provider::Local => unreachable!("local translation has its own backend"),
     }
 }
 

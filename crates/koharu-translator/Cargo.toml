@@ -2,7 +2,7 @@
 name = "koharu-translator"
 version.workspace = true
 edition.workspace = true
-description = "Local and OpenAI-compatible translation backends for Koharu."
+description = "OpenAI-compatible translation backend for Koharu."
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
@@ -12,7 +12,6 @@ publish.workspace = true
 
 [dependencies]
 koharu-config = { workspace = true }
-koharu-ml = { workspace = true }
 koharu-runtime = { workspace = true }
 koharu-secrets = { workspace = true }
 anyhow = { workspace = true }
@@ -29,6 +28,5 @@ specta = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
-tokio-rayon = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
