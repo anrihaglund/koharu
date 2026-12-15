@@ -44,7 +44,7 @@ struct Arguments {
 
     /// The model to ask on the configured OpenAI-compatible server.
     #[arg(long)]
-    llm: String,
+    llm: Option<String>,
 
     #[arg(long)]
     cpu: bool,
@@ -91,7 +91,7 @@ impl Arguments {
             translation: TranslationConfig {
                 model: ModelSelection {
                     provider: Provider::OpenAiCompatible,
-                    model: Some(self.llm.clone()),
+                    model: self.llm.clone(),
                     vision: true,
                     reasoning: true,
                 },
