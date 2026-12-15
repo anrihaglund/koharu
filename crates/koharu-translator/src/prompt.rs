@@ -405,11 +405,11 @@ mod tests {
 
     #[test]
     fn system_prompt_encodes_invariants_and_custom_instructions() {
-        let request = TranslationRequest::new(["hello"], Language::Korean)
+        let request = TranslationRequest::new(["hello"], Language::English)
             .with_source_language(Language::Japanese)
             .with_instructions("Use informal speech.");
         let prompt = translation_system_prompt(&request);
-        assert!(prompt.contains("from Japanese into natural Korean"));
+        assert!(prompt.contains("from Japanese into natural English"));
         assert!(prompt.contains("Copy every input ID exactly once"));
         assert!(prompt.contains("Use informal speech."));
     }

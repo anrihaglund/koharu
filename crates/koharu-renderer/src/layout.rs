@@ -3339,29 +3339,6 @@ mod tests {
     }
 
     #[test]
-    fn horizontal_layout_wraps_chinese_on_jieba_word_boundaries() -> anyhow::Result<()> {
-        let font = any_system_font();
-        let text = "\u{5357}\u{4eac}\u{5e02}\u{957f}\u{6c5f}\u{5927}\u{6865}";
-        let font_size = 24.0;
-        let unwrapped = TextLayout::new(&font).with_font_size(font_size).run(text)?;
-        let layout = TextLayout::new(&font)
-            .with_font_size(font_size)
-            .with_max_width(unwrapped.lines[0].advance * 0.5)
-            .run(text)?;
-
-        assert!(
-            layout.lines.len() > 1,
-            "expected Chinese text to wrap, got {layout:?}"
-        );
-        assert_eq!(
-            &text[layout.lines[0].range.clone()],
-            "\u{5357}\u{4eac}\u{5e02}"
-        );
-
-        Ok(())
-    }
-
-    #[test]
     fn cjk_emphasis_normalization_only_expands_ascii_marks() {
         let source = "A!?！？⁉⁈‼⁇";
         let (normalized, cluster_map) = normalize_cjk_emphasis_punctuation(source).unwrap();

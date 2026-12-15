@@ -1,19 +1,16 @@
 //! Unicode line breaking with language-aware segmentation and optional hyphenation.
 
-use std::{ops::Range, sync::LazyLock};
+use std::ops::Range;
 
 use hypher::{Lang, hyphenate_bounded};
 use icu_properties::{
     CodePointMapData,
-    props::{LineBreak, Script as IcuScript},
+    props::LineBreak,
 };
 use icu_segmenter::{
     LineSegmenter, LineSegmenterBorrowed,
-    options::{LineBreakOptions, LineBreakWordOption},
+    options::LineBreakOptions,
 };
-use jieba_rs::Jieba;
-
-static JIEBA: LazyLock<Jieba> = LazyLock::new(Jieba::new);
 
 /// A line break candidate with its byte offset and whether it is mandatory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,7 +85,6 @@ impl HyphenationOptions {
 /// Line breaker using ICU4X.
 pub struct LineBreaker {
     segmenter: LineSegmenterBorrowed<'static>,
-    korean_segmenter: LineSegmenterBorrowed<'static>,
     hyphenation: Option<HyphenationOptions>,
 }
 
@@ -110,11 +106,8 @@ impl LineBreaker {
     /// Creates a language-aware line breaker.
     #[must_use]
     pub fn new() -> Self {
-        let korean_options = &mut LineBreakOptions::default();
-        korean_options.word_option = Some(LineBreakWordOption::KeepAll);
         Self {
             segmenter: LineSegmenter::new_auto(LineBreakOptions::default()),
-            korean_segmenter: LineSegmenter::new_auto(*korean_options),
             hyphenation: None,
         }
     }
@@ -128,12 +121,7 @@ impl LineBreaker {
 
     /// Returns a vector of line break opportunities in the given text.
     pub fn line_break_opportunities(&self, text: &str) -> Vec<LineBreakOpportunity> {
-        let segmenter = if contains_korean(text) {
-            &self.korean_segmenter
-        } else {
-            &self.segmenter
-        };
-        let opportunities = segmenter
+        self.segmenter
             .segment_str(text)
             .map(|break_pos| LineBreakOpportunity {
                 offset: break_pos,
@@ -147,13 +135,7 @@ impl LineBreaker {
                     )
                 }),
             })
-            .collect();
-
-        if contains_chinese(text) {
-            apply_protected_ranges(opportunities, &chinese_word_ranges(text))
-        } else {
-            opportunities
-        }
+            .collect()
     }
 
     /// Returns shaped-text segments where mandatory break characters are excluded
@@ -252,59 +234,6 @@ pub fn hyphenation_lang_from_tag(value: &str) -> Option<Lang> {
     Lang::from_iso(primary.as_bytes().try_into().ok()?)
 }
 
-fn apply_protected_ranges(
-    opportunities: Vec<LineBreakOpportunity>,
-    protected_ranges: &[Range<usize>],
-) -> Vec<LineBreakOpportunity> {
-    if protected_ranges.is_empty() {
-        return opportunities;
-    }
-
-    opportunities
-        .into_iter()
-        .filter(|opportunity| {
-            opportunity.is_mandatory
-                || !protected_ranges
-                    .iter()
-                    .any(|range| opportunity.offset > range.start && opportunity.offset < range.end)
-        })
-        .collect()
-}
-
-fn chinese_word_ranges(text: &str) -> Vec<Range<usize>> {
-    let mut offset = 0usize;
-    JIEBA
-        .cut(text, true)
-        .into_iter()
-        .filter_map(|token| {
-            let word = token.word;
-            let start = offset;
-            let end = start + word.len();
-            offset = end;
-
-            contains_chinese(word).then_some(start..end)
-        })
-        .collect()
-}
-
-fn contains_korean(text: &str) -> bool {
-    let script_map = CodePointMapData::<IcuScript>::new();
-    text.chars()
-        .any(|ch| script_map.get(ch) == IcuScript::Hangul)
-}
-
-fn contains_chinese(text: &str) -> bool {
-    let script_map = CodePointMapData::<IcuScript>::new();
-    text.chars()
-        .map(|ch| script_map.get(ch))
-        .try_fold(false, |has_chinese, script| match script {
-            IcuScript::Han | IcuScript::Bopomofo => Some(true),
-            IcuScript::Hiragana | IcuScript::Katakana | IcuScript::Hangul => None,
-            _ => Some(has_chinese),
-        })
-        .unwrap_or(false)
-}
-
 fn hyphenatable_word_bounds(text: &str) -> Option<(usize, usize)> {
     let start = text.find(|ch: char| ch.is_alphabetic())?;
     let end = text
@@ -381,72 +310,6 @@ mod tests {
     }
 
     #[test]
-    fn chinese_word_segmentation_keeps_jieba_words_together() {
-        let text = "\u{5357}\u{4eac}\u{5e02}\u{957f}\u{6c5f}\u{5927}\u{6865}";
-        let linebreaker = LineBreaker::new();
-        let segments: Vec<&str> = linebreaker
-            .line_segments(text)
-            .iter()
-            .map(|segment| &text[segment.range.clone()])
-            .collect();
-
-        assert_eq!(
-            segments,
-            vec![
-                "\u{5357}\u{4eac}\u{5e02}",
-                "\u{957f}\u{6c5f}\u{5927}\u{6865}",
-            ]
-        );
-    }
-
-    #[test]
-    fn chinese_word_segmentation_preserves_icu_punctuation_rules() {
-        let text = "\u{5c0f}\u{8bf4}\u{ff0c}\u{4f60}\u{597d}";
-        let linebreaker = LineBreaker::new();
-        let segments: Vec<&str> = linebreaker
-            .line_segments(text)
-            .iter()
-            .map(|segment| &text[segment.range.clone()])
-            .collect();
-
-        assert_eq!(
-            segments,
-            vec!["\u{5c0f}\u{8bf4}\u{ff0c}", "\u{4f60}\u{597d}",]
-        );
-    }
-
-    #[test]
-    fn chinese_word_segmentation_does_not_resegment_kana_text() {
-        let text = "\u{543e}\u{8f29}\u{306f}\u{732b}";
-        let linebreaker = LineBreaker::new();
-        let segments: Vec<&str> = linebreaker
-            .line_segments(text)
-            .iter()
-            .map(|segment| &text[segment.range.clone()])
-            .collect();
-
-        assert_eq!(
-            segments,
-            vec!["\u{543e}", "\u{8f29}", "\u{306f}", "\u{732b}",]
-        );
-    }
-
-    #[test]
-    fn korean_word_segmentation_uses_keep_all() {
-        let text = "B6층 모험가들이 돌아갔으니까 청소 부탁해";
-        let segments = LineBreaker::new()
-            .line_segments(text)
-            .iter()
-            .map(|segment| &text[segment.range.clone()])
-            .collect::<Vec<_>>();
-
-        assert_eq!(
-            segments,
-            vec!["B6층 ", "모험가들이 ", "돌아갔으니까 ", "청소 ", "부탁해"]
-        );
-    }
-
-    #[test]
     fn hyphenation_adds_discretionary_segments_to_long_latin_words() {
         let text = "antidisestablishmentarianism";
         let linebreaker =
@@ -499,87 +362,6 @@ mod tests {
     }
 
     #[test]
-    fn hyphenation_language_tags_cover_hypher_languages() {
-        let cases = [
-            ("af", Lang::Afrikaans),
-            ("sq", Lang::Albanian),
-            ("as", Lang::Assamese),
-            ("be", Lang::Belarusian),
-            ("bn", Lang::Bengali),
-            ("bg", Lang::Bulgarian),
-            ("ca", Lang::Catalan),
-            ("hr", Lang::Croatian),
-            ("cs", Lang::Czech),
-            ("da", Lang::Danish),
-            ("nl", Lang::Dutch),
-            ("en-US", Lang::English),
-            ("et", Lang::Estonian),
-            ("fi", Lang::Finnish),
-            ("fr-FR", Lang::French),
-            ("gl", Lang::Galician),
-            ("ka", Lang::Georgian),
-            ("de-DE", Lang::German),
-            ("el", Lang::Greek),
-            ("gu", Lang::Gujarati),
-            ("hi", Lang::Hindi),
-            ("hu", Lang::Hungarian),
-            ("is", Lang::Icelandic),
-            ("it-IT", Lang::Italian),
-            ("kn", Lang::Kannada),
-            ("ku", Lang::Kurmanji),
-            ("la", Lang::Latin),
-            ("lt", Lang::Lithuanian),
-            ("ml", Lang::Malayalam),
-            ("mr", Lang::Marathi),
-            ("mn", Lang::Mongolian),
-            ("no", Lang::Norwegian),
-            ("nb", Lang::Norwegian),
-            ("nn", Lang::Norwegian),
-            ("or", Lang::Oriya),
-            ("pa", Lang::Panjabi),
-            ("pl", Lang::Polish),
-            ("pt-BR", Lang::Portuguese),
-            ("ru", Lang::Russian),
-            ("sa", Lang::Sanskrit),
-            ("sr", Lang::Serbian),
-            ("sk", Lang::Slovak),
-            ("sl", Lang::Slovenian),
-            ("es-ES", Lang::Spanish),
-            ("sv", Lang::Swedish),
-            ("ta", Lang::Tamil),
-            ("te", Lang::Telugu),
-            ("tr", Lang::Turkish),
-            ("tk", Lang::Turkmen),
-            ("uk", Lang::Ukrainian),
-        ];
-
-        for (tag, lang) in cases {
-            assert_eq!(hyphenation_lang_from_tag(tag), Some(lang), "tag={tag}");
-        }
-
-        assert_eq!(hyphenation_lang_from_tag("German"), None);
-        assert_eq!(hyphenation_lang_from_tag("ja-JP"), None);
-    }
-
-    #[test]
-    fn hyphenation_supports_unicode_words() {
-        let text = "электрификация";
-        let linebreaker =
-            LineBreaker::new().with_hyphenation(HyphenationOptions::new(Lang::Russian, 8));
-        let segments = linebreaker.line_segments(text);
-
-        assert!(
-            segments.len() > 1,
-            "expected unicode word to be split into hyphenation segments, got {segments:?}"
-        );
-        let rebuilt = segments
-            .iter()
-            .map(|segment| &text[segment.range.clone()])
-            .collect::<String>();
-        assert_eq!(rebuilt, text);
-    }
-
-    #[test]
     fn japanese_break_on_characters() {
         let text = "吾輩は猫である。名前はまだない。";
         let linebreaker = LineBreaker::new();
@@ -610,19 +392,4 @@ mod tests {
         assert_eq!(segments, expected);
     }
 
-    #[test]
-    fn mixed_chinese_language_breaks_use_jieba() {
-        let text = "《我是猫》是日本作家夏目漱石创作的长篇小说，也是其代表作，它确立了夏目漱石在文学史上的地位。作品淋漓尽致地反映了二十世纪初，日本中小资产阶级的思想和生活，尖锐地揭露和批判了明治“文明开化”的资本主义社会。小说采用幽默、讽刺、滑稽的手法，借助一只猫的视觉、听觉、感觉，嘲笑了明治时代知识分子空虚的精神生活，小说构思奇巧，描写夸张，结构灵活，具有鲜明的艺术特色。";
-        let linebreaker = LineBreaker::new();
-        let breaks = linebreaker.line_break_opportunities(text);
-        let segments: Vec<&str> = breaks
-            .windows(2)
-            .map(|w| &text[w[0].offset..w[1].offset])
-            .collect();
-        #[rustfmt::skip]
-        let expected = vec![
-            "《我", "是", "猫》", "是", "日本", "作家", "夏目漱石", "创作", "的", "长篇小说，", "也", "是", "其", "代表作，", "它", "确立", "了", "夏目漱石", "在", "文学史", "上", "的", "地位。", "作品", "淋漓尽致", "地", "反映", "了", "二十世纪", "初，", "日本", "中小", "资产阶级", "的", "思想", "和", "生活，", "尖锐", "地", "揭露", "和", "批判", "了", "明治“文明", "开化”的", "资本主义", "社会。", "小说", "采用", "幽默、", "讽刺、", "滑稽", "的", "手法，", "借助", "一只", "猫", "的", "视觉、", "听觉、", "感觉，", "嘲笑", "了", "明治", "时代", "知识分子", "空虚", "的", "精神", "生活，", "小说", "构思", "奇巧，", "描写", "夸张，", "结构", "灵活，", "具有", "鲜明", "的", "艺术", "特色。"
-        ];
-        assert_eq!(segments, expected);
-    }
 }

@@ -102,11 +102,10 @@ windows = { version = "0.62.2", features = [
 ] }
 skrifa = "0.47.0"
 harfrust = "0.13.3"
-hypher = "0.1.8"
+hypher = { version = "0.1.8", default-features = false, features = ["alloc", "english"] }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_properties = "2.3.0"
 icu_segmenter = "2.4.0"
-jieba-rs = "0.10.3"
 fontique = "0.11.1"
 pollster = "1.0.1"
 vello = "0.10.0"
