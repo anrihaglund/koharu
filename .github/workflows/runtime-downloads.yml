@@ -1,0 +1,92 @@
+name: Runtime downloads
+
+on:
+  schedule:
+    - cron: '0 6 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  downloads:
+    name: Check that pinned downloads still exist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check releases and Hugging Face pins
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="Runtime downloads unavailable"
+          packages=crates/koharu-runtime/src/runtime/packages
+          : > failures.txt
+
+          # Native runtime archives that koharu-runtime downloads on first run.
+          # Tag and repository are read from the source so they cannot drift.
+          # diffusion is skipped: no app feature uses it.
+          for name in torch llama; do
+            file="$packages/$name.rs"
+            tag=$(sed -nE 's/^const RELEASE: &str = "([^"]+)";/\1/p' "$file")
+            repo=$(grep -oE 'github\.com/[^/]+/[^/]+/releases/download' "$file" | head -1 \
+              | sed -E 's#github\.com/(.*)/releases/download#\1#')
+            if [ -z "$tag" ] || [ -z "$repo" ]; then
+              echo "- Could not read the $name release from $file; update this workflow." >> failures.txt
+              continue
+            fi
+            count=$(gh api "repos/$repo/releases/tags/$tag" --jq '.assets | length' 2>/dev/null || echo missing)
+            if [ "$count" = "missing" ] || [ "$count" = "0" ]; then
+              echo "- Release \`$tag\` of \`$repo\` (used for $name) is missing or has no assets." >> failures.txt
+            fi
+          done
+
+          # Hugging Face models and the font dataset, pinned by revision.
+          grep -rhoE 'model_repository!\("[^"]+" @ "[0-9a-f]+"' crates --include=*.rs \
+            | sed -E 's/model_repository!\("([^"]+)" @ "([^"]+)"/models \1 \2/' > hf.txt
+          font=crates/koharu-renderer/src/fonts.rs
+          font_repo=$(sed -nE 's/^const FONT_REPOSITORY: &str = "([^"]+)";/\1/p' "$font")
+          font_rev=$(sed -nE 's/^const FONT_REVISION: &str = "([^"]+)";/\1/p' "$font")
+          if [ -n "$font_repo" ] && [ -n "$font_rev" ]; then
+            echo "datasets $font_repo $font_rev" >> hf.txt
+          else
+            echo "- Could not read the font repository from $font; update this workflow." >> failures.txt
+          fi
+          if [ ! -s hf.txt ]; then
+            echo "- Found no pinned Hugging Face models; update this workflow." >> failures.txt
+          fi
+
+          while read -r kind repo rev; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://huggingface.co/api/$kind/$repo/revision/$rev")
+            if [ "$code" != "200" ]; then
+              echo "- Hugging Face $kind \`$repo\` at \`$rev\` returned HTTP $code." >> failures.txt
+            fi
+          done < hf.txt
+
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+            --json number,title \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+
+          if [ ! -s failures.txt ]; then
+            echo "All downloads available"
+            if [ -n "$number" ]; then
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
+                --comment "All pinned downloads were available on $(date -u +%F); closing."
+            fi
+            exit 0
+          fi
+
+          {
+            echo "A fresh install would fail to download these as of $(date -u +%F):"
+            echo
+            cat failures.txt
+            echo
+            echo 'A single failure can be a passing outage: run this workflow again before acting. This issue closes itself on the first clean run.'
+          } > body.md
+
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          fi
