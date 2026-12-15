@@ -154,9 +154,9 @@ mod tests {
 
     #[tokio::test]
     async fn registry_contains_every_stage() {
-        let translator = koharu_translator::Translator::from_config(
-            koharu_config::Config::memory(koharu_translator::ProvidersConfig::default()),
-        )
+        let translator = koharu_translator::Translator::from_config(koharu_config::Config::memory(
+            koharu_translator::ProvidersConfig::default(),
+        ))
         .unwrap();
         let stages = Stages::new(
             &PipelineConfig::default(),
