@@ -14,11 +14,10 @@ export function modelKey(model: Model | ModelSelection): string {
   return `${model.provider}:${model.model ?? ''}`
 }
 
-export function modelSelection(model: Model, quantization: string | null): ModelSelection {
+export function modelSelection(model: Model): ModelSelection {
   return {
     provider: model.provider,
     model: model.model,
-    quantization,
     vision: model.vision,
     reasoning: model.reasoning,
   }

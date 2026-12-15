@@ -284,13 +284,10 @@ export type LayerVisibility = {
 	opacity: number,
 };
 
-export type LocalConfig = Record<string, never>;
-
 export type Model = {
 	provider: Provider,
 	model: string | null,
 	name: string,
-	quantizations: Quantization[],
 	vision: boolean,
 	reasoning: boolean,
 };
@@ -305,7 +302,6 @@ export type ModelResources = {
 export type ModelSelection = {
 	provider: Provider,
 	model?: string | null,
-	quantization?: string | null,
 	vision?: boolean,
 	reasoning?: boolean,
 };
@@ -397,24 +393,18 @@ export type ProjectSummary = {
 	name: string,
 };
 
-export type Provider = "local" | "openai-compatible";
+export type Provider = "openai-compatible";
 
-export type ProviderConfig = { provider: "local"; settings: LocalConfig } | { provider: "openai-compatible"; settings: OpenAiCompatibleConfig };
+export type ProviderConfig = { provider: "openai-compatible"; settings: OpenAiCompatibleConfig };
 
 export type ProviderPreference = {
 	name: string,
 	config: ProviderConfig,
-	credential: CredentialInput | null,
+	credential: CredentialInput,
 };
 
 export type ProviderPreferences = {
 	entries: ProviderPreference[],
-};
-
-export type Quantization = {
-	id: string,
-	name: string,
-	downloaded: boolean,
 };
 
 export type RasterLayerKind = "cleanup" | "paint";

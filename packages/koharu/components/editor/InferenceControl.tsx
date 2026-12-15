@@ -136,7 +136,7 @@ function RuntimeSelector({
 
   const chooseModel = (next: ModelSelection) => {
     if (!preferences || savingModel) return
-    if (model && modelKey(model) === modelKey(next) && model.quantization === next.quantization) {
+    if (model && modelKey(model) === modelKey(next)) {
       setView('root')
       return
     }
@@ -449,7 +449,6 @@ function availableModels(
       provider: selected.provider,
       model: selected.model ?? null,
       name: selected.model ?? providerName(providers, selected.provider),
-      quantizations: [],
       vision: selected.vision ?? false,
       reasoning: selected.reasoning ?? false,
     },

@@ -50,14 +50,10 @@ export function TranslationPreferences({
     ...value.model,
     model: value.model.model ?? null,
     name: value.model.model ?? providerName(providers, value.model.provider),
-    quantizations: [],
     vision: value.model.vision ?? false,
     reasoning: value.model.reasoning ?? false,
   }
   const choices = selected ? modelChoices : [current, ...modelChoices]
-  const quantization =
-    current.quantizations.find((quantization) => quantization.id === value.model.quantization) ??
-    current.quantizations[0]
   const languageChoices = useMemo(() => orderedLanguageChoices(languages), [languages])
   return (
     <PreferencePage
@@ -79,11 +75,7 @@ export function TranslationPreferences({
               className='flex min-h-9 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 py-1 text-[11px] transition-colors outline-none hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
             >
               <span className='min-w-0 flex-1 text-left'>
-                <ModelLabel
-                  model={current}
-                  providers={providers}
-                  quantization={quantization?.name ?? value.model.quantization}
-                />
+                <ModelLabel model={current} providers={providers} />
               </span>
               <ChevronDown className='size-3.5 shrink-0 text-muted-foreground' />
             </PopoverTrigger>
@@ -164,24 +156,13 @@ export function TranslationPreferences({
   )
 }
 
-function ModelLabel({
-  model,
-  providers,
-  quantization,
-}: {
-  model: Model
-  providers: ProviderPreference[]
-  quantization: string | null | undefined
-}) {
+function ModelLabel({ model, providers }: { model: Model; providers: ProviderPreference[] }) {
   return (
     <span className='flex min-w-0 items-center gap-2'>
       <Badge variant='outline' className='shrink-0 px-1.5 py-0 text-[9px] font-medium'>
         {providerName(providers, model.provider)}
       </Badge>
-      <span className='min-w-0 wrap-anywhere'>
-        {model.name}
-        {quantization && <span className='text-muted-foreground'> · {quantization}</span>}
-      </span>
+      <span className='min-w-0 wrap-anywhere'>{model.name}</span>
     </span>
   )
 }

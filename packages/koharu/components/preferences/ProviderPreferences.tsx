@@ -46,7 +46,7 @@ export function ProviderPreferences({
         title={t('settings.providers.connections')}
         description={t('settings.providers.connectionsDescription')}
       >
-        {value.entries.filter(isConfigurable).map((entry) => (
+        {value.entries.map((entry) => (
           <PreferenceRow
             key={entry.config.provider}
             title={entry.name}
@@ -54,13 +54,11 @@ export function ProviderPreferences({
             align='start'
           >
             <div className='grid gap-2'>
-              {entry.credential && (
-                <CredentialField
-                  label={entry.name}
-                  value={entry.credential}
-                  onChange={(credential) => onChange(replaceEntry(value, { ...entry, credential }))}
-                />
-              )}
+              <CredentialField
+                label={entry.name}
+                value={entry.credential}
+                onChange={(credential) => onChange(replaceEntry(value, { ...entry, credential }))}
+              />
               {hasBaseUrl(entry.config) && (
                 <TextField
                   label={t('model.baseUrl')}
@@ -142,10 +140,6 @@ function CredentialField({
       </div>
     </div>
   )
-}
-
-function isConfigurable(entry: ProviderPreference): boolean {
-  return entry.credential !== null || hasBaseUrl(entry.config)
 }
 
 function hasBaseUrl(config: ProviderConfig): config is BaseUrlConfig {

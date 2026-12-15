@@ -366,7 +366,6 @@
       "model": "Model",
       "modelDescription": "Provider labels identify where each model runs; connections are configured separately.",
       "output": "Output",
-      "selectQuantization": "Select a quantization",
       "targetLanguageDescription": "Choose the language to translate text into.",
       "title": "Translation",
       "translationModel": "Translation model",
