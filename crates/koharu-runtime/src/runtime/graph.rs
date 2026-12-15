@@ -10,7 +10,7 @@ use crate::{
     Device, Hardware,
     runtime::{
         DiscoverablePackage, RuntimePackage,
-        packages::{Cuda, Diffusion, Llama, Rocm, Torch},
+        packages::{Cuda, Llama, Rocm, Torch},
     },
 };
 
@@ -20,7 +20,6 @@ pub(crate) enum Component {
     Rocm(Rocm),
     Torch(Torch),
     Llama(Llama),
-    Diffusion(Diffusion),
 }
 
 impl Component {
@@ -30,7 +29,6 @@ impl Component {
             Self::Rocm(package) => package.dependencies(hardware),
             Self::Torch(package) => package.dependencies(hardware),
             Self::Llama(package) => package.dependencies(hardware),
-            Self::Diffusion(package) => package.dependencies(hardware),
         }
     }
 
@@ -40,7 +38,6 @@ impl Component {
             Self::Rocm(package) => activate(package).await,
             Self::Torch(package) => activate(package).await,
             Self::Llama(package) => activate(package).await,
-            Self::Diffusion(package) => activate(package).await,
         }
     }
 
@@ -50,7 +47,6 @@ impl Component {
             Self::Rocm(package) => package.label(),
             Self::Torch(package) => package.label(),
             Self::Llama(package) => package.label(),
-            Self::Diffusion(package) => package.label(),
         }
     }
 }
@@ -83,12 +79,6 @@ impl From<Torch> for Component {
 impl From<Llama> for Component {
     fn from(value: Llama) -> Self {
         Self::Llama(value)
-    }
-}
-
-impl From<Diffusion> for Component {
-    fn from(value: Diffusion) -> Self {
-        Self::Diffusion(value)
     }
 }
 
@@ -177,10 +167,6 @@ mod tests {
         };
         let mut plan = Plan::default();
         let llama = plan.insert(Llama::WindowsCuda.into(), &hardware).unwrap();
-        let diffusion = plan
-            .insert(Diffusion::WindowsCuda.into(), &hardware)
-            .unwrap();
-        plan.sequence(llama, diffusion);
 
         for package in [Cuda::Runtime13, Cuda::Rtc13, Cuda::Blas13] {
             assert_eq!(
@@ -193,7 +179,7 @@ mod tests {
         }
 
         let torch = plan.insert(Torch::Cuda.into(), &hardware).unwrap();
-        plan.sequence(diffusion, torch);
+        plan.sequence(llama, torch);
         let order = toposort(&plan.graph, None).unwrap();
         let position = |component| {
             order

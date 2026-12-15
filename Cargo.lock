@@ -4718,26 +4718,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "koharu-diffusion"
-version = "0.83.5"
-dependencies = [
- "image",
- "koharu-diffusion-sys",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "koharu-diffusion-sys"
-version = "0.83.5"
-dependencies = [
- "anyhow",
- "koharu-bindgen",
- "libc",
- "libloading 0.9.1",
-]
-
-[[package]]
 name = "koharu-llama"
 version = "0.83.5"
 dependencies = [
