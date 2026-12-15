@@ -39,13 +39,6 @@ export function GenerationPreferences({
             onChange={(temperature) => update({ temperature })}
           />
           <NumberField
-            label={t('settings.generation.topK')}
-            value={value.top_k ?? null}
-            min={1}
-            step={1}
-            onChange={(top_k) => update({ top_k })}
-          />
-          <NumberField
             label={t('settings.generation.topP')}
             value={value.top_p ?? null}
             min={0}
@@ -54,26 +47,11 @@ export function GenerationPreferences({
             onChange={(top_p) => update({ top_p })}
           />
           <NumberField
-            label={t('settings.generation.minP')}
-            value={value.min_p ?? null}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={(min_p) => update({ min_p })}
-          />
-          <NumberField
             label={t('settings.generation.maxTokens')}
             value={value.max_tokens ?? null}
             min={1}
             step={1}
             onChange={(max_tokens) => update({ max_tokens })}
-          />
-          <NumberField
-            label={t('settings.generation.repeatPenalty')}
-            value={value.repeat_penalty ?? null}
-            min={0}
-            step={0.05}
-            onChange={(repeat_penalty) => update({ repeat_penalty })}
           />
           <NumberField
             label={t('settings.generation.frequencyPenalty')}
