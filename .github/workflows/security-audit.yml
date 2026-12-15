@@ -1,0 +1,80 @@
+name: Security audit
+
+on:
+  schedule:
+    - cron: '0 6 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    name: Audit Cargo and Bun dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Open, refresh or close the security issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="Security advisories"
+
+          # cargo-audit exits non-zero only for vulnerabilities; "unmaintained"
+          # notices are warnings and do not fail the run (HANDOFF.md, Dependencies).
+          cargo_status=0
+          cargo audit > cargo.txt 2>&1 || cargo_status=$?
+
+          # Production dependencies only: the remaining advisories live in the
+          # docs and dev tooling, which never ship.
+          bun install --frozen-lockfile --ignore-scripts > /dev/null
+          bun_status=0
+          NO_COLOR=1 bun audit --prod > bun.txt 2>&1 || bun_status=$?
+
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+            --json number,title \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+
+          if [ "$cargo_status" -eq 0 ] && [ "$bun_status" -eq 0 ]; then
+            echo "No advisories"
+            if [ -n "$number" ]; then
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
+                --comment "No advisories found on $(date -u +%F); closing."
+            fi
+            exit 0
+          fi
+
+          {
+            echo "Advisories found as of $(date -u +%F)."
+            echo
+            echo 'Fix with `cargo update -p <name>` (see Dependencies in HANDOFF.md for the pins and post-update checks) or a bump of the Bun package. This issue closes itself on the first clean run.'
+            if [ "$cargo_status" -ne 0 ]; then
+              echo
+              echo '### cargo audit'
+              echo
+              echo '```'
+              cat cargo.txt
+              echo '```'
+            fi
+            if [ "$bun_status" -ne 0 ]; then
+              echo
+              echo '### bun audit --prod'
+              echo
+              echo '```'
+              cat bun.txt
+              echo '```'
+            fi
+          } | head -c 60000 > body.md
+
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          fi
