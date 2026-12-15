@@ -42,7 +42,8 @@ struct Arguments {
     #[arg(long)]
     translation_instructions: Option<String>,
 
-    #[arg(long, default_value = "gemma4-12b-it")]
+    /// The model to ask on the configured OpenAI-compatible server.
+    #[arg(long)]
     llm: String,
 
     #[arg(long)]
@@ -89,9 +90,8 @@ impl Arguments {
             },
             translation: TranslationConfig {
                 model: ModelSelection {
-                    provider: Provider::Local,
+                    provider: Provider::OpenAiCompatible,
                     model: Some(self.llm.clone()),
-                    quantization: None,
                     vision: true,
                     reasoning: true,
                 },

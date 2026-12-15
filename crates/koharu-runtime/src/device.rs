@@ -27,7 +27,7 @@ pub enum DeviceType {
     Unknown,
 }
 
-/// The process-wide device selected for Torch and llama.cpp.
+/// The process-wide device selected for Torch.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq, Hash, Serialize)]
 pub struct Device {
     pub index: usize,

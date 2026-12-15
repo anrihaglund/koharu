@@ -10,7 +10,7 @@ use crate::{
     Device, Hardware,
     runtime::{
         DiscoverablePackage, RuntimePackage,
-        packages::{Cuda, Llama, Rocm, Torch},
+        packages::{Cuda, Rocm, Torch},
     },
 };
 
@@ -19,7 +19,6 @@ pub(crate) enum Component {
     Cuda(Cuda),
     Rocm(Rocm),
     Torch(Torch),
-    Llama(Llama),
 }
 
 impl Component {
@@ -28,7 +27,6 @@ impl Component {
             Self::Cuda(package) => package.dependencies(hardware),
             Self::Rocm(package) => package.dependencies(hardware),
             Self::Torch(package) => package.dependencies(hardware),
-            Self::Llama(package) => package.dependencies(hardware),
         }
     }
 
@@ -37,7 +35,6 @@ impl Component {
             Self::Cuda(package) => activate(package).await,
             Self::Rocm(package) => activate(package).await,
             Self::Torch(package) => activate(package).await,
-            Self::Llama(package) => activate(package).await,
         }
     }
 
@@ -46,7 +43,6 @@ impl Component {
             Self::Cuda(package) => package.label(),
             Self::Rocm(package) => package.label(),
             Self::Torch(package) => package.label(),
-            Self::Llama(package) => package.label(),
         }
     }
 }
@@ -73,12 +69,6 @@ impl From<Rocm> for Component {
 impl From<Torch> for Component {
     fn from(value: Torch) -> Self {
         Self::Torch(value)
-    }
-}
-
-impl From<Llama> for Component {
-    fn from(value: Llama) -> Self {
-        Self::Llama(value)
     }
 }
 
@@ -166,9 +156,9 @@ mod tests {
             selected: Some(0),
         };
         let mut plan = Plan::default();
-        let llama = plan.insert(Llama::WindowsCuda.into(), &hardware).unwrap();
+        plan.insert(Torch::Cuda.into(), &hardware).unwrap();
 
-        for package in [Cuda::Runtime13, Cuda::Rtc13, Cuda::Blas13] {
+        for package in [Cuda::Runtime13, Cuda::Rtc13, Cuda::Blas13, Cuda::Dnn925] {
             assert_eq!(
                 plan.graph
                     .node_weights()
@@ -178,8 +168,6 @@ mod tests {
             );
         }
 
-        let torch = plan.insert(Torch::Cuda.into(), &hardware).unwrap();
-        plan.sequence(llama, torch);
         let order = toposort(&plan.graph, None).unwrap();
         let position = |component| {
             order
@@ -188,6 +176,6 @@ mod tests {
                 .unwrap()
         };
         assert!(position(Cuda::Rtc13.into()) < position(Cuda::Blas13.into()));
-        assert!(position(Cuda::Blas13.into()) < position(Llama::WindowsCuda.into()));
+        assert!(position(Cuda::Blas13.into()) < position(Torch::Cuda.into()));
     }
 }

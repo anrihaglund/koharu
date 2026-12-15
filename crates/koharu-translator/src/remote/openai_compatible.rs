@@ -117,7 +117,6 @@ pub(super) async fn models(client: &Client, config: &OpenAiCompatibleConfig) -> 
             provider: Provider::OpenAiCompatible,
             name: display_name(&model.id),
             model: Some(model.id),
-            quantizations: Vec::new(),
             vision: true,
             reasoning: true,
         })

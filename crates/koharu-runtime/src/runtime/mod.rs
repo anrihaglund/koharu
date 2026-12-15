@@ -8,7 +8,6 @@ use anyhow::Result;
 
 use crate::{Device, Hardware};
 use graph::{Component, Plan};
-use packages::Llama;
 
 pub use packages::Torch;
 
@@ -44,7 +43,6 @@ pub(crate) trait DiscoverablePackage: RuntimePackage {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Feature {
     Torch,
-    Llama,
 }
 
 /// A discovered, dependency-ordered runtime plan.
@@ -76,7 +74,6 @@ impl Runtime {
         for feature in features {
             let Some(node) = (match feature {
                 Feature::Torch => plan.require::<Torch>(hardware)?,
-                Feature::Llama => plan.require::<Llama>(hardware)?,
             }) else {
                 return Ok(None);
             };

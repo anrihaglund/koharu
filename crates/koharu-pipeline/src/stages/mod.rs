@@ -155,7 +155,6 @@ mod tests {
     #[tokio::test]
     async fn registry_contains_every_stage() {
         let translator = koharu_translator::Translator::from_config(
-            koharu_ml::Device::cpu(),
             koharu_config::Config::memory(koharu_translator::ProvidersConfig::default()),
         )
         .unwrap();

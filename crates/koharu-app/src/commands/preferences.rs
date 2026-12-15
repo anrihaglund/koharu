@@ -55,7 +55,7 @@ pub struct ProviderPreferences {
 pub struct ProviderPreference {
     pub name: String,
     pub config: ProviderConfig,
-    pub credential: Option<CredentialInput>,
+    pub credential: CredentialInput,
 }
 
 impl ProviderPreferences {
@@ -65,16 +65,11 @@ impl ProviderPreferences {
             .into_iter()
             .map(|config| {
                 let provider = config.provider();
-                let credential = if provider == Provider::Local {
-                    None
-                } else {
-                    let key: &'static str = provider.into();
-                    Some(CredentialInput::load(key)?)
-                };
+                let key: &'static str = provider.into();
                 Ok(ProviderPreference {
                     name: provider.name().to_owned(),
                     config,
-                    credential,
+                    credential: CredentialInput::load(key)?,
                 })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -83,18 +78,10 @@ impl ProviderPreferences {
 
     fn into_config(self) -> Result<ProvidersConfig> {
         let mut configs = Vec::with_capacity(self.entries.len());
-        let mut credentials = Vec::with_capacity(self.entries.len().saturating_sub(1));
+        let mut credentials = Vec::with_capacity(self.entries.len());
         for entry in self.entries {
-            let provider = entry.config.provider();
-            match entry.credential {
-                None if provider == Provider::Local => {}
-                Some(credential) if provider != Provider::Local => {
-                    let key: &'static str = provider.into();
-                    credentials.push((key, credential));
-                }
-                None => anyhow::bail!("missing credential input for {provider}"),
-                Some(_) => anyhow::bail!("local translation does not accept credentials"),
-            }
+            let key: &'static str = entry.config.provider().into();
+            credentials.push((key, entry.credential));
             configs.push(entry.config);
         }
         let config = ProvidersConfig::from_entries(configs)?;

@@ -919,12 +919,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "borrow-or-share"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc0b364ead1874514c8c2855ab558056ebfeb775653e7ae45ff72f28f8f3166c"
-
-[[package]]
 name = "borsh"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2048,21 +2042,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "derivre"
-version = "0.3.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2a4fbc4bbc70b71fbf8f4d9270006e8b238b91c6179f8aad06b6d25589494347"
-dependencies = [
- "ahash",
- "anyhow",
- "bytemuck",
- "bytemuck_derive",
- "hashbrown 0.17.2",
- "regex-syntax",
- "strum",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2589,17 +2568,6 @@ dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
  "zlib-rs",
-]
-
-[[package]]
-name = "fluent-uri"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1918b65d96df47d3591bed19c5cca17e3fa5d0707318e4b5ef2eae01764df7e5"
-dependencies = [
- "borrow-or-share",
- "ref-cast",
- "serde",
 ]
 
 [[package]]
@@ -4718,31 +4686,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "koharu-llama"
-version = "0.83.5"
-dependencies = [
- "encoding_rs",
- "enumflags2",
- "koharu-llama-sys",
- "llguidance",
- "thiserror 2.0.21",
- "toktrie",
- "tracing",
- "tracing-core",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "koharu-llama-sys"
-version = "0.83.5"
-dependencies = [
- "anyhow",
- "koharu-bindgen",
- "libc",
- "libloading 0.9.1",
-]
-
-[[package]]
 name = "koharu-metrics"
 version = "0.83.5"
 dependencies = [
@@ -4769,23 +4712,16 @@ dependencies = [
  "anyhow",
  "clap",
  "criterion",
- "encoding_rs",
  "fast_image_resize",
  "image",
  "imageproc",
- "koharu-llama",
  "koharu-runtime",
  "koharu-torch",
  "libloading 0.9.1",
- "llguidance",
- "minijinja",
- "minijinja-contrib",
- "schemars 1.2.3",
  "serde",
  "serde_json",
  "tokenizers",
  "tokio",
- "tokio-rayon",
  "tracing",
  "tracing-subscriber",
 ]
@@ -5008,7 +4944,6 @@ dependencies = [
  "image",
  "indoc",
  "koharu-config",
- "koharu-ml",
  "koharu-runtime",
  "koharu-secrets",
  "reqwest",
@@ -5018,7 +4953,6 @@ dependencies = [
  "strum",
  "thiserror 2.0.21",
  "tokio",
- "tokio-rayon",
  "tracing",
  "url",
 ]
@@ -5244,23 +5178,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
-name = "llguidance"
-version = "1.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04ede1356c8ee73a0d29ef573dbeb2123a1667cfc3ebfc7e2c41346a6e92c3c8"
-dependencies = [
- "anyhow",
- "derivre",
- "indexmap 2.14.2",
- "rayon",
- "referencing",
- "regex-syntax",
- "serde",
- "serde_json",
- "toktrie",
-]
-
-[[package]]
 name = "local-waker"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5423,12 +5340,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "memo-map"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5449c8c750f1a07ea702bbd212bd999fceece9b3d1508b17023b3e174583124b"
-
-[[package]]
 name = "memoffset"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5451,26 +5362,6 @@ checksum = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e"
 dependencies = [
  "mime",
  "unicase",
-]
-
-[[package]]
-name = "minijinja"
-version = "2.24.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86886cf6dbf4e614b19c9a1eec9775f021869d7eadde0fc73921a81b90c9b4c9"
-dependencies = [
- "memo-map",
- "serde",
-]
-
-[[package]]
-name = "minijinja-contrib"
-version = "2.24.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd3e5f077bc2379f0f7d911e7cfdd921114ed99fc884533dca502944cb355b11"
-dependencies = [
- "minijinja",
- "serde",
 ]
 
 [[package]]
@@ -7464,20 +7355,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "referencing"
-version = "0.29.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40a64b3a635fad9000648b4d8a59c8710c523ab61a23d392a7d91d47683f5adc"
-dependencies = [
- "ahash",
- "fluent-uri",
- "once_cell",
- "parking_lot",
- "percent-encoding",
- "serde_json",
-]
-
-[[package]]
 name = "regex"
 version = "1.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7952,9 +7829,7 @@ version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
 dependencies = [
- "chrono",
  "dyn-clone",
- "indexmap 2.14.2",
  "ref-cast",
  "schemars_derive",
  "serde",
@@ -9694,19 +9569,6 @@ checksum = "d01145a2c788d6aae4cd653afec1e8332534d7d783d01897cefcafe4428de992"
 dependencies = [
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "toktrie"
-version = "1.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1bd80f04d68b86f1a4bf03bd4bed87b31341e74c48035697cded09d797cb1c05"
-dependencies = [
- "anyhow",
- "bytemuck",
- "bytemuck_derive",
- "serde",
- "serde_json",
 ]
 
 [[package]]

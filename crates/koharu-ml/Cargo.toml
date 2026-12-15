@@ -11,24 +11,17 @@ keywords.workspace = true
 publish.workspace = true
 
 [dependencies]
-koharu-llama = { workspace = true, features = ["llguidance"] }
 koharu-runtime = { workspace = true }
 koharu-torch = { workspace = true }
-llguidance = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 image = { workspace = true }
 fast_image_resize = { workspace = true }
 imageproc = { workspace = true }
 libloading = { workspace = true }
-encoding_rs = { workspace = true }
-minijinja = { workspace = true }
-minijinja-contrib = { workspace = true }
-schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
-tokio-rayon = { workspace = true }
 tokenizers = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
