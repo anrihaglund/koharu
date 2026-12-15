@@ -1,0 +1,79 @@
+name: Dependency watch
+
+on:
+  schedule:
+    - cron: '0 6 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  dependencies:
+    name: Check dependency updates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Open or refresh the dependency updates issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Crates the fork holds back on purpose (HANDOFF.md, Dependencies).
+          # Matched against the crate name; edit when the pins change.
+          HELD: '^(tauri|tauri-[a-z-]+|hf-hub)$'
+        run: |
+          title="Dependency updates"
+
+          # Rust: semver-compatible updates a plain `cargo update` would make.
+          # --dry-run leaves Cargo.lock alone and compiles nothing.
+          cargo update --dry-run > cargo.txt 2>&1 || true
+          cargo_updates=$(grep -E '^\s*Updating [^ ]+ v' cargo.txt \
+            | awk -v held="$HELD" '$2 !~ held' || true)
+
+          # Frontend: current / update / latest for every workspace package.
+          bun install --frozen-lockfile --ignore-scripts > /dev/null
+          bun_updates=$(NO_COLOR=1 bun outdated --recursive 2>&1 || true)
+          if ! grep -Eq '[│|]' <<<"$bun_updates"; then
+            bun_updates=""
+          fi
+
+          if [ -z "$cargo_updates" ] && [ -z "$bun_updates" ]; then
+            echo "Nothing to update"
+            exit 0
+          fi
+
+          {
+            echo "Updates available as of $(date -u +%F)."
+            echo
+            echo 'Do not run a plain `cargo update`: it moves the Tauri crates and `hf-hub`. Use `cargo update -p <name>` and the post-update checks under Dependencies in HANDOFF.md. Take versions published at least two days ago, then close this issue.'
+            if [ -n "$cargo_updates" ]; then
+              echo
+              echo '### Cargo (compatible updates, held-back crates left out)'
+              echo
+              echo '```'
+              echo "$cargo_updates"
+              echo '```'
+            fi
+            if [ -n "$bun_updates" ]; then
+              echo
+              echo '### Bun (`Update` is semver-compatible, `Latest` may be a major)'
+              echo
+              echo '```'
+              echo "$bun_updates"
+              echo '```'
+            fi
+          } | head -c 60000 > body.md
+
+          # One open issue at a time: refresh it in place instead of opening a new one each week.
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+            --json number,title \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          fi
