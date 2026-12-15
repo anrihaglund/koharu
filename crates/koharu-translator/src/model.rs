@@ -7,11 +7,8 @@ use crate::Provider;
 #[serde(default)]
 pub struct GenerationConfig {
     pub temperature: Option<f32>,
-    pub top_k: Option<u32>,
     pub top_p: Option<f32>,
-    pub min_p: Option<f32>,
     pub max_tokens: Option<u32>,
-    pub repeat_penalty: Option<f32>,
     pub frequency_penalty: Option<f32>,
     pub presence_penalty: Option<f32>,
     pub reasoning: Option<bool>,
@@ -22,11 +19,8 @@ impl Default for GenerationConfig {
     fn default() -> Self {
         Self {
             temperature: None,
-            top_k: None,
             top_p: None,
-            min_p: None,
             max_tokens: None,
-            repeat_penalty: None,
             frequency_penalty: None,
             presence_penalty: None,
             reasoning: Some(false),
