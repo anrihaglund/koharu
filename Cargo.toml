@@ -27,7 +27,6 @@ koharu-runtime = { path = "crates/koharu-runtime" }
 koharu-torch = { path = "crates/koharu-torch" }
 koharu-torch-sys = { path = "crates/koharu-torch-sys" }
 koharu-ml = { path = "crates/koharu-ml" }
-koharu-metrics = { path = "crates/koharu-metrics" }
 koharu-pipeline = { path = "crates/koharu-pipeline" }
 koharu-translator = { path = "crates/koharu-translator" }
 koharu-psd = { path = "crates/koharu-psd" }
@@ -71,7 +70,6 @@ rayon = "1.12.0"
 # disables `esaxx_fast` feature which is conflicting with `ort`
 tokenizers = { version = "0.23.2", features = ["onig"] }
 strum = { version = "0.28.0", features = ["derive"] }
-sys-locale = "0.3.2"
 sysinfo = { version = "0.39.6", features = ["system"] }
 rars = "0.9.4"
 zip = { version = "9.9.0", features = ["deflate"] }
@@ -137,7 +135,6 @@ criterion = { version = "0.8.2", features = ["html_reports"] }
 keyring = { version = "4.2.0", features = ["linux-keyutils-keyring-store"] }
 keyring-core = "1.0.0"
 linux-keyutils-keyring-store = "1.0.0"
-sentry = { version = "0.49.6", features = ["tracing"] }
 fast-glob = "1.1.1"
 tar = "0.4.46"
 bytes = "1.12.2"
