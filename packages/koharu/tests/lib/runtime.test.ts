@@ -30,9 +30,8 @@ const preferences: Preferences = {
     ocr: { model: 'hayai-ocr' },
     translation: {
       model: {
-        provider: 'local',
+        provider: 'openai-compatible',
         model: 'lfm2.5-1.2b-instruct',
-        quantization: null,
         vision: false,
         reasoning: false,
       },

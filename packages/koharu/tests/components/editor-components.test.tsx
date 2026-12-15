@@ -134,9 +134,8 @@ const preferences: Preferences = {
     ocr: { model: 'hayai-ocr' },
     translation: {
       model: {
-        provider: 'local',
+        provider: 'openai-compatible',
         model: 'gemma4-e2b-it',
-        quantization: null,
         vision: true,
         reasoning: true,
       },
@@ -149,11 +148,6 @@ const preferences: Preferences = {
   },
   providers: {
     entries: [
-      {
-        name: 'Local',
-        config: { provider: 'local', settings: {} },
-        credential: null,
-      },
       {
         name: 'OpenAI-compatible',
         config: {
@@ -203,10 +197,9 @@ function installProject() {
     preferences,
     translationModels: [
       {
-        provider: 'local',
+        provider: 'openai-compatible',
         model: 'gemma4-e2b-it',
         name: 'Gemma 4 E2B Instruct',
-        quantizations: [],
         vision: true,
         reasoning: true,
       },
@@ -1343,9 +1336,8 @@ describe('greenfield editor', () => {
         translation: {
           ...currentPreferences.pipeline.translation,
           model: {
-            provider: 'local',
+            provider: 'openai-compatible',
             model: 'gemma4-12b-it',
-            quantization: null,
             vision: true,
             reasoning: true,
           },
@@ -1357,10 +1349,9 @@ describe('greenfield editor', () => {
       translationModels: [
         ...useKoharuStore.getState().translationModels,
         {
-          provider: 'local',
+          provider: 'openai-compatible',
           model: 'gemma4-12b-it',
           name: 'Gemma 4 12B',
-          quantizations: [],
           vision: true,
           reasoning: true,
         },
@@ -1374,9 +1365,9 @@ describe('greenfield editor', () => {
     expect(search).toHaveFocus()
     await user.type(search, '12b')
     expect(
-      screen.queryByRole('button', { name: 'Use Gemma 4 E2B Instruct from Local' }),
+      screen.queryByRole('button', { name: 'Use Gemma 4 E2B Instruct from OpenAI-compatible' }),
     ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Use Gemma 4 12B from Local' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use Gemma 4 12B from OpenAI-compatible' }))
 
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith(
@@ -1402,7 +1393,6 @@ describe('greenfield editor', () => {
           model: {
             provider: 'openai-compatible',
             model: 'local-chat',
-            quantization: null,
             vision: false,
             reasoning: true,
           },
@@ -1422,7 +1412,6 @@ describe('greenfield editor', () => {
           provider: 'openai-compatible',
           model: 'local-chat',
           name: 'Local Chat',
-          quantizations: [],
           vision: false,
           reasoning: true,
         },
@@ -1454,10 +1443,9 @@ describe('greenfield editor', () => {
       translationModels: [
         ...useKoharuStore.getState().translationModels,
         {
-          provider: 'local',
+          provider: 'openai-compatible',
           model: 'long-model',
           name: longName,
-          quantizations: [],
           vision: true,
           reasoning: false,
         },
@@ -1561,7 +1549,7 @@ describe('greenfield editor', () => {
     expect(screen.getByText('No models match this search.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Clear search' }))
     expect(
-      screen.getByRole('button', { name: 'Use Gemma 4 E2B Instruct from Local' }),
+      screen.getByRole('button', { name: 'Use Gemma 4 E2B Instruct from OpenAI-compatible' }),
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByLabelText('Target language')).toHaveTextContent('English')
@@ -1584,7 +1572,6 @@ describe('greenfield editor', () => {
           model: {
             provider: 'openai-compatible',
             model: 'local-chat',
-            quantization: null,
             vision: false,
             reasoning: true,
           },
@@ -1603,7 +1590,6 @@ describe('greenfield editor', () => {
           provider: 'openai-compatible',
           model: 'local-chat',
           name: 'Local Chat',
-          quantizations: [],
           vision: false,
           reasoning: true,
         },
@@ -1759,7 +1745,6 @@ describe('greenfield editor', () => {
           provider: 'openai-compatible',
           model: 'late-model',
           name: 'Late Model',
-          quantizations: [],
           vision: true,
           reasoning: true,
         },
