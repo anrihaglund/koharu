@@ -66,7 +66,7 @@ impl StageProcessor for Processor {
         }
         let mut request = TranslationRequest::new(
             targets.iter().map(|(_, source)| source.clone()),
-            self.config.target_language,
+            koharu_translator::Language::English,
         );
         if let Some(instructions) = self.config.instructions.as_deref() {
             request = request.with_instructions(instructions);
@@ -95,7 +95,7 @@ impl StageProcessor for Processor {
                 return finish(input.scene.edit());
             }
         };
-        let language = LanguageTag::new(self.config.target_language.tag())?;
+        let language = LanguageTag::new(koharu_translator::Language::English.tag())?;
         let generated = generation(PRODUCER, provider)?;
         let mut edit = input.scene.edit_as(generated.clone());
         for (entity, _) in &targets {

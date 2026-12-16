@@ -36,7 +36,6 @@ const preferences: Preferences = {
         reasoning: false,
       },
       generation: { vision: true, reasoning: true },
-      target_language: 'en-US',
       instructions: null,
     },
     inpainting: { model: 'lama' },
@@ -49,7 +48,6 @@ const preferences: Preferences = {
     font_families: ['CCWildWords', 'Adobe é»‘ä½“ Std'],
   },
   shortcuts: normalizeShortcuts(),
-  languages: [],
 }
 
 const project: ProjectInfo = {

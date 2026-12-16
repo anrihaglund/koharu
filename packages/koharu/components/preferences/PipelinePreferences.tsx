@@ -19,7 +19,8 @@ import {
   PreferenceRow,
   PreferenceSection,
 } from '@/components/preferences/PreferenceFields'
-import type { PipelineConfig } from '@koharu/bridge/protocol'
+import { TranslationSection } from '@/components/preferences/TranslationSection'
+import type { Model, PipelineConfig, ProviderPreferences } from '@koharu/bridge/protocol'
 import {
   Select,
   SelectContent,
@@ -37,9 +38,15 @@ const stages = [
 export function PipelinePreferences({
   value,
   onChange,
+  providers,
+  onProvidersChange,
+  modelChoices,
 }: {
   value: PipelineConfig
   onChange: (value: PipelineConfig) => void
+  providers: ProviderPreferences
+  onProvidersChange: (value: ProviderPreferences) => void
+  modelChoices: Model[]
 }) {
   const { t } = useTranslation()
   return (
@@ -96,6 +103,14 @@ export function PipelinePreferences({
           )
         })}
       </PreferenceSection>
+
+      <TranslationSection
+        translation={value.translation}
+        onTranslationChange={(translation) => onChange({ ...value, translation })}
+        providers={providers}
+        onProvidersChange={onProvidersChange}
+        modelChoices={modelChoices}
+      />
     </PreferencePage>
   )
 }

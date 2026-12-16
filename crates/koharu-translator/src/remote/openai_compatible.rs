@@ -62,11 +62,6 @@ pub(super) async fn translate(
                 content: user_content,
             },
         ],
-        temperature: generation.temperature,
-        top_p: generation.top_p,
-        max_tokens: generation.max_tokens,
-        frequency_penalty: generation.frequency_penalty,
-        presence_penalty: generation.presence_penalty,
         reasoning_effort: generation
             .reasoning
             .map(|enabled| if enabled { "medium" } else { "none" }),
@@ -136,16 +131,6 @@ fn endpoint(base_url: Option<&Url>, suffix: &str) -> String {
 struct ChatRequest<'a> {
     model: &'a str,
     messages: [Message; 2],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    temperature: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    top_p: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    max_tokens: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    frequency_penalty: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    presence_penalty: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning_effort: Option<&'static str>,
     response_format: ResponseFormat,
@@ -242,11 +227,6 @@ mod tests {
                     content: MessageContent::Text("user".to_owned()),
                 },
             ],
-            temperature: None,
-            top_p: None,
-            max_tokens: Some(1024),
-            frequency_penalty: None,
-            presence_penalty: None,
             reasoning_effort: Some("none"),
             response_format: ResponseFormat {
                 kind: "json_schema",
@@ -259,7 +239,6 @@ mod tests {
         };
         let value = serde_json::to_value(body).unwrap();
 
-        assert_eq!(value["max_tokens"], 1024);
         assert_eq!(value["reasoning_effort"], "none");
         assert_eq!(value["response_format"]["type"], "json_schema");
         assert_eq!(value["response_format"]["json_schema"]["strict"], true);

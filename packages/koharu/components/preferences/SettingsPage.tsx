@@ -1,17 +1,6 @@
 'use client'
 
-import {
-  ArrowLeft,
-  Cpu,
-  KeyRound,
-  Keyboard,
-  Languages,
-  Monitor,
-  Moon,
-  Palette,
-  Sun,
-  Type,
-} from 'lucide-react'
+import { ArrowLeft, Cpu, Keyboard, Monitor, Moon, Palette, Sun, Type } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,9 +11,7 @@ import {
   PreferenceRow,
   PreferenceSection,
 } from '@/components/preferences/PreferenceFields'
-import { ProviderPreferences } from '@/components/preferences/ProviderPreferences'
 import { ShortcutPreferences } from '@/components/preferences/ShortcutPreferences'
-import { TranslationPreferences } from '@/components/preferences/TranslationPreferences'
 import { TypesettingPreferences } from '@/components/preferences/TypesettingPreferences'
 import { refreshPreferences, refreshTranslationModels, savePreferences } from '@/lib/backend'
 import {
@@ -46,8 +33,6 @@ import { ScrollArea } from '@koharu/ui/components/scroll-area'
 const tabs = [
   ['appearance', Palette],
   ['pipeline', Cpu],
-  ['providers', KeyRound],
-  ['translation', Languages],
   ['typesetting', Type],
   ['shortcuts', Keyboard],
 ] as const
@@ -70,7 +55,6 @@ export function SettingsPage() {
   const [shortcuts, setShortcuts] = useState<NormalizedShortcutsConfig | null>(
     preferences?.shortcuts ? normalizeShortcuts(preferences.shortcuts) : null,
   )
-  const translation = pipeline?.translation ?? null
   const lastSaved = useRef<string | null>(null)
   const lastSavedProviders = useRef<string | null>(null)
   const saveGeneration = useRef(0)
@@ -207,27 +191,13 @@ export function SettingsPage() {
           <div className='mx-auto w-full max-w-4xl px-10 py-10'>
             {tab === 'appearance' && <AppearancePreferences />}
             {tab === 'pipeline' &&
-              (pipeline ? (
-                <PipelinePreferences value={pipeline} onChange={setPipeline} />
-              ) : (
-                <LoadingPreferences />
-              ))}
-            {tab === 'providers' &&
-              (providers ? (
-                <ProviderPreferences value={providers} onChange={setProviders} />
-              ) : (
-                <LoadingPreferences />
-              ))}
-            {tab === 'translation' &&
-              (translation ? (
-                <TranslationPreferences
-                  value={translation}
+              (pipeline && providers ? (
+                <PipelinePreferences
+                  value={pipeline}
+                  onChange={setPipeline}
+                  providers={providers}
+                  onProvidersChange={setProviders}
                   modelChoices={translationModels}
-                  providers={providers?.entries ?? []}
-                  languages={preferences?.languages ?? []}
-                  onChange={(translation) =>
-                    setPipeline((current) => (current ? { ...current, translation } : current))
-                  }
                 />
               ) : (
                 <LoadingPreferences />

@@ -1,5 +1,5 @@
 use anyhow::{Result, bail};
-use koharu_translator::{GenerationConfig, Language};
+use koharu_translator::GenerationConfig;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use specta::Type;
 
@@ -154,8 +154,6 @@ impl Default for PipelineConfig {
 pub struct TranslationConfig {
     pub model: koharu_translator::ModelSelection,
     pub generation: GenerationConfig,
-    #[specta(type = String)]
-    pub target_language: Language,
     pub instructions: Option<String>,
 }
 
@@ -164,7 +162,6 @@ impl Default for TranslationConfig {
         Self {
             model: koharu_translator::ModelSelection::default(),
             generation: GenerationConfig::default(),
-            target_language: Language::English,
             instructions: None,
         }
     }

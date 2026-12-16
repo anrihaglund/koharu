@@ -4,7 +4,7 @@ use anyhow::Result;
 use koharu_pipeline::PipelineConfig;
 use koharu_renderer::TypesettingConfig;
 use koharu_secrets::ExposeSecret as _;
-use koharu_translator::{Language, Model, ProviderConfig, ProvidersConfig};
+use koharu_translator::{Model, ProviderConfig, ProvidersConfig};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -17,7 +17,6 @@ pub struct Preferences {
     pub providers: ProviderPreferences,
     pub typesetting: TypesettingConfig,
     pub shortcuts: ShortcutsConfig,
-    pub languages: Vec<LanguageChoice>,
 }
 
 impl Preferences {
@@ -35,13 +34,6 @@ impl Preferences {
             providers: ProviderPreferences::from_config(&providers)?,
             typesetting: typesetting.clone(),
             shortcuts: shortcuts.clone(),
-            languages: Language::ALL
-                .iter()
-                .map(|language| LanguageChoice {
-                    tag: language.tag().to_owned(),
-                    name: language.to_string(),
-                })
-                .collect(),
         })
     }
 }
@@ -132,12 +124,6 @@ impl CredentialInput {
         }
         Ok(())
     }
-}
-
-#[derive(Clone, Debug, Serialize, Type)]
-pub struct LanguageChoice {
-    pub tag: String,
-    pub name: String,
 }
 
 #[tauri::command]

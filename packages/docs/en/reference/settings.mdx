@@ -4,25 +4,19 @@ description: 'Find the controls for appearance, processors, providers, translati
 icon: 'gear'
 ---
 
-Open **File → Settings** or the settings button on the project screen. Pipeline, provider, translation, and typesetting changes save automatically after a short delay.
+Open **File → Settings** or the settings button on the project screen. Pipeline, translation, and typesetting changes save automatically after a short delay.
 
 ## Appearance
 
-Choose **Light**, **Dark**, or **System**. The interface is English only. This setting does not change page rendering or the translation target language.
+Choose **Light**, **Dark**, or **System**. The interface is English only. This setting does not change page rendering.
 
 ## Pipeline
 
 Choose detection, OCR, and inpainting processors. The selected processor exposes its own options, such as detection class thresholds. Processor profiles are retained independently. Saving pipeline settings unloads any loaded model.
 
-## Providers
+The same page holds the translation server: its base URL and API key, the model, instructions, and the reasoning and image-input switches. The API key uses the operating system credential service; the URL uses the shared configuration. Changing the server refreshes model discovery. Koharu always translates Japanese into English.
 
-Configure a connection listed in [translation providers](/en/models/providers). Credentials use the operating system credential service; URLs and other non-secret options use the shared configuration. Provider changes refresh model discovery.
-
-## Translation
-
-Choose the model, target language, and instructions. Generation controls include sampling, repetition penalties, maximum tokens, reasoning, and image input.
-
-The canvas processing selector exposes the frequently changed model and output fields. See [translation settings](/en/models/translation) for their effects.
+The canvas processing selector exposes the frequently changed model and instructions. See [translation settings](/en/models/translation) for their effects.
 
 ## Typesetting
 

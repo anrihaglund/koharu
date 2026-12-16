@@ -91,7 +91,7 @@
     "model": "Model",
     "noModel": "No model",
     "notSet": "Not set",
-    "output": "Output",
+    "output": "Instructions",
     "pipelineStages": "Pipeline stages",
     "providerDefault": "Provider default",
     "run": "Run",
@@ -189,8 +189,7 @@
   "model": {
     "baseUrl": "Base URL",
     "default": "Default",
-    "instructions": "Instructions",
-    "targetLanguage": "Target language"
+    "instructions": "Instructions"
   },
   "modelPicker": {
     "empty": "No models are available.",
@@ -225,8 +224,7 @@
   "outputPicker": {
     "instructions": "Translation instructions",
     "instructionsPlaceholder": "Optional guidance for tone, names, and formatting.",
-    "targetLanguage": "Target language",
-    "title": "Translation output"
+    "title": "Translation instructions"
   },
   "phase": {
     "detection": "Detection",
@@ -239,10 +237,6 @@
     "inpainting": "Rebuild the artwork behind removed text.",
     "ocr": "Read the text inside each region.",
     "translation": "Convert source text to the target language."
-  },
-  "providerDescriptions": {
-    "local": "Models running on this device.",
-    "openai-compatible": "Any server exposing an OpenAI-compatible API."
   },
   "settings": {
     "appearance": {
@@ -258,25 +252,9 @@
       "title": "Appearance"
     },
     "backToEditor": "Back to editor",
-    "generation": {
-      "description": "Fine-tune how language models generate translated text.",
-      "enableReasoning": "Enable reasoning",
-      "frequencyPenalty": "Frequency penalty",
-      "maxTokens": "Maximum tokens",
-      "presencePenalty": "Presence penalty",
-      "sampling": "Sampling",
-      "samplingDescription": "Control how the model selects and varies generated text.",
-      "temperature": "Temperature",
-      "reasoning": "Reasoning",
-      "reasoningDescription": "Use model reasoning during translation.",
-      "title": "Generation",
-      "topP": "Top P",
-      "vision": "Vision",
-      "visionDescription": "Feed page images to the LLM during translation."
-    },
     "loading": "Loading preferences…",
     "pipeline": {
-      "description": "Choose the models and options used to process each page.",
+      "description": "Choose the models used to process each page, and the server that translates Japanese into English.",
       "modelLabel": "{{stage}} model",
       "options": {
         "bubbleThreshold": "Bubble threshold",
@@ -300,17 +278,6 @@
         }
       },
       "title": "Pipeline"
-    },
-    "providers": {
-      "clearCredential": "Clear {{provider}} credential",
-      "configured": "Configured",
-      "connections": "Connections",
-      "connectionsDescription": "Credentials are stored securely on this device.",
-      "credential": "Credential",
-      "credentialLabel": "{{provider}} credential",
-      "description": "Connect translation and language-model providers.",
-      "notConfigured": "Not configured",
-      "title": "Providers"
     },
     "shortcuts": {
       "brushSizeWheel": "Size (+ Scroll)",
@@ -349,24 +316,30 @@
     "tabs": {
       "appearance": "Appearance",
       "pipeline": "Pipeline",
-      "providers": "Providers",
       "shortcuts": "Shortcuts",
-      "translation": "Translation",
       "typesetting": "Typesetting"
     },
     "title": "Settings",
     "translation": {
-      "description": "Choose any configured provider model, then apply one shared set of translation and generation options.",
+      "clearCredential": "Clear {{provider}} API key",
+      "configured": "Configured",
+      "credential": "API key",
+      "credentialLabel": "{{provider}} API key",
+      "description": "Pages are translated into English by any server that exposes an OpenAI-compatible API.",
+      "enableReasoning": "Enable reasoning",
       "instructionsDescription": "Names, tone, terminology, or formatting guidance.",
       "instructionsLabel": "Translation instructions",
       "instructionsPlaceholder": "Optional project-wide guidance",
-      "model": "Model",
-      "modelDescription": "Provider labels identify where each model runs; connections are configured separately.",
-      "output": "Output",
-      "targetLanguageDescription": "Choose the language to translate text into.",
+      "notConfigured": "Not configured",
+      "reasoning": "Reasoning",
+      "reasoningDescription": "Use model reasoning during translation.",
+      "server": "Server",
+      "serverDescription": "Where translation requests are sent. The API key is stored securely on this device.",
       "title": "Translation",
       "translationModel": "Translation model",
-      "translationModelDescription": "Choose the model used to translate text."
+      "translationModelDescription": "Choose the model used to translate text.",
+      "vision": "Vision",
+      "visionDescription": "Feed page images to the LLM during translation."
     },
     "typesetting": {
       "addFamily": "Add font family",
