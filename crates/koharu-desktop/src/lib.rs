@@ -51,6 +51,7 @@ struct PresentationState {
     generation: u64,
     frame: Option<RenderedFrame>,
     requested_preparation: u64,
+    requested_prefetch: u64,
 }
 
 const MAX_CACHED_PAGE_FRAMES: usize = 8;
@@ -124,9 +125,11 @@ impl Desktop {
     }
 
     pub async fn prepare_page(&self, snapshot: &Snapshot, page: EntityId) -> Result<bool> {
-        let request = self.request_preparation();
+        // A prefetch queues behind the page being shown and never supersedes it:
+        // only a newer foreground request or a newer prefetch drops this one.
+        let request = self.request_prefetch();
         let _preparation = self.preparation.lock().await;
-        if !self.is_current_preparation(request) {
+        if !self.is_current_prefetch(request) {
             return Ok(false);
         }
         let revision = snapshot.revision();
@@ -135,13 +138,13 @@ impl Desktop {
             return Ok(true);
         }
         let Some(frame) = self
-            .await_preparation(request, self.renderer.render(snapshot, page))
+            .await_prefetch(request, self.renderer.render(snapshot, page))
             .await
         else {
             return Ok(false);
         };
         let frame = frame?;
-        if !self.is_current_preparation(request) {
+        if !self.is_current_prefetch(request) {
             return Ok(false);
         }
         self.page_frames.lock().insert(frame);
@@ -421,6 +424,47 @@ impl Desktop {
 
     fn is_current_preparation(&self, request: u64) -> bool {
         self.presentation.read().requested_preparation == request
+    }
+
+    /// Registers a prefetch without superseding the foreground request. The
+    /// returned pair is the foreground request it queued behind and its own number.
+    fn request_prefetch(&self) -> (u64, u64) {
+        let request = {
+            let mut presentation = self.presentation.write();
+            presentation.requested_prefetch = presentation.requested_prefetch.wrapping_add(1);
+            (presentation.requested_preparation, presentation.requested_prefetch)
+        };
+        self.preparation_changed.notify_waiters();
+        request
+    }
+
+    fn is_current_prefetch(&self, (foreground, prefetch): (u64, u64)) -> bool {
+        let presentation = self.presentation.read();
+        presentation.requested_preparation == foreground
+            && presentation.requested_prefetch == prefetch
+    }
+
+    async fn await_prefetch<F>(&self, request: (u64, u64), future: F) -> Option<F::Output>
+    where
+        F: Future,
+    {
+        tokio::select! {
+            biased;
+            () = self.prefetch_superseded(request) => None,
+            output = future => self.is_current_prefetch(request).then_some(output),
+        }
+    }
+
+    async fn prefetch_superseded(&self, request: (u64, u64)) {
+        loop {
+            let changed = self.preparation_changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            if !self.is_current_prefetch(request) {
+                return;
+            }
+            changed.await;
+        }
     }
 
     async fn await_preparation<F>(&self, request: u64, future: F) -> Option<F::Output>

@@ -161,7 +161,9 @@ describe('canvas interaction adapter', () => {
     expect(prefetchCanvasPages).not.toHaveBeenCalled()
 
     act(() => useKoharuStore.setState({ canvasPage: 'page' }))
-    await waitFor(() => expect(prefetchCanvasPages).toHaveBeenCalledWith(['next']))
+    await waitFor(() =>
+      expect(prefetchCanvasPages).toHaveBeenCalledWith(['next'], expect.any(Function)),
+    )
   })
 
   it('renders an accessible browser canvas and keeps camera updates local', async () => {

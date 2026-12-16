@@ -298,15 +298,17 @@ export function CanvasWorkspace() {
     const previous = previousPageIndex.current
     previousPageIndex.current = index
     const direction = previous !== null && index < previous ? -1 : 1
-    const adjacent = pages[index + direction]?.id ?? pages[index - direction]?.id
-    if (adjacent) {
-      void prefetchCanvasPages([adjacent])
-        .then((prepared) => {
-          for (const page of prepared) {
-            queryClient.setQueryData(preparedPageKey(page.page.id), page)
-          }
-        })
-        .catch(() => undefined)
+    // Two pages ahead and one behind, nearest first: clicking through the rail outpaces a
+    // single neighbour, and each page lands in the query cache as soon as it is ready.
+    const upcoming = [
+      pages[index + direction]?.id,
+      pages[index + 2 * direction]?.id,
+      pages[index - direction]?.id,
+    ].filter((id): id is string => Boolean(id))
+    if (upcoming.length > 0) {
+      void prefetchCanvasPages(upcoming, (page) =>
+        queryClient.setQueryData(preparedPageKey(page.page.id), page),
+      ).catch(() => undefined)
     }
   }, [canvasGeneration, canvasPage, canvasState.generation, canvasState.status, pageId, pages])
 

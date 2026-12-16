@@ -85,4 +85,29 @@ describe('canvas runtime', () => {
 
     expect(result).toEqual([])
   })
+
+  it('reports each page as soon as its frame is cached', async () => {
+    const preparations = [
+      { revision: 4, page: { id: 'first' } },
+      { revision: 4, page: { id: 'second' } },
+    ]
+    commands.prepareCanvasPage.mockImplementation(async (page: string) =>
+      preparations.find((candidate) => candidate.page.id === page),
+    )
+    commands.getCanvasPageManifest.mockResolvedValue(new ArrayBuffer(1))
+    const canvas = {
+      stageManifest: vi.fn(() => ({ token: 7, missing: [] })),
+      cacheFrame: vi.fn(() => true),
+    } as unknown as Canvas
+    const deactivate = activateCanvas(canvas)
+    const reported: string[] = []
+
+    const result = await prefetchCanvasPages(['first', 'second'], (prepared) =>
+      reported.push(prepared.page.id),
+    )
+    deactivate()
+
+    expect(reported).toEqual(['first', 'second'])
+    expect(result).toEqual(preparations)
+  })
 })
