@@ -479,7 +479,7 @@ function PageItem({
       data-selected={selected}
       style={{ height: pageRowHeight }}
       className={cn(
-        'group relative isolate grid cursor-default grid-cols-[48px_minmax(0,1fr)] gap-2.5 rounded-lg p-1 transition-colors duration-150 select-none motion-reduce:transition-none before:absolute before:inset-0 before:-z-10 before:rounded-lg hover:before:bg-foreground/[0.05]',
+        'group relative isolate grid cursor-default grid-cols-[48px_minmax(0,1fr)] gap-2.5 rounded-lg p-1 transition-colors duration-150 select-none before:absolute before:inset-0 before:-z-10 before:rounded-lg hover:before:bg-foreground/[0.05] motion-reduce:transition-none',
         highlighted && 'bg-accent',
         dragged && 'opacity-50',
       )}
