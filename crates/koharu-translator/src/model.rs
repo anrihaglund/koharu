@@ -28,7 +28,6 @@ impl GenerationConfig {
                 None
             },
             vision: if model.vision { self.vision } else { None },
-            ..self
         }
     }
 }
@@ -101,7 +100,6 @@ mod tests {
         let generation = GenerationConfig {
             vision: Some(true),
             reasoning: Some(false),
-            ..GenerationConfig::default()
         };
         let supported = generation.for_model(&selection(true, true));
         assert_eq!(supported.vision, Some(true));
