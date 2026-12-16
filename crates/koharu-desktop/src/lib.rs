@@ -432,7 +432,10 @@ impl Desktop {
         let request = {
             let mut presentation = self.presentation.write();
             presentation.requested_prefetch = presentation.requested_prefetch.wrapping_add(1);
-            (presentation.requested_preparation, presentation.requested_prefetch)
+            (
+                presentation.requested_preparation,
+                presentation.requested_prefetch,
+            )
         };
         self.preparation_changed.notify_waiters();
         request
