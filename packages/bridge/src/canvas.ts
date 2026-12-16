@@ -243,7 +243,10 @@ export function cancelCanvasPrefetch(): void {
   prefetchGeneration++
 }
 
-export async function prefetchCanvasPages(pages: string[]) {
+export async function prefetchCanvasPages(
+  pages: string[],
+  onPrepared?: (prepared: CanvasPagePreparation) => void,
+) {
   const canvas = activeCanvas
   if (!canvas || pages.length === 0) return []
   const preparedPages: CanvasPagePreparation[] = []
@@ -273,7 +276,10 @@ export async function prefetchCanvasPages(pages: string[]) {
       )
     }
     if (!current()) return preparedPages
-    if (canvas.cacheFrame(staged.token, page)) preparedPages.push(prepared)
+    if (canvas.cacheFrame(staged.token, page)) {
+      preparedPages.push(prepared)
+      onPrepared?.(prepared)
+    }
   }
   return preparedPages
 }
