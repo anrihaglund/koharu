@@ -82,7 +82,10 @@ export function useRecentColors() {
     const normalized = color.toUpperCase()
     if (!/^#[0-9A-F]{6}([0-9A-F]{2})?$/.test(normalized)) return
     const previous = queryClient.getQueryData<string[]>(key) ?? []
-    queryClient.setQueryData(key, [normalized, ...previous.filter((c) => c !== normalized)].slice(0, 8))
+    queryClient.setQueryData(
+      key,
+      [normalized, ...previous.filter((c) => c !== normalized)].slice(0, 8),
+    )
     void call(commands.rememberRecentColor, normalized)
       .then((colors) => queryClient.setQueryData(key, colors))
       .catch(() => void queryClient.invalidateQueries({ queryKey: key }))
