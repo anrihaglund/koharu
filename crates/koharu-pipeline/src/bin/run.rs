@@ -16,7 +16,7 @@ use koharu_pipeline::{
 use koharu_rasterizer::{RasterOptions, Rasterizer};
 use koharu_renderer::Renderer;
 use koharu_scene::{AssetInput, AssetMetadata, AssetRole, At, PageDraft, Session};
-use koharu_translator::{GenerationConfig, Language, ModelSelection, Provider, ProvidersConfig};
+use koharu_translator::{GenerationConfig, ModelSelection, Provider, ProvidersConfig};
 
 #[derive(Debug, Parser)]
 #[command(version, about = "Run Koharu's complete in-process pipeline")]
@@ -35,9 +35,6 @@ struct Arguments {
 
     #[arg(long, value_enum, default_value = "lama")]
     inpainting: InpaintingChoice,
-
-    #[arg(long, default_value = "en-US")]
-    target_language: Language,
 
     #[arg(long)]
     translation_instructions: Option<String>,
@@ -96,7 +93,6 @@ impl Arguments {
                     reasoning: true,
                 },
                 generation: GenerationConfig::default(),
-                target_language: self.target_language,
                 instructions: self.translation_instructions.clone(),
             },
             inpainting: match self.inpainting {

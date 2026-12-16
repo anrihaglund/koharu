@@ -1,55 +1,36 @@
 'use client'
 
 import { ChevronLeft } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { orderedLanguageChoices } from '@/lib/translation'
-import type { LanguageChoice } from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@koharu/ui/components/select'
 import { Textarea } from '@koharu/ui/components/textarea'
 
 export type OutputDraft = {
-  targetLanguage: string
   instructions: string
 }
 
 export function OutputPicker({
-  targetLanguage,
   instructions,
-  languages,
   disabled = false,
   saving = false,
   onBack,
   onChange,
 }: {
-  targetLanguage: string
   instructions: string | null
-  languages: LanguageChoice[]
   disabled?: boolean
   saving?: boolean
   onBack: () => void
   onChange: (draft: OutputDraft) => void
 }) {
   const { t } = useTranslation()
-  const [draft, setDraft] = useState<OutputDraft>({
-    targetLanguage,
-    instructions: instructions ?? '',
-  })
-  const changed =
-    draft.targetLanguage !== targetLanguage || draft.instructions !== (instructions ?? '')
+  const [draft, setDraft] = useState<OutputDraft>({ instructions: instructions ?? '' })
+  const changed = draft.instructions !== (instructions ?? '')
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const latest = useRef({ changed, disabled, draft, onChange, saving })
   const submitted = useRef<OutputDraft | null>(null)
   latest.current = { changed, disabled, draft, onChange, saving }
-  const languageChoices = useMemo(() => orderedLanguageChoices(languages), [languages])
 
   const submit = useCallback(
     (next: OutputDraft) => {
@@ -60,7 +41,7 @@ export function OutputPicker({
   )
 
   useEffect(() => {
-    if (!changed || saving || disabled || !draft.targetLanguage) return
+    if (!changed || saving || disabled) return
     saveTimer.current = setTimeout(() => submit(draft), 350)
     return () => {
       clearTimeout(saveTimer.current)
@@ -76,7 +57,6 @@ export function OutputPicker({
         current.changed &&
         !current.saving &&
         !current.disabled &&
-        current.draft.targetLanguage &&
         !sameDraft(submitted.current, current.draft)
       ) {
         current.onChange(current.draft)
@@ -88,13 +68,7 @@ export function OutputPicker({
   const back = () => {
     clearTimeout(saveTimer.current)
     saveTimer.current = undefined
-    if (
-      changed &&
-      !saving &&
-      !disabled &&
-      draft.targetLanguage &&
-      !sameDraft(submitted.current, draft)
-    ) {
+    if (changed && !saving && !disabled && !sameDraft(submitted.current, draft)) {
       submit(draft)
     }
     onBack()
@@ -119,34 +93,6 @@ export function OutputPicker({
 
       <div className='grid gap-2 p-1'>
         <label className='grid gap-1 text-[9px] text-muted-foreground'>
-          {t('model.targetLanguage')}
-          <Select
-            value={draft.targetLanguage}
-            items={Object.fromEntries(
-              languageChoices.map((language) => [language.tag, language.name]),
-            )}
-            disabled={disabled}
-            onValueChange={(targetLanguage) =>
-              targetLanguage && setDraft((current) => ({ ...current, targetLanguage }))
-            }
-          >
-            <SelectTrigger
-              aria-label={t('outputPicker.targetLanguage')}
-              className='h-7 w-full text-[11px]'
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {languageChoices.map((language) => (
-                <SelectItem key={language.tag} value={language.tag}>
-                  {language.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-
-        <label className='grid gap-1 text-[9px] text-muted-foreground'>
           {t('model.instructions')}
           <Textarea
             value={draft.instructions}
@@ -166,5 +112,5 @@ export function OutputPicker({
 }
 
 function sameDraft(left: OutputDraft | null, right: OutputDraft): boolean {
-  return left?.targetLanguage === right.targetLanguage && left.instructions === right.instructions
+  return left?.instructions === right.instructions
 }

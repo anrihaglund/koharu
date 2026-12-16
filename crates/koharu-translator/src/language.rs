@@ -1,20 +1,9 @@
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use strum::{Display, EnumIter, EnumProperty, EnumString, VariantArray};
+use serde::{Serialize, Serializer};
+use strum::{Display, EnumProperty, EnumString};
 
-/// The languages this fork translates between.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    Display,
-    EnumString,
-    EnumIter,
-    EnumProperty,
-    VariantArray,
-)]
+/// Japanese is always the source and English always the target; the enum
+/// names both so a translation request can say so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Display, EnumString, EnumProperty)]
 #[strum(ascii_case_insensitive)]
 pub enum Language {
     #[strum(
@@ -34,8 +23,6 @@ pub enum Language {
 }
 
 impl Language {
-    pub const ALL: &'static [Self] = Self::VARIANTS;
-
     #[must_use]
     pub fn tag(self) -> &'static str {
         self.get_str("tag").expect("every language has a tag")
@@ -51,19 +38,6 @@ impl Serialize for Language {
     }
 }
 
-/// A tag this fork no longer offers (a language from an older configuration)
-/// reads as English instead of making the whole configuration unreadable.
-impl<'de> Deserialize<'de> for Language {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Ok(String::deserialize(deserializer)?
-            .parse()
-            .unwrap_or(Self::English))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,22 +50,11 @@ mod tests {
     }
 
     #[test]
-    fn serde_uses_canonical_tags() {
+    fn tags_are_canonical_and_serialized() {
+        assert_eq!(Language::English.tag(), "en-US");
         assert_eq!(
             serde_json::to_string(&Language::Japanese).unwrap(),
             "\"ja-JP\""
-        );
-        assert_eq!(
-            serde_json::from_str::<Language>("\"ja\"").unwrap(),
-            Language::Japanese
-        );
-    }
-
-    #[test]
-    fn a_language_no_longer_offered_reads_as_english() {
-        assert_eq!(
-            serde_json::from_str::<Language>("\"fr-FR\"").unwrap(),
-            Language::English
         );
     }
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { resources } from '@/lib/i18n'
-import { orderedLanguageChoices } from '@/lib/translation'
 
 function strings(value: object, prefix = ''): Array<[string, string]> {
   return Object.entries(value).flatMap(([key, item]) => {
@@ -35,27 +34,5 @@ describe('editor localization', () => {
         resource.translation.inspector.source,
       )
     }
-  })
-
-  it('orders language choices by their displayed name without mutating the source', () => {
-    const languages = [
-      { tag: 'ja-JP', name: 'Japanese' },
-      { tag: 'zh-CN', name: 'Simplified Chinese' },
-      { tag: 'en-US', name: 'English' },
-      { tag: 'de-DE', name: 'German' },
-    ]
-
-    expect(orderedLanguageChoices(languages).map((language) => language.name)).toEqual([
-      'English',
-      'German',
-      'Japanese',
-      'Simplified Chinese',
-    ])
-    expect(languages.map((language) => language.name)).toEqual([
-      'Japanese',
-      'Simplified Chinese',
-      'English',
-      'German',
-    ])
   })
 })

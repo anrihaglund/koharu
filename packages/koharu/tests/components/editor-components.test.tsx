@@ -20,8 +20,8 @@ import { CanvasCommandBar } from '@/components/editor/CanvasCommandBar'
 import { Inspector } from '@/components/editor/Inspector'
 import { PageRail } from '@/components/editor/PageRail'
 import { ToolBar } from '@/components/editor/ToolBar'
-import { ProviderPreferences } from '@/components/preferences/ProviderPreferences'
 import { SettingsPage } from '@/components/preferences/SettingsPage'
+import { TranslationSection } from '@/components/preferences/TranslationSection'
 import {
   fontsKey,
   pageKey,
@@ -140,7 +140,6 @@ const preferences: Preferences = {
         reasoning: true,
       },
       generation: { vision: true, reasoning: false },
-      target_language: 'en-US',
       instructions: null,
     },
     inpainting: { model: 'lama' },
@@ -162,10 +161,6 @@ const preferences: Preferences = {
     font_families: ['Noto Sans'],
   },
   shortcuts: normalizeShortcuts(),
-  languages: [
-    { tag: 'en-US', name: 'English' },
-    { tag: 'ja-JP', name: 'Japanese' },
-  ],
 }
 
 function installProject() {
@@ -1211,11 +1206,11 @@ describe('greenfield editor', () => {
     expect(screen.getByRole('button', { name: /Model Gemma 4 E2B Instruct/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Scope Project/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stages 4 stages/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Output English/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Instructions Not set/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
   })
 
-  it('configures translation output from the runtime selector', async () => {
+  it('configures translation instructions from the runtime selector', async () => {
     installProject()
     const user = userEvent.setup()
     const nextPreferences: Preferences = {
@@ -1224,7 +1219,6 @@ describe('greenfield editor', () => {
         ...preferences.pipeline,
         translation: {
           ...preferences.pipeline.translation,
-          target_language: 'ja-JP',
           instructions: 'Keep character names unchanged.',
         },
       },
@@ -1238,12 +1232,8 @@ describe('greenfield editor', () => {
 
     await user.click(screen.getByRole('button', { name: 'Processing settings' }))
     await waitFor(() => expect(commands.getTranslationModels).toHaveBeenCalled())
-    await user.click(screen.getByRole('button', { name: /Output English/ }))
-    const language = screen.getByRole('combobox', { name: 'Target language' })
-    expect(language).toHaveTextContent('English')
-    expect(language).not.toHaveTextContent('en-US')
-    await user.click(language)
-    await user.click(await screen.findByRole('option', { name: 'Japanese' }))
+    await user.click(screen.getByRole('button', { name: /Instructions Not set/ }))
+    expect(screen.queryByRole('combobox', { name: 'Target language' })).not.toBeInTheDocument()
     const instructions = screen.getByRole('textbox', { name: 'Translation instructions' })
     expect(instructions).toHaveClass('max-h-20', 'overflow-y-auto')
     await user.type(instructions, 'Keep character names unchanged.')
@@ -1260,7 +1250,6 @@ describe('greenfield editor', () => {
     expect(
       screen.queryByLabelText(/Saving output settings|outputPicker\.saving/),
     ).not.toBeInTheDocument()
-    expect(language).not.toBeDisabled()
     expect(instructions).not.toBeDisabled()
     expect(instructions).toHaveFocus()
     await act(async () => finishSave(nextPreferences))
@@ -1297,9 +1286,11 @@ describe('greenfield editor', () => {
     await user.click(screen.getByRole('button', { name: /Translation/ }))
     await user.click(screen.getByRole('button', { name: /Inpainting/ }))
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await user.click(screen.getByRole('button', { name: /Output English/ }))
-    await user.click(screen.getByRole('combobox', { name: 'Target language' }))
-    await user.click(await screen.findByRole('option', { name: 'Japanese' }))
+    await user.click(screen.getByRole('button', { name: /Instructions Not set/ }))
+    await user.type(
+      screen.getByRole('textbox', { name: 'Translation instructions' }),
+      'Keep names.',
+    )
 
     act(() => useKoharuStore.getState().setSettingsOpen(true))
     await waitFor(() => expect(save).toHaveBeenCalled())
@@ -1308,7 +1299,7 @@ describe('greenfield editor', () => {
 
     expect(screen.getByRole('button', { name: /Scope Page/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stages 2 stages/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Output Japanese/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Instructions Keep names\./ })).toBeInTheDocument()
   })
 
   it('changes the translation model without re-enabling vision or reasoning', async () => {
@@ -1495,17 +1486,13 @@ describe('greenfield editor', () => {
         normalizeShortcuts(preferences.shortcuts),
       ),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Providers' }))
-    expect(screen.getByRole('heading', { level: 2, name: 'Providers' })).toBeInTheDocument()
-    expect(screen.getByLabelText('OpenAI-compatible credential')).toBeInTheDocument()
+    expect(screen.getByLabelText('OpenAI-compatible API key')).toBeInTheDocument()
     expect(screen.getAllByLabelText('Base URL')).toHaveLength(1)
-    expect(screen.queryByRole('switch', { name: 'Vision' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Translation' }))
-    expect(screen.getByRole('heading', { level: 2, name: 'Translation' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Providers' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Providers' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Translation' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Temperature')).not.toBeInTheDocument()
     expect(screen.getByText('Choose the model used to translate text.')).toBeInTheDocument()
-    expect(
-      screen.getByText('Control how the model selects and varies generated text.'),
-    ).toBeInTheDocument()
     expect(screen.getByText('Use model reasoning during translation.')).toBeInTheDocument()
     const reasoning = screen.getByRole('switch', { name: 'Enable reasoning' })
     expect(reasoning).not.toHaveAttribute('aria-disabled', 'true')
@@ -1552,8 +1539,7 @@ describe('greenfield editor', () => {
       screen.getByRole('button', { name: 'Use Gemma 4 E2B Instruct from OpenAI-compatible' }),
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByLabelText('Target language')).toHaveTextContent('English')
-    expect(screen.getByText('Choose the language to translate text into.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Target language')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Translation instructions')).toHaveClass(
       'field-sizing-fixed',
       'overflow-y-auto',
@@ -1602,7 +1588,7 @@ describe('greenfield editor', () => {
       </ThemeProvider>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Translation' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
     const reasoning = screen.getByRole('switch', { name: 'Enable reasoning' })
     expect(reasoning).not.toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('switch', { name: 'Vision' })).not.toHaveAttribute(
@@ -1624,7 +1610,7 @@ describe('greenfield editor', () => {
     )
   })
 
-  it('keeps a configured provider credential private and allows clearing it', async () => {
+  it('keeps a configured API key private and allows clearing it', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     const providers = {
@@ -1636,10 +1622,18 @@ describe('greenfield editor', () => {
         },
       ],
     }
-    render(<ProviderPreferences value={providers} onChange={onChange} />)
+    render(
+      <TranslationSection
+        translation={preferences.pipeline.translation}
+        onTranslationChange={vi.fn()}
+        providers={providers}
+        onProvidersChange={onChange}
+        modelChoices={[]}
+      />,
+    )
 
-    const input = screen.getByLabelText('OpenAI-compatible credential')
-    expect(screen.getByText('Credential')).toHaveAttribute('for', input.id)
+    const input = screen.getByLabelText('OpenAI-compatible API key')
+    expect(screen.getByText('API key')).toHaveAttribute('for', input.id)
     expect(input).toHaveAttribute('type', 'text')
     expect(input).toHaveAttribute('autocomplete', 'off')
     expect(input).toHaveAttribute('autocapitalize', 'none')
@@ -1651,10 +1645,10 @@ describe('greenfield editor', () => {
     expect(input).toHaveValue('')
     expect(input).toHaveAttribute('placeholder', 'Configured')
     expect(
-      screen.queryByRole('button', { name: 'Reveal OpenAI-compatible credential' }),
+      screen.queryByRole('button', { name: 'Reveal OpenAI-compatible API key' }),
     ).not.toBeInTheDocument()
 
-    const clear = screen.getByRole('button', { name: 'Clear OpenAI-compatible credential' })
+    const clear = screen.getByRole('button', { name: 'Clear OpenAI-compatible API key' })
     expect(clear.querySelector('.lucide-eraser')).toBeInTheDocument()
     expect(clear).not.toHaveClass('text-destructive')
     await user.click(clear)
@@ -1692,13 +1686,13 @@ describe('greenfield editor', () => {
       </ThemeProvider>,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Providers' }))
-    const input = screen.getByLabelText('OpenAI-compatible credential')
+    await user.click(screen.getByRole('button', { name: 'Pipeline' }))
+    const input = screen.getByLabelText('OpenAI-compatible API key')
     await user.type(input, 's')
     await waitFor(() => expect(save).toHaveBeenCalled())
 
     await waitFor(() => {
-      expect(screen.getByLabelText('OpenAI-compatible credential')).toBe(input)
+      expect(screen.getByLabelText('OpenAI-compatible API key')).toBe(input)
       expect(input).toHaveFocus()
       expect(input).toHaveValue('s')
     })
@@ -1772,10 +1766,9 @@ describe('greenfield editor', () => {
       </ThemeProvider>,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Providers' }))
-    await user.type(screen.getByLabelText('OpenAI-compatible credential'), 'secret')
+    await user.click(screen.getByRole('button', { name: 'Pipeline' }))
+    await user.type(screen.getByLabelText('OpenAI-compatible API key'), 'secret')
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-    await user.click(screen.getByRole('button', { name: 'Translation' }))
     await user.click(screen.getByLabelText('Translation model'))
     await user.click(screen.getByRole('button', { name: 'Use Late Model from OpenAI-compatible' }))
     await user.click(screen.getByRole('button', { name: 'Back to editor' }))

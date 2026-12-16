@@ -114,15 +114,11 @@ function RuntimeSelector({
   const model = preferences?.pipeline.translation.model ?? null
   const translation = preferences?.pipeline.translation ?? null
   const providers = preferences?.providers.entries ?? []
-  const languages = preferences?.languages ?? []
   const choices = availableModels(model, translationModels, providers)
   const modelLabel =
     choices.find((choice) => model && modelKey(choice) === modelKey(model))?.name ??
     (model ? (model.model ?? t('inference.providerDefault')) : t('inference.noModel'))
-  const outputLabel =
-    languages.find((language) => language.tag === translation?.target_language)?.name ??
-    translation?.target_language ??
-    t('inference.notSet')
+  const outputLabel = translation?.instructions?.trim() || t('inference.notSet')
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next)
@@ -175,7 +171,6 @@ function RuntimeSelector({
       ...preferences.pipeline,
       translation: {
         ...translation,
-        target_language: draft.targetLanguage,
         instructions: draft.instructions || null,
       },
     }
@@ -334,9 +329,7 @@ function RuntimeSelector({
 
         {view === 'output' && translation && (
           <OutputPicker
-            targetLanguage={translation.target_language}
             instructions={translation.instructions}
-            languages={languages}
             disabled={running}
             saving={savingOutput}
             onBack={() => setView('root')}

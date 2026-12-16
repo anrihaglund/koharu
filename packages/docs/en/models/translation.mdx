@@ -1,31 +1,23 @@
 ---
 title: 'Configure translation'
-description: 'Set language, instructions, sampling, and image input.'
+description: 'Set instructions, reasoning, and image input.'
 icon: 'language'
 ---
 
-Choose output settings in the processing selector or **Settings → Translation**. Koharu captures them when a run starts; edits affect later runs. The server connection and API key are read for each request.
+Choose translation settings in the processing selector or **Settings → Pipeline**. Koharu captures them when a run starts; edits affect later runs. The server connection and API key are read for each request.
 
-## Language and instructions
+## Instructions
 
-Set the target language and concise instructions for names, terminology, tone, pronouns, formatting, or text that should remain untranslated. Instructions are saved with Koharu's settings and apply to every project; there is no per-project field. Test them on several pages and correct OCR first.
+Koharu always translates Japanese into English. Add concise instructions for names, terminology, tone, pronouns, formatting, or text that should remain untranslated. Instructions are saved with Koharu's settings and apply to every project; there is no per-project field. Test them on several pages and correct OCR first.
 
-## Generation controls
+## Reasoning and vision
 
-| Control                               | What to adjust                                           |
-| ------------------------------------- | -------------------------------------------------------- |
-| Temperature, top P, top K, min P      | Sampling and randomness                                  |
-| Repeat, frequency, presence penalties | Repetition behavior                                      |
-| Maximum output tokens                 | Response length budget                                   |
-| Reasoning                             | Additional reasoning for supported models                |
-| Vision                                | Whether a supported model receives the source page image |
+| Control   | What to adjust                                           |
+| --------- | -------------------------------------------------------- |
+| Reasoning | Additional reasoning for supported models                |
+| Vision    | Whether a supported model receives the source page image |
 
-<Tip>
-  Start with your server's defaults and change one variable at a time. High randomness tends to make
-  names and terminology less consistent.
-</Tip>
-
-Reasoning can increase latency and token use. Reasoning and vision are dropped silently for a model that does not support them; other unsupported options may be ignored or rejected by the server or model.
+Reasoning can increase latency and token use. Reasoning and vision are dropped silently for a model that does not support them.
 
 ## Text and vision inputs
 
