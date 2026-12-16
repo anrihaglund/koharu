@@ -126,6 +126,6 @@ cargo build --bin koharu
 # release installer: cargo tauri build --bundles nsis
 ```
 
-`test.bat` in the repo root (Windows) runs `cargo fmt --check`, `cargo clippy --workspace --locked -- -D warnings`, `cargo test --workspace --lib --locked` and, when `packages/` differs from upstream, the frontend lint, `tsc` and tests, then prints a summary; it changes nothing. Keep its clippy line in step with `.github/workflows/lint.yml`.
+`test.bat` in the repo root (Windows) is the full local check. It rewrites files: `cargo fmt --all`, `oxfmt` on `packages/koharu` and `packages/bridge` (never `packages/ui`) and the generated `protocol.ts` (`cargo run -p koharu-app --bin generate`; it says so when `protocol.ts` was out of date). It then checks the Tauri and `bindgen` pins, runs clippy `-D warnings`, `cargo test --workspace --tests --locked`, the wasm32 canvas build and `cargo machete` (the last two are skipped when the target or tool is missing), and the frontend lint, typechecks, `tsc` and `bun run test`. `test.bat full` adds `bun audit --prod`, `cargo audit` and `bun run build`; `nopause` skips the final pause. It never commits. Keep its cargo lines in step with `.github/workflows/lint.yml` and `test.yml`.
 
 A `.khr` file's first 16 bytes are the standard SQLite header (`SQLite format 3\0`).
