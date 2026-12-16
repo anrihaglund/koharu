@@ -150,21 +150,11 @@ impl Default for PipelineConfig {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type)]
 pub struct TranslationConfig {
     pub model: koharu_translator::ModelSelection,
     pub generation: GenerationConfig,
     pub instructions: Option<String>,
-}
-
-impl Default for TranslationConfig {
-    fn default() -> Self {
-        Self {
-            model: koharu_translator::ModelSelection::default(),
-            generation: GenerationConfig::default(),
-            instructions: None,
-        }
-    }
 }
 
 impl PipelineConfig {
@@ -362,7 +352,7 @@ mod tests {
         let document = toml::to_string(&config).unwrap();
         assert!(document.contains("[detection]\nmodel = \"koharu-layout-highres\""));
         assert!(document.contains("[processor.koharu-layout-highres]"));
-        assert!(document.contains("[translation]"));
+        assert!(document.contains("[translation.model]"));
         assert!(document.contains("model = \"hayai-ocr\""));
 
         let restored = toml::from_str::<PipelineConfig>(&document).unwrap();
