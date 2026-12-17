@@ -62,7 +62,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "registry"] }
 console = "0.16.7"
 open = "5.4.5"
-rfd = "0.17.2"
+rfd = "0.18.0"
 thiserror = "2.0.21"
 blake3 = "1.8.9"
 dunce = "1.0.5"
