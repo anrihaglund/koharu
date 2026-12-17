@@ -23,7 +23,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Crates the fork holds back on purpose (HANDOFF.md, Dependencies).
           # Matched against the crate name; edit when the pins change.
-          HELD: '^(tauri|tauri-[a-z-]+|hf-hub)$'
+          HELD: '^hf-hub$'
         run: |
           title="Dependency updates"
 
