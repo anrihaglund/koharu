@@ -44,20 +44,21 @@ fc /b "%PROTOCOL%" "%TEMP%\koharu-protocol-before.ts" >nul
 if errorlevel 1 set "PROTOCOL_CHANGED=1"
 
 rem ---- 3. dependency pins (HANDOFF.md, Dependencies) ------------------------
-rem A plain cargo update moves the Tauri crates to alpha.2/alpha.4, which breaks
-rem the Windows build; the committed lockfile must keep them on alpha.0.
+rem All Tauri crates must come from one alpha set (tauri 3.0.0-alpha.7 and its
+rem runtime alpha.6) so they share the workspace's windows 0.62.2; a half-moved
+rem set puts a second windows crate in the tree and the Windows build fails.
 cargo tree --locked --target x86_64-pc-windows-msvc -p tauri --depth 1 > "%TEMP%\koharu-tauri-tree.txt" 2>&1
-findstr /c:"tauri-runtime v3.0.0-alpha.0" "%TEMP%\koharu-tauri-tree.txt" >nul
+findstr /c:"tauri-runtime v3.0.0-alpha.6" "%TEMP%\koharu-tauri-tree.txt" >nul
 if errorlevel 1 (
     set "FAILED=!FAILED! pin-tauri"
     echo.
-    echo === pin-tauri: tauri-runtime is not on 3.0.0-alpha.0 in Cargo.lock ===
+    echo === pin-tauri: tauri-runtime is not on 3.0.0-alpha.6 in Cargo.lock ===
 )
-findstr /c:"windows v0.61.3" "%TEMP%\koharu-tauri-tree.txt" >nul
+findstr /c:"windows v0.62.2" "%TEMP%\koharu-tauri-tree.txt" >nul
 if errorlevel 1 (
     set "FAILED=!FAILED! pin-windows"
     echo.
-    echo === pin-windows: tauri no longer resolves to windows 0.61.3 ===
+    echo === pin-windows: tauri no longer resolves to windows 0.62.2 ===
 )
 rem bindgen must stay on syn 3, or the build breaks in prettyplease.
 call :run pin-syn cargo check --locked -p bindgen@0.73.2 -p cssparser-macros@0.7.1
@@ -115,7 +116,7 @@ if defined FULL (
     if errorlevel 1 (
         set "SKIPPED=!SKIPPED! build"
         echo.
-        echo === build skipped: run cargo install tauri-cli --version =3.0.0-alpha.1 --locked ===
+        echo === build skipped: run cargo install tauri-cli --version =3.0.0-alpha.7 --locked ===
     ) else (
         call :run build bun run build
     )
