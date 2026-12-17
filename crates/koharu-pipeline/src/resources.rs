@@ -56,7 +56,13 @@ impl ResourceMonitor {
         let monitor = Arc::downgrade(self);
         let device = self.device.clone();
         runtime.spawn(async move {
-            let mut system = System::new();
+            let mut system = match System::new() {
+                Ok(system) => system,
+                Err(error) => {
+                    tracing::warn!(%error, "system resource monitor unavailable");
+                    return;
+                }
+            };
             let mut vram = vram::Monitor::new(device.clone());
             let mut vram_unavailable = false;
             let pid = get_current_pid().ok();

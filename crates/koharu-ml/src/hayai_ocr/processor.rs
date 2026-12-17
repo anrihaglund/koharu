@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use fast_image_resize::{FilterType, ResizeAlg};
 use image::DynamicImage;
 use koharu_torch::{Device, Kind, Tensor};
-use tokenizers::Tokenizer as HuggingFaceTokenizer;
+use tokenizers::{DecodeOptions, Tokenizer as HuggingFaceTokenizer};
 
 use super::config::siglip2;
 
@@ -179,7 +179,6 @@ fn target_size(height: i64, width: i64, budget: i64) -> (i64, i64) {
     (scaled(scale, height), scaled(scale, width))
 }
 
-#[derive(Debug)]
 pub(super) struct Tokenizer {
     inner: HuggingFaceTokenizer,
     bos_token_id: i64,
@@ -187,9 +186,19 @@ pub(super) struct Tokenizer {
     pad_token_id: i64,
 }
 
+impl std::fmt::Debug for Tokenizer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tokenizer")
+            .field("bos_token_id", &self.bos_token_id)
+            .field("eos_token_id", &self.eos_token_id)
+            .field("pad_token_id", &self.pad_token_id)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Tokenizer {
     pub(super) fn from_file(path: &Path) -> Result<Self> {
-        let inner = HuggingFaceTokenizer::from_file(path)
+        let inner = tokenizers::from_file(path)
             .map_err(|error| anyhow::anyhow!(error.to_string()))
             .with_context(|| format!("failed to parse {}", path.display()))?;
         let id = |token: &str| -> Result<i64> {
@@ -235,7 +244,7 @@ impl Tokenizer {
             .map(u32::try_from)
             .collect::<std::result::Result<Vec<_>, _>>()?;
         self.inner
-            .decode(&token_ids, true)
+            .decode(&token_ids, &DecodeOptions::default())
             .map_err(|error| anyhow::anyhow!(error.to_string()))
     }
 }

@@ -67,10 +67,10 @@ thiserror = "2.0.21"
 blake3 = "1.8.9"
 dunce = "1.0.5"
 rayon = "1.12.0"
-# disables `esaxx_fast` feature which is conflicting with `ort`
-tokenizers = { version = "0.23.2", features = ["onig"] }
+# 1.0 dropped `onig` and `esaxx_fast`; `regex` (fancy-regex) covers the regex pre-tokenizers
+tokenizers = { version = "1.0.0", features = ["regex"] }
 strum = { version = "0.28.0", features = ["derive"] }
-sysinfo = { version = "0.39.6", features = ["system"] }
+sysinfo = { version = "0.40.5", features = ["system"] }
 rars = "0.13.4"
 zip = { version = "9.9.0", features = ["deflate"] }
 dirs = "7.0.0"
@@ -108,7 +108,7 @@ icu_properties = "2.3.0"
 icu_segmenter = "2.4.0"
 fontique = "0.11.1"
 pollster = "1.0.1"
-vello = "0.10.0"
+vello = "0.12.1"
 tauri = { version = "=3.0.0-alpha.1", default-features = false, features = [
     "compression",
     "dynamic-acl",
@@ -125,7 +125,7 @@ tauri-specta = { git = "https://github.com/koharu-rs/tauri-specta", tag = "v2.0.
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 atomicwrites = "0.4.4"
 fs4 = "1.1.0"
-parking_lot = "0.12.5"
+parking_lot = "0.13.0"
 postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 walkdir = "3.1.1"
 base64 = "0.23.1"
