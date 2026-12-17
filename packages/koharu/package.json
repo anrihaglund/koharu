@@ -16,7 +16,7 @@
     "@koharu/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-virtual": "^3.14.34",
-    "@tauri-apps/api": "3.0.0-alpha.0",
+    "@tauri-apps/api": "3.0.0-alpha.4",
     "i18next": "^26.7.2",
     "lucide-react": "^1.89.0",
     "next": "~16.4.6",
