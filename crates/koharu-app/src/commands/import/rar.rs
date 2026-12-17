@@ -96,10 +96,7 @@ mod tests {
     };
 
     use image::ImageFormat;
-    use rars::{
-        EntrySource, WriterResources,
-        rar50::{ArchiveEntry, ArchiveExtras, WriterOptions, write_streaming_archive_to},
-    };
+    use rars::{ArchiveVersion, Builder};
 
     use super::*;
 
@@ -111,24 +108,18 @@ mod tests {
             .write_to(&mut png, ImageFormat::Png)
             .expect("encode PNG");
         let png = png.into_inner();
-        let entries = [
-            ArchiveEntry::new(
-                "ComicInfo.xml",
-                EntrySource::from_bytes(&b"<ComicInfo />"[..]),
-            ),
-            ArchiveEntry::new("pages/page10.png", EntrySource::from_bytes(png.clone())),
-            ArchiveEntry::new("pages/page2.png", EntrySource::from_bytes(png.clone())),
-            ArchiveEntry::new("__MACOSX/._page3.png", EntrySource::from_bytes(png)),
-        ];
-        let mut bytes = Vec::new();
-        write_streaming_archive_to(
-            &entries,
-            WriterOptions::default(),
-            ArchiveExtras::default(),
-            &WriterResources::default(),
-            &mut bytes,
-        )
-        .expect("encode RAR fixture");
+        let mut builder = Builder::new(ArchiveVersion::Rar50).store(true);
+        for (name, data) in [
+            ("ComicInfo.xml", b"<ComicInfo />".to_vec()),
+            ("pages/page10.png", png.clone()),
+            ("pages/page2.png", png.clone()),
+            ("__MACOSX/._page3.png", png),
+        ] {
+            builder
+                .add_bytes(name.as_bytes().to_vec(), data, None, None)
+                .expect("queue RAR fixture member");
+        }
+        let bytes = builder.to_bytes().expect("encode RAR fixture");
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("clock after epoch")
