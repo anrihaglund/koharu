@@ -16,7 +16,6 @@ use crate::{
 pub(crate) const VERSION: &str = "10.0.0";
 pub(crate) const INDEX: &str = "https://stable.repo.amd.com/rocm/core/whl-next";
 
-#[cfg(target_os = "windows")]
 #[derive(Clone, Copy, strum::Display, strum::EnumIter)]
 enum Library {
     #[strum(serialize = "_rocm_sdk_core/bin/amd_comgr.dll")]
@@ -59,84 +58,11 @@ enum Library {
     MiOpen,
 }
 
-#[cfg(target_os = "linux")]
-#[derive(Clone, Copy, strum::Display, strum::EnumIter)]
-enum Library {
-    #[strum(serialize = "_rocm_sdk_core/lib/librocprofiler-register.so.0")]
-    RocProfilerRegister,
-    #[strum(serialize = "_rocm_sdk_core/lib/libamd_comgr.so.3")]
-    Comgr,
-    #[strum(serialize = "_rocm_sdk_core/lib/libhsa-runtime64.so.1")]
-    HsaRuntime,
-    #[strum(serialize = "_rocm_sdk_core/lib/libamdhip64.so.7")]
-    Hip,
-    #[strum(serialize = "_rocm_sdk_core/lib/librocprofiler-sdk.so.1")]
-    RocProfilerSdk,
-    #[strum(serialize = "_rocm_sdk_core/lib/librocprofiler-sdk-roctx.so.1")]
-    RocProfilerSdkRoctx,
-    #[strum(serialize = "_rocm_sdk_core/lib/libroctracer64.so.4")]
-    RocTracer,
-    #[strum(serialize = "_rocm_sdk_core/lib/libroctx64.so.4")]
-    RocTx,
-    #[strum(serialize = "_rocm_sdk_core/lib/libhiprtc-builtins.so.7")]
-    HipRtcBuiltins,
-    #[strum(serialize = "_rocm_sdk_core/lib/libhiprtc.so.7")]
-    HipRtc,
-    #[strum(serialize = "_rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5")]
-    Lzma,
-    #[strum(serialize = "_rocm_sdk_core/lib/host-math/lib/librocm-openblas.so.0")]
-    OpenBlas,
-    #[strum(serialize = "_rocm_sdk_core/lib/librocm_smi64.so.1")]
-    RocmSmi,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/librocroller.so.1")]
-    RocRoller,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/liborigami.so.1")]
-    Origami,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhipblaslt.so.1")]
-    HipBlasLt,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/librocblas.so.5")]
-    RocBlas,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhipblas.so.3")]
-    HipBlas,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/librocfft.so.0")]
-    RocFft,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhipfft.so.0")]
-    HipFft,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/librocrand.so.1")]
-    RocRand,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhiprand.so.1")]
-    HipRand,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/librocsolver.so.0")]
-    RocSolver,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhipsolver.so.1")]
-    HipSolver,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/librocsparse.so.1")]
-    RocSparse,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhipsparse.so.4")]
-    HipSparse,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhipsparselt.so.0")]
-    HipSparseLt,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libMIOpen.so.1")]
-    MiOpen,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/libhipdnn_backend.so")]
-    HipDnnBackend,
-    #[strum(serialize = "_rocm_sdk_libraries/lib/librccl.so.1")]
-    Rccl,
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-#[derive(Clone, Copy, strum::Display, strum::EnumIter)]
-enum Library {
-    Unsupported,
-}
-
 pub(crate) fn wheel_platform() -> Result<&'static str> {
     if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
         Ok("win_amd64")
-    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        Ok("linux_x86_64")
     } else {
-        anyhow::bail!("ROCm packages support only Windows and Linux x86_64")
+        anyhow::bail!("ROCm packages support only Windows x86_64")
     }
 }
 
@@ -151,15 +77,8 @@ impl Rocm {
         struct Properties([u8; 64 * 1024]);
 
         let root = self.install().await?;
-        let path = if cfg!(target_os = "windows") {
-            root.join("_rocm_sdk_core/bin/amdhip64_7.dll")
-        } else if cfg!(target_os = "linux") {
-            root.join("_rocm_sdk_core/lib/libamdhip64.so.7")
-        } else {
-            anyhow::bail!("ROCm packages support only Windows and Linux")
-        };
+        let path = root.join("_rocm_sdk_core/bin/amdhip64_7.dll");
 
-        #[cfg(target_os = "windows")]
         let library: libloading::Library = unsafe {
             libloading::os::windows::Library::load_with_flags(
                 &path,
@@ -168,8 +87,6 @@ impl Rocm {
             )?
             .into()
         };
-        #[cfg(not(target_os = "windows"))]
-        let library = unsafe { libloading::Library::new(&path)? };
 
         let get_device_count = unsafe { *library.get::<GetDeviceCount>(b"hipGetDeviceCount\0")? };
         let get_device_properties =
@@ -267,9 +184,6 @@ impl RuntimePackage for Rocm {
 
     async fn activate(self) -> Result<()> {
         let root = self.install().await?;
-        if !cfg!(any(target_os = "windows", target_os = "linux")) {
-            anyhow::bail!("ROCm packages support only Windows and Linux")
-        }
         for library in Library::iter() {
             loader::load(root.join(library.to_string()), true)?;
         }

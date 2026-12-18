@@ -8,11 +8,11 @@ Koharu downloads the native libraries and model files needed by the features you
 
 ## Device selection
 
-Startup chooses a shared ML device from the available backends: Metal on Apple silicon, then CUDA, ROCm/HIP, Vulkan, or CPU where supported. A device is selected only when the Torch runtime publishes a package for it, so the operating system, driver, and model backend must all support the selected path.
+Startup chooses a shared ML device from the available backends: CUDA, ROCm/HIP, Vulkan, or CPU. A device is selected only when the Torch runtime publishes a package for it, so the operating system, driver, and model backend must all support the selected path.
 
 <Tabs>
   <Tab title='NVIDIA'>
-    CUDA 13.3 support is available on Windows and Linux. Koharu selects a CUDA device only when the
+    CUDA 13.3 support is available on Windows. Koharu selects a CUDA device only when the
     driver reports CUDA 13.3 or newer and the GPU has compute capability 7.5 or newer, which means a
     Turing-class or newer GPU with an R610-series or newer driver. See NVIDIA's [driver and
     architecture
@@ -25,9 +25,6 @@ Startup chooses a shared ML device from the available backends: Metal on Apple s
     automatically. Check AMD's [compatibility
     matrix](https://rocm.docs.amd.com/en/docs-10.0.0/compatibility/compatibility-matrix.html) for
     platform requirements.
-  </Tab>
-  <Tab title='Apple silicon'>
-    Koharu uses Metal for supported local inference on Apple-silicon macOS.
   </Tab>
   <Tab title='Vulkan and CPU'>
     Torch has no Vulkan build, so detection, OCR, and LaMa run on CPU on a
@@ -49,7 +46,7 @@ Startup chooses a shared ML device from the available backends: Metal on Apple s
 | Torch and backend runtime packages                        | When their runtime is initialized       |
 | Pinned or versioned model weights                         | On first use of the selected processor  |
 
-On macOS and Linux, packages live under the operating system cache directory in `koharu/packages`. On Windows, they live in the `store` directory inside Koharu's installation directory. Projects live under `Documents/Koharu`; settings live in `~/.koharu/config.toml`. See [data locations](/en/reference/data).
+Packages live in the `store` directory inside Koharu's installation directory. Projects live under `Documents/Koharu`; settings live in `~/.koharu/config.toml`. See [data locations](/en/reference/data).
 
 Downloads are staged before being published to the cache. Retry an interrupted download on the next launch or model use.
 

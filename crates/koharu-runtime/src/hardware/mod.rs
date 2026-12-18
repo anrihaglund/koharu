@@ -6,7 +6,7 @@ pub(crate) use hip::Target;
 
 use std::{cmp::Reverse, sync::OnceLock};
 
-use crate::{Backend, Device, DeviceType};
+use crate::{Backend, Device};
 
 /// Accelerator capabilities and their process-wide selection priority.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -25,31 +25,22 @@ impl Hardware {
 
     fn probe() -> Self {
         let mut devices = Vec::new();
-        if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        devices.extend(cuda::probe());
+        devices.extend(hip::probe());
+        if vulkan::probe() {
             devices.push(Device {
-                description: "Metal".to_owned(),
-                device_type: DeviceType::IntegratedGpu,
-                ..Device::metal(0)
+                description: "Vulkan".to_owned(),
+                ..Device::vulkan(0)
             });
-        } else if cfg!(any(target_os = "linux", target_os = "windows")) {
-            devices.extend(cuda::probe());
-            devices.extend(hip::probe());
-            if vulkan::probe() {
-                devices.push(Device {
-                    description: "Vulkan".to_owned(),
-                    ..Device::vulkan(0)
-                });
-            }
         }
 
         let mut candidates = devices
             .iter()
             .enumerate()
             .filter_map(|(position, device)| {
-                // Lower categories are preferred: Metal or discrete CUDA, discrete
-                // ROCm, integrated CUDA, integrated ROCm, then Vulkan.
+                // Lower categories are preferred: discrete CUDA, discrete ROCm,
+                // integrated CUDA, integrated ROCm, then Vulkan.
                 let category = match (&device.backend, device.is_integrated()) {
-                    (Backend::Metal, _) => 0,
                     (Backend::Cuda, false) => 0,
                     (Backend::Rocm, false) => 1,
                     (Backend::Cuda, true) => 2,
@@ -121,10 +112,5 @@ impl Hardware {
     #[must_use]
     pub fn supports_vulkan(&self) -> bool {
         matches!(self.device(), Some(device) if device.backend == Backend::Vulkan)
-    }
-
-    #[must_use]
-    pub fn supports_metal(&self) -> bool {
-        matches!(self.device(), Some(device) if device.backend == Backend::Metal)
     }
 }

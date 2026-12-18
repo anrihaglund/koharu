@@ -12,8 +12,8 @@
     "docs": "bun run --filter @koharu/docs dev",
     "lint": "bun run --filter '@koharu/*' lint",
     "test": "bun run --filter @koharu/app test",
-    "format": "oxfmt packages tests package.json .oxfmtrc.json .vscode",
-    "check": "oxfmt --check packages tests package.json .oxfmtrc.json .vscode"
+    "format": "oxfmt packages package.json .oxfmtrc.json .vscode",
+    "check": "oxfmt --check packages package.json .oxfmtrc.json .vscode"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
@@ -21,7 +21,6 @@
     "git-cliff": "^2.14.2",
     "kill-port": "^2.0.1",
     "oxfmt": "^0.83.0",
-    "playwright": "1.66.0",
     "typescript": "^7.0.2"
   },
   "overrides": {

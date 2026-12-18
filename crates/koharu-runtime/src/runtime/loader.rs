@@ -23,10 +23,3 @@ unsafe fn open(path: &Path, _global: bool) -> Result<libloading::Library, libloa
         .map(Into::into)
     }
 }
-
-#[cfg(not(windows))]
-unsafe fn open(path: &Path, global: bool) -> Result<libloading::Library, libloading::Error> {
-    use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_LAZY, RTLD_LOCAL};
-    let visibility = if global { RTLD_GLOBAL } else { RTLD_LOCAL };
-    unsafe { Library::open(Some(path), RTLD_LAZY | visibility).map(Into::into) }
-}

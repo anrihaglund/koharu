@@ -11,8 +11,6 @@ pub enum Backend {
     Rocm,
     #[strum(serialize = "Vulkan")]
     Vulkan,
-    #[strum(serialize = "MTL")]
-    Metal,
     #[strum(transparent)]
     Other(String),
 }
@@ -72,11 +70,6 @@ impl Device {
     #[must_use]
     pub fn vulkan(index: usize) -> Self {
         Self::gpu(Backend::Vulkan, index)
-    }
-
-    #[must_use]
-    pub fn metal(index: usize) -> Self {
-        Self::gpu(Backend::Metal, index)
     }
 
     fn gpu(backend: Backend, index: usize) -> Self {

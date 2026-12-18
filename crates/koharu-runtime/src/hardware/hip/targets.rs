@@ -18,18 +18,6 @@
 )]
 #[strum(serialize_all = "lowercase")]
 pub(crate) enum Target {
-    #[cfg(target_os = "linux")]
-    #[strum(props(version = 90_008, integrated = false))]
-    Gfx908,
-    #[cfg(target_os = "linux")]
-    #[strum(props(version = 90_010, integrated = false))]
-    Gfx90a,
-    #[cfg(target_os = "linux")]
-    #[strum(props(version = 90_402, integrated = false))]
-    Gfx942,
-    #[cfg(target_os = "linux")]
-    #[strum(props(version = 90_500, integrated = false))]
-    Gfx950,
     #[strum(props(version = 100_100, integrated = false))]
     Gfx1010,
     #[strum(props(version = 100_101, integrated = false))]
