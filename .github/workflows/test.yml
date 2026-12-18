@@ -14,23 +14,8 @@ env:
 jobs:
   rust:
     name: Rust
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
-      - run: |
-          sudo apt update
-          sudo apt install --no-install-recommends \
-            libgtk-4-dev \
-            build-essential \
-            curl \
-            wget \
-            file \
-            libxdo-dev \
-            libssl-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            fonts-noto-cjk \
-            dbus-x11 \
-            gnome-keyring
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - name: Run headless Rust tests
