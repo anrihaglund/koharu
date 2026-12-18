@@ -1,7 +1,6 @@
 use keyring_core::Entry;
 use secrecy::{SecretBox, zeroize::Zeroize};
 use serde::{Deserialize, Serialize, Serializer};
-use std::sync::LazyLock;
 
 pub use secrecy::{ExposeSecret, SerializableSecret};
 
@@ -58,17 +57,6 @@ impl SerializableSecret for SecretValue {}
 
 const SERVICE: &str = "koharu";
 
-static CREDENTIAL_STORE: LazyLock<Result<(), String>> = LazyLock::new(|| {
-    #[cfg(target_os = "linux")]
-    {
-        linux_keyutils_keyring_store::Store::new()
-            .map(|store| keyring_core::set_default_store(store))
-            .map_err(|error| error.to_string())
-    }
-    #[cfg(not(target_os = "linux"))]
-    Ok(())
-});
-
 /// Load a Koharu secret by key, returning `None` when no credential exists.
 pub fn get(key: &str) -> anyhow::Result<Option<SecretString>> {
     let entry = entry(key)?;
@@ -94,13 +82,5 @@ pub fn delete(key: &str) -> anyhow::Result<()> {
 }
 
 fn entry(key: &str) -> anyhow::Result<Entry> {
-    match &*CREDENTIAL_STORE {
-        Ok(()) => {}
-        Err(error) => anyhow::bail!("failed to initialize Linux Keyutils: {error}"),
-    }
-    #[cfg(target_os = "linux")]
-    let entry = Entry::new(SERVICE, key)?;
-    #[cfg(not(target_os = "linux"))]
-    let entry = keyring::Entry::new(SERVICE, key)?.inner;
-    Ok(entry)
+    Ok(keyring::Entry::new(SERVICE, key)?.inner)
 }

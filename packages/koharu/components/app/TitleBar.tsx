@@ -5,7 +5,7 @@ import Image from 'next/image'
 import type { ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useMacOS, WindowControls } from '@/components/app/WindowChrome'
+import { WindowControls } from '@/components/app/WindowChrome'
 import { call } from '@/lib/backend'
 import { useCommand, useImportPages, usePage, usePages, useProject } from '@/lib/queries'
 import { useKoharuStore } from '@/lib/store'
@@ -25,7 +25,6 @@ import { cn } from '@koharu/ui/lib/utils'
 
 export function TitleBar() {
   const { t } = useTranslation()
-  const macOS = useMacOS()
   const project = useProject().data
   const pagesQuery = usePages(Boolean(project))
   const pageQuery = usePage(Boolean(project))
@@ -46,21 +45,17 @@ export function TitleBar() {
       data-tauri-drag-region='deep'
       className='relative flex h-10 shrink-0 items-center border-b border-border/80 bg-[var(--surface-panel)] text-[12px]'
     >
-      {macOS ? (
-        <div className='w-[84px] shrink-0' />
-      ) : (
-        <div className='relative z-10 flex h-full w-10 shrink-0 items-center justify-center rounded-br-lg'>
-          <Image
-            className='pointer-events-none'
-            src='/icon.png'
-            alt='Koharu'
-            width={17}
-            height={17}
-            draggable={false}
-            priority
-          />
-        </div>
-      )}
+      <div className='relative z-10 flex h-full w-10 shrink-0 items-center justify-center rounded-br-lg'>
+        <Image
+          className='pointer-events-none'
+          src='/icon.png'
+          alt='Koharu'
+          width={17}
+          height={17}
+          draggable={false}
+          priority
+        />
+      </div>
       {project && (
         <Menubar className='relative z-10 h-full shrink-0 gap-0 border-0 bg-transparent p-0 shadow-none'>
           <MenubarMenu>
@@ -138,7 +133,7 @@ export function TitleBar() {
         )}
       </div>
 
-      {!macOS && <WindowControls />}
+      <WindowControls />
     </header>
   )
 }

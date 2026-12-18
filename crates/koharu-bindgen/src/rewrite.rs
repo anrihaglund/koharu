@@ -91,13 +91,7 @@ fn loader_tokens(library_names: &[String]) -> TokenStream {
             ::std::sync::OnceLock::new();
 
         fn __koharu_bindgen_library_file_name(library_name: &str) -> ::std::string::String {
-            if cfg!(target_os = "windows") {
-                ::std::format!("{library_name}.dll")
-            } else if cfg!(target_os = "macos") {
-                ::std::format!("lib{library_name}.dylib")
-            } else {
-                ::std::format!("lib{library_name}.so")
-            }
+            ::std::format!("{library_name}.dll")
         }
 
         fn __koharu_bindgen_bundled_library_paths(
@@ -112,10 +106,6 @@ fn loader_tokens(library_names: &[String]) -> TokenStream {
             };
 
             let mut paths = ::std::vec::Vec::new();
-            #[cfg(target_os = "macos")]
-            if let Some(contents) = directory.parent() {
-                paths.push(contents.join("Frameworks").join(library_file_name));
-            }
             paths.push(directory.join(library_file_name));
             paths
         }
@@ -127,27 +117,6 @@ fn loader_tokens(library_names: &[String]) -> TokenStream {
             ::libloading::os::windows::Library::open_already_loaded(library_file_name)
                 .ok()
                 .map(::std::convert::Into::into)
-        }
-
-        #[cfg(target_os = "linux")]
-        fn __koharu_bindgen_already_loaded_library(
-            library_file_name: &str,
-        ) -> ::std::option::Option<::libloading::Library> {
-            unsafe {
-                ::libloading::os::unix::Library::open(
-                    Some(library_file_name),
-                    ::libloading::os::unix::RTLD_LAZY | ::libc::RTLD_NOLOAD,
-                )
-            }
-            .ok()
-            .map(::std::convert::Into::into)
-        }
-
-        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-        fn __koharu_bindgen_already_loaded_library(
-            _library_file_name: &str,
-        ) -> ::std::option::Option<::libloading::Library> {
-            None
         }
 
         unsafe fn __koharu_bindgen_open_library(

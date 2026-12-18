@@ -4048,7 +4048,6 @@ checksum = "2270074a3d26bcac93c1dc5d2845eb4c089e8d761ccf6e0ea266a16004640627"
 dependencies = [
  "apple-native-keyring-store",
  "keyring-core",
- "linux-keyutils-keyring-store",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
 ]
@@ -4335,7 +4334,6 @@ dependencies = [
  "futures",
  "hf-hub",
  "koharu-config",
- "libc",
  "libloading 0.9.1",
  "petgraph",
  "reqwest",
@@ -4381,7 +4379,6 @@ dependencies = [
  "anyhow",
  "keyring",
  "keyring-core",
- "linux-keyutils-keyring-store",
  "secrecy",
  "serde",
 ]
@@ -4429,7 +4426,6 @@ version = "0.83.5"
 dependencies = [
  "anyhow",
  "koharu-bindgen",
- "libc",
  "libloading 0.9.1",
 ]
 
@@ -4592,26 +4588,6 @@ name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91d3c7928816ab9ebef4682f0ade7e64c74f0ecd50428cef4eeaa5aa62155307"
-
-[[package]]
-name = "linux-keyutils"
-version = "0.2.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4d249d0a1e4ca042bc7e1689de82ce7b9756cbea5e75a079e5b3093932816d7"
-dependencies = [
- "bitflags",
- "libc",
-]
-
-[[package]]
-name = "linux-keyutils-keyring-store"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39fbed79f71dc21eb21d3d07c0e908a3c58ff9a1fdbf5cf44230fb3deb6d994b"
-dependencies = [
- "keyring-core",
- "linux-keyutils",
-]
 
 [[package]]
 name = "linux-raw-sys"

@@ -68,83 +68,37 @@ Start Koharu from a terminal to enable logging for that process. A terminal runs
   process.
 </Warning>
 
-<Tabs>
-  <Tab title="Windows">
-    <Steps>
-      <Step title="Open PowerShell">
-        Open Start, search for **PowerShell**, and launch **Windows PowerShell**. Windows Terminal also works with a PowerShell tab. Use PowerShell rather than Command Prompt.
-      </Step>
-      <Step title="Start Koharu">
-        Paste the command with `Ctrl+V` or right-click, then press Enter. Do not paste the `PS C:\Users\YourName>` prompt.
+<Steps>
+  <Step title="Open PowerShell">
+    Open Start, search for **PowerShell**, and launch **Windows PowerShell**. Windows Terminal also works with a PowerShell tab. Use PowerShell rather than Command Prompt.
+  </Step>
+  <Step title="Start Koharu">
+    Paste the command with `Ctrl+V` or right-click, then press Enter. Do not paste the `PS C:\Users\YourName>` prompt.
 
-        ```powershell
-        $env:RUST_LOG="debug"; koharu.exe
-        ```
-      </Step>
-      <Step title="Use a full path if needed">
-        If `koharu.exe` is not recognized, search for Koharu in Start, right-click **Open file location**, then open the shortcut's **Properties** and copy **Target**. Replace the example below with that path, keeping `&` and the quotes.
-
-        ```powershell
-        $env:RUST_LOG="debug"; & "C:\path\to\koharu.exe"
-        ```
-      </Step>
-    </Steps>
-
-    The environment setting lasts only in this PowerShell window. Closing it clears the setting.
-
-  </Tab>
-  <Tab title="macOS">
-    Press `Command+Space`, search for **Terminal**, and press Return. Paste with `Command+V`, then press Return:
-
-    ```bash
-    RUST_LOG=debug koharu
+    ```powershell
+    $env:RUST_LOG="debug"; koharu.exe
     ```
+  </Step>
+  <Step title="Use a full path if needed">
+    If `koharu.exe` is not recognized, search for Koharu in Start, right-click **Open file location**, then open the shortcut's **Properties** and copy **Target**. Replace the example below with that path, keeping `&` and the quotes.
 
-    If the command is not found, launch the app from its installed path:
-
-    ```bash
-    RUST_LOG=debug /Applications/koharu.app/Contents/MacOS/koharu
+    ```powershell
+    $env:RUST_LOG="debug"; & "C:\path\to\koharu.exe"
     ```
+  </Step>
+</Steps>
 
-    If that path does not exist, check the app's location in Finder and substitute its actual path.
-
-  </Tab>
-  <Tab title="Linux">
-    Search the application menu for **Terminal**, or try `Ctrl+Alt+T`. Paste with `Ctrl+Shift+V`, then press Enter:
-
-    ```bash
-    RUST_LOG=debug koharu
-    ```
-
-    If the command is not found, try the Debian/RPM package location:
-
-    ```bash
-    RUST_LOG=debug /usr/bin/koharu
-    ```
-
-    If that file is missing, check or reinstall the package for your distribution.
-
-  </Tab>
-</Tabs>
+The environment setting lasts only in this PowerShell window. Closing it clears the setting.
 
 Reproduce the problem with this copy of Koharu. The terminal may remain busy until the app closes; keep the complete surrounding output, not just the last error. Close Koharu normally afterward, or press `Ctrl+C` once in the terminal if the launched process is frozen.
 
 ## Save a log file
 
-In a new terminal, run the command for your platform, reproduce the problem, and close Koharu. The log is written to your home directory. Substitute the full executable path if the short command was unavailable.
+In a new PowerShell window, run the command, reproduce the problem, and close Koharu. The log is written to your home directory. Substitute the full executable path if the short command was unavailable.
 
-<Tabs>
-  <Tab title="Windows">
-    ```powershell
-    $env:RUST_LOG="debug"; koharu.exe *>&1 | Tee-Object -FilePath "$HOME\koharu-debug.log"
-    ```
-  </Tab>
-  <Tab title="macOS and Linux">
-    ```bash
-    RUST_LOG=debug koharu 2>&1 | tee "$HOME/koharu-debug.log"
-    ```
-  </Tab>
-</Tabs>
+```powershell
+$env:RUST_LOG="debug"; koharu.exe *>&1 | Tee-Object -FilePath "$HOME\koharu-debug.log"
+```
 
 Before sharing, replace credentials, private filenames, and private page text with `[removed]`, keeping surrounding diagnostics. Include your OS, Koharu version, intended action, reproduction steps, and approximate error time.
 

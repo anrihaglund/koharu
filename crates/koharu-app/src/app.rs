@@ -65,14 +65,6 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
         // default one, so a dev build points CEF at its own cache directory.
         .global_preference("devtools.remote_debugging.allowed", true)
         .root_cache_path(std::env::temp_dir().join("koharu-dev-cef"));
-    #[cfg(target_os = "linux")]
-    let cef = cef
-        .enable_features(["Vulkan", "VulkanFromANGLE"])
-        .command_line_args([
-            ("--enable-unsafe-webgpu", None),
-            ("use-angle", Some("vulkan")),
-            ("--ozone-platform", Some("x11")),
-        ]);
     tauri::Builder::<CefRuntime>::new()
         .runtime(cef)
         .plugin(

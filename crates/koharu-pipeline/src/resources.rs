@@ -87,11 +87,8 @@ impl ResourceMonitor {
                 }
                 host_refresh_tick = (host_refresh_tick + 1) % 5;
                 let process = pid.and_then(|pid| system.process(pid));
-                let system_memory = vram::SystemMemory {
-                    total_bytes: system.total_memory(),
-                    used_bytes: system.used_memory(),
-                };
-                let devices = match vram.sample(system_memory) {
+                let system_memory_bytes = system.total_memory();
+                let devices = match vram.sample() {
                     Ok(devices) => {
                         vram_unavailable = false;
                         devices
@@ -106,7 +103,7 @@ impl ResourceMonitor {
                 };
                 monitor.changed.send_replace(ResourceSnapshot {
                     process_memory_bytes: process.map_or(0, sysinfo::Process::memory),
-                    system_memory_bytes: system_memory.total_bytes,
+                    system_memory_bytes,
                     process_cpu_percent: process.map_or(0.0, sysinfo::Process::cpu_usage)
                         / logical_processors,
                     devices,

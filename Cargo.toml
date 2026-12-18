@@ -130,9 +130,8 @@ walkdir = "3.1.1"
 base64 = "0.23.1"
 unicode-bidi = "0.3.18"
 criterion = { version = "0.8.2", features = ["html_reports"] }
-keyring = { version = "4.2.0", features = ["linux-keyutils-keyring-store"] }
+keyring = "4.2.0"
 keyring-core = "1.0.0"
-linux-keyutils-keyring-store = "1.0.0"
 fast-glob = "1.1.1"
 tar = "0.4.46"
 bytes = "1.12.2"
