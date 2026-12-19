@@ -50,7 +50,7 @@ Storage is domain-agnostic. It saves an opaque complete scene payload into one t
 
 Opening selects the newest valid state and can fall back to the other slot if the newer one is corrupt. Blob reads may use read-only memory mapping without exposing that detail to scene consumers.
 
-Storage and scene expose a garbage-collection routine that preserves blobs referenced by both valid disk states and live scene scopes, including undo history. The application does not call it yet, so unreferenced blobs remain on disk.
+Storage and scene expose a garbage-collection routine that preserves blobs referenced by both valid disk states and live scene scopes, including undo history. The application collects when a project opens and closes, compacting the file each time, and the scene session collects in place after it trims its undo history. Collection never runs inside a save.
 
 ## Keep application ownership separate
 
