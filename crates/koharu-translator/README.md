@@ -1,12 +1,11 @@
 # Koharu Translator
 
 koharu-translator provides one segment-preserving translation interface for
-local GGUF models and OpenAI-compatible servers.
+OpenAI-compatible servers, the only provider in this build.
 
-Model metadata is provider-neutral: each model has a stable provider ID, a
-display name, and (for local models) selectable GGUF quantizations. Every
-provider module owns its connection config, defaults, request mapping, and
-model catalog or discovery.
+Model metadata is provider-neutral: each model has a stable provider ID and a
+display name. Every provider module owns its connection config, defaults,
+request mapping, and model discovery.
 
 The crate owns only provider connectivity. Provider settings such as base URLs
 are persisted under `[providers]`; credentials remain in the platform keychain.
@@ -16,5 +15,4 @@ configuration of its translation processor.
 
 `Translator` is an execution engine. A caller supplies a `ModelSelection`,
 `GenerationConfig`, and `TranslationRequest` for each operation. The engine
-keeps the selected local model resident when possible and reads live provider
-connection settings without owning workflow configuration.
+reads live provider connection settings without owning workflow configuration.
