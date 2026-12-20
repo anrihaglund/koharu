@@ -4,6 +4,7 @@ use tokio::sync::OnceCell;
 
 mod backend;
 mod image;
+mod nn;
 
 pub mod hayai_ocr;
 pub mod koharu_layout_highres;

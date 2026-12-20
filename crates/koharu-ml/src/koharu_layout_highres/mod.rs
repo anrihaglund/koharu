@@ -85,7 +85,7 @@ impl KoharuLayoutHighres {
         let config: Config = serde_json::from_slice(&std::fs::read(&config_path)?)?;
         let processor = ImageProcessor::new(&config)?;
 
-        let mut model = Model::new(device);
+        let mut model = Model::new(device, crate::backend::precision(device))?;
         model
             .load(&weights_path)
             .with_context(|| format!("failed to load {}", weights_path.display()))?;
@@ -110,9 +110,9 @@ impl KoharuLayoutHighres {
             bubble: options.bubble.unwrap_or(self.thresholds.bubble),
             panel: options.panel.unwrap_or(self.thresholds.panel),
         };
-        let mut detections = koharu_torch::no_grad(|| {
+        let mut detections = koharu_torch::inference_mode(|| {
             let pixel_values = self.processor.preprocess(image, self.device)?;
-            let output = self.model.forward(&pixel_values);
+            let output = self.model.forward(&pixel_values)?;
             self.processor
                 .postprocess(&output, image.width(), image.height(), thresholds)
         })?;
@@ -178,7 +178,7 @@ mod tests {
             .iter()
             .max_by(|left, right| left.score.total_cmp(&right.score))
             .expect("a bubble");
-        // This fork runs BF16 on capable CUDA (set_precision), unlike the F32
+        // This fork runs BF16 on capable CUDA (`backend::precision`), unlike the F32
         // reference upstream captured: the near-tied bubbles rank differently and
         // masks quantize coarser, so the reference values are this fork's own
         // BF16 output. The F32 path reproduces upstream's values exactly

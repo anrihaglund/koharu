@@ -5,9 +5,6 @@
 //! visual and textual prefix, with every encoder depth fused into its visual
 //! tokens, block-causal attention, and 2D multimodal RoPE.
 //!
-//! Ported from upstream Koharu's `hayai_ocr` onto this fork's koharu-torch
-//! API (operator arithmetic, infallible wrappers, strict `nn::Init`).
-//!
 //! Upstream:
 //! https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova/tree/b00317ed69fccee5f787187d913fcf8a96f37f65
 
@@ -67,7 +64,12 @@ impl HayaiOcr {
         );
         let processor = ImageProcessor::new(device);
 
-        let mut model = Model::new(&config, &tokenizer, device);
+        let mut model = Model::new(
+            &config,
+            &tokenizer,
+            device,
+            crate::backend::precision(device),
+        )?;
         model
             .load(&weights_path)
             .context("failed to load Hayai OCR's weights")?;
@@ -84,7 +86,7 @@ impl HayaiOcr {
         if images.is_empty() {
             return Ok(Vec::new());
         }
-        koharu_torch::no_grad(|| {
+        koharu_torch::inference_mode(|| {
             let inputs = images
                 .iter()
                 .map(|image| self.processor.preprocess(image))

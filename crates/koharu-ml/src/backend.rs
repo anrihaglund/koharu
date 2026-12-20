@@ -1,14 +1,6 @@
 use anyhow::{Result, bail};
 use koharu_runtime::{Backend, Device, Hardware};
-use koharu_torch::{Cuda, Kind, nn};
-use std::sync::OnceLock;
-
-/// `c10::cuda::set_device`, resolved once from the libtorch the runtime store
-/// ships. The prebuilt `koharu-torch` shim predates the aten FFI, so the
-/// symbol comes from `c10_cuda.dll` itself; the pinned torch version keeps
-/// the mangled name stable, and a missing symbol fails open with a warning.
-type SetDevice = unsafe extern "system" fn(i8, bool);
-static SET_DEVICE: OnceLock<Result<SetDevice, String>> = OnceLock::new();
+use koharu_torch::{Cuda, Kind};
 
 /// Makes the CUDA device the calling thread's current one, which libtorch
 /// reads where an operation doesn't take the device from its tensors:
@@ -26,19 +18,8 @@ pub fn make_current(device: &Device) {
         );
         return;
     }
-    match SET_DEVICE.get_or_init(|| {
-        // c10_cuda.dll is already in the process once torch is loaded, so
-        // loading it by name resolves the loaded module rather than a path.
-        let library = unsafe { libloading::Library::new("c10_cuda.dll") }
-            .map_err(|error| format!("c10_cuda.dll is not loaded: {error}"));
-        library.and_then(|library| {
-            unsafe { library.get::<SetDevice>(b"?set_device@cuda@c10@@YAXC_N@Z") }
-                .map(|symbol| *symbol)
-                .map_err(|error| format!("c10_cuda.dll does not export set_device: {error}"))
-        })
-    }) {
-        Ok(set_device) => unsafe { set_device(device.index as i8, false) },
-        Err(error) => tracing::warn!(%error, "libtorch's current device was not set"),
+    if let Err(error) = Cuda::set_device(device.index as i64) {
+        tracing::warn!(%error, "libtorch's current device was not set");
     }
 }
 
@@ -56,11 +37,8 @@ impl TryIntoDevice<koharu_torch::Device> for Device {
                 Cuda::set_user_enabled_cudnn(matches!(&self.backend, Backend::Cuda));
                 Ok(koharu_torch::Device::Cuda(self.index))
             }
-            Backend::Vulkan if self.index == 0 => Ok(if koharu_torch::utils::has_vulkan() {
-                koharu_torch::Device::Vulkan
-            } else {
-                koharu_torch::Device::Cpu
-            }),
+            // libtorch has no Vulkan build, so the runtime installs its CPU one.
+            Backend::Vulkan if self.index == 0 => Ok(koharu_torch::Device::Cpu),
             Backend::Vulkan => {
                 bail!(
                     "Torch cannot address {} device index {}",
@@ -76,7 +54,9 @@ impl TryIntoDevice<koharu_torch::Device> for Device {
     }
 }
 
-pub(crate) fn set_precision(var_store: &mut nn::VarStore) {
+/// The precision a model runs in on `device`: BF16 where the GPU computes in
+/// it, F32 elsewhere.
+pub(crate) fn precision(device: koharu_torch::Device) -> Kind {
     let hardware = Hardware::discover();
     let device_supports_bfloat16 = hardware
         .device()
@@ -87,18 +67,10 @@ pub(crate) fn set_precision(var_store: &mut nn::VarStore) {
                 .is_some_and(|target| target.starts_with("gfx11") || target.starts_with("gfx12")),
             Backend::Cpu | Backend::Vulkan | Backend::Other(_) => false,
         });
-    let use_bfloat16 =
-        matches!(var_store.device(), koharu_torch::Device::Cuda(_)) && device_supports_bfloat16;
 
-    if var_store.is_empty() {
-        var_store.set_kind(if use_bfloat16 {
-            Kind::BFloat16
-        } else {
-            Kind::Float
-        });
-    } else if use_bfloat16 {
-        var_store.bfloat16();
+    if matches!(device, koharu_torch::Device::Cuda(_)) && device_supports_bfloat16 {
+        Kind::BFloat16
     } else {
-        var_store.float();
+        Kind::Float
     }
 }
