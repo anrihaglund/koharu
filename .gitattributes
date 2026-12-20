@@ -1,2 +1,6 @@
 # test.bat needs CRLF line endings on Windows (cmd mis-reads labels in LF-only files).
 *.bat text eol=crlf
+
+# Copied verbatim from the koharu-rs/torch shim release and libtorch; bindgen
+# reads them at build time. Vendored, so GitHub leaves them out of the language bar.
+crates/koharu-torch-sys/include/** linguist-vendored
