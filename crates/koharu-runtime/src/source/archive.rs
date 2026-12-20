@@ -60,4 +60,15 @@ mod tests {
         assert!(selected(Path::new("bin/runtime.dll"), &["**/*.dll"]));
         assert!(!selected(Path::new("bin/runtime.so"), &["**/*.dll"]));
     }
+
+    #[test]
+    fn libtorch_archives_select_their_libraries_and_aotriton_kernels() {
+        let patterns = &["**/*.dll", "**/aotriton.images/**"];
+        assert!(selected(Path::new("./torch_hip.dll"), patterns));
+        assert!(selected(
+            Path::new("./aotriton.images/amd-gfx11xx/flash/attn_fwd.hsaco"),
+            patterns
+        ));
+        assert!(!selected(Path::new("./include/torch/torch.h"), patterns));
+    }
 }
