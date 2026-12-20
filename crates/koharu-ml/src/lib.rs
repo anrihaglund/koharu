@@ -10,7 +10,7 @@ pub mod hayai_ocr;
 pub mod koharu_layout_highres;
 pub mod lama;
 
-pub use backend::make_current;
+pub use backend::{empty_cache, make_current};
 pub use koharu_runtime::{Backend, Device, DeviceType};
 pub use koharu_torch as torch;
 

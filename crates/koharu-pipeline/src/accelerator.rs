@@ -1,8 +1,9 @@
 use std::{sync::Arc, time::Duration};
 
-use crate::{Stage, resources::ResourceMonitor, stages::Stages};
+use crate::{Stage, cache, resources::ResourceMonitor, stages::Stages};
 
 pub(crate) struct AcceleratorGate {
+    device: koharu_ml::Device,
     resources: Arc<ResourceMonitor>,
     lane: Option<Arc<tokio::sync::Semaphore>>,
 }
@@ -16,6 +17,7 @@ impl AcceleratorGate {
         let accelerated = device.backend != koharu_ml::Backend::Cpu
             && device.device_type != koharu_ml::DeviceType::Cpu;
         Self {
+            device: device.clone(),
             resources,
             // Heterogeneous CUDA model pairs took 2.5-4x longer together than
             // back-to-back on the target workload. Keep accelerator work
@@ -42,7 +44,10 @@ impl AcceleratorGate {
             return permit;
         }
         if unload_other_models(stage, stages) {
+            // Their memory is libtorch's cache's until it is emptied, so no
+            // change would show in the resources before.
             let mut changed = self.resources.subscribe();
+            cache::empty(&self.device).await;
             let _ = tokio::time::timeout(Duration::from_millis(600), changed.changed()).await;
         }
         permit

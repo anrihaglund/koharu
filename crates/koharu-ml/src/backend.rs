@@ -23,6 +23,21 @@ pub fn make_current(device: &Device) {
     }
 }
 
+/// Gives `device` what libtorch's caching allocator keeps of the tensors
+/// freed since: it holds them for its own next allocations, and the device
+/// counts them as used. It does nothing before the runtime has loaded libtorch,
+/// as there is no libtorch to ask, and on the CPU. Fails open.
+pub fn empty_cache(device: &Device) {
+    if !crate::READY.initialized() {
+        return;
+    }
+    // Empties the calling thread's current device.
+    make_current(device);
+    if let Err(error) = koharu_torch::empty_cache() {
+        tracing::warn!(%error, "libtorch's cache wasn't emptied");
+    }
+}
+
 pub(crate) trait TryIntoDevice<T> {
     fn try_into_device(self) -> Result<T>;
 }

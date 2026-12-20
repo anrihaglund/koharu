@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicUsize};
 
 use anyhow::{Context as _, Result};
 use arc_swap::ArcSwap;
@@ -6,7 +6,7 @@ use koharu_config::Config;
 use koharu_scene::Snapshot;
 
 use crate::{
-    Committer, PipelineConfig, PipelineError, Report, Request, ResourceSnapshot,
+    Committer, PipelineConfig, PipelineError, Report, Request, ResourceSnapshot, cache,
     execution::Execution, resources::ResourceMonitor, stage_runner::StageRunner,
 };
 
@@ -15,6 +15,8 @@ pub struct Pipeline {
     current: Arc<ArcSwap<StageRunner>>,
     resources: Arc<ResourceMonitor>,
     execution: Arc<tokio::sync::Mutex<()>>,
+    runs: Arc<AtomicUsize>,
+    device: koharu_ml::Device,
 }
 
 impl Pipeline {
@@ -39,8 +41,11 @@ impl Pipeline {
             StageRunner::new(&value, translator.clone(), &device, resources.clone())?
         };
         let current = Arc::new(ArcSwap::from_pointee(runner));
+        let execution = Arc::new(tokio::sync::Mutex::new(()));
         let watched = current.clone();
+        let watched_execution = execution.clone();
         let watched_resources = resources.clone();
+        let watched_device = device.clone();
         let _watcher = tokio::runtime::Handle::try_current()
             .context("pipeline requires a Tokio runtime")?
             .spawn(async move {
@@ -50,12 +55,20 @@ impl Pipeline {
                         StageRunner::new(
                             &value,
                             translator.clone(),
-                            &device,
+                            &watched_device,
                             watched_resources.clone(),
                         )
                     });
                     match runner {
-                        Ok(runner) => watched.store(Arc::new(runner)),
+                        Ok(runner) => {
+                            // The replaced runner's models free here, unless a
+                            // run holds it: that run empties the cache when it
+                            // ends.
+                            drop(watched.swap(Arc::new(runner)));
+                            if let Ok(_idle) = watched_execution.try_lock() {
+                                cache::empty(&watched_device).await;
+                            }
+                        }
                         Err(error) => tracing::error!(%error, "failed to reload pipeline"),
                     }
                 }
@@ -63,7 +76,9 @@ impl Pipeline {
         Ok(Self {
             current,
             resources,
-            execution: Arc::new(tokio::sync::Mutex::new(())),
+            execution,
+            runs: Arc::new(AtomicUsize::new(0)),
+            device,
         })
     }
 
@@ -79,15 +94,21 @@ impl Pipeline {
         request: Request,
         committer: &mut dyn Committer,
     ) -> std::result::Result<Report, PipelineError> {
+        let run = cache::Run::begin(&self.runs);
         let _execution = self.execution.lock().await;
-        Execution::new(
+        let execution = Execution::new(
             self.current.load_full(),
             self.resources.clone(),
             snapshot,
             request,
             committer,
-        )?
-        .run()
-        .await
+        )?;
+        let result = execution.run().await;
+        // The models the run replaced or unloaded are gone by now; the next
+        // run, if one waits, would only fill the cache again.
+        if run.is_last() {
+            cache::empty(&self.device).await;
+        }
+        result
     }
 }
