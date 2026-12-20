@@ -1,6 +1,7 @@
 //! In-process, scene-native model orchestration for Koharu.
 
 mod accelerator;
+mod cache;
 mod config;
 mod error;
 mod execution;
