@@ -64,6 +64,8 @@ console = "0.16.7"
 open = "5.4.5"
 rfd = "0.18.0"
 thiserror = "2.0.21"
+memmap2 = "0.9.12"
+fs-err = { version = "3.3.2", features = ["tokio"] }
 blake3 = "1.8.9"
 dunce = "1.0.5"
 rayon = "1.12.0"
@@ -137,9 +139,6 @@ tar = "0.4.46"
 bytes = "1.12.2"
 half = "2.7.1"
 js-sys = "0.3.105"
-lazy_static = "1.5.0"
-ndarray = "0.17.2"
-rand = "0.10.4"
 safetensors = "0.8.0"
 serde-wasm-bindgen = "0.6.5"
 wasm-bindgen = "0.2.128"
@@ -150,7 +149,6 @@ prettyplease = "0.3.0"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 syn = { version = "3.0.10", features = ["full"] }
-libc = "0.2.191"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 [profile.dev]

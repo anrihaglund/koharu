@@ -30,7 +30,11 @@ impl LaMa {
             .resolve()
             .await
             .context("failed to resolve LaMa weights")?;
-        let mut model = Model::new(&FFCResNetGeneratorConfig::default(), device);
+        let mut model = Model::new(
+            &FFCResNetGeneratorConfig::default(),
+            device,
+            crate::backend::precision(device),
+        )?;
         model
             .load(&weights_path)
             .context("failed to load LaMa safetensors")?;
@@ -46,6 +50,6 @@ impl LaMa {
         mask: &GrayImage,
         config: &InpaintRequest,
     ) -> Result<RgbImage> {
-        koharu_torch::no_grad(|| self.processor.call(&self.model, image, mask, config))
+        koharu_torch::inference_mode(|| self.processor.call(&self.model, image, mask, config))
     }
 }

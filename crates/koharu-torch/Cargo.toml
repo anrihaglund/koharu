@@ -1,8 +1,8 @@
 [package]
 name = "koharu-torch"
 version.workspace = true
-edition = "2021"
-description = "Rust bindings for LibTorch with a dynamically loaded C++ shim."
+edition.workspace = true
+description = "Rust bindings for LibTorch over a dynamically loaded C shim."
 license = "MIT OR Apache-2.0"
 authors.workspace = true
 readme.workspace = true
@@ -13,15 +13,12 @@ publish = true
 
 [dependencies]
 half = { workspace = true }
-image = { workspace = true, optional = true }
 koharu-torch-sys = { workspace = true }
-lazy_static = { workspace = true }
-libc = { workspace = true }
-ndarray = { workspace = true }
-rand = { workspace = true }
-safetensors = { workspace = true }
 thiserror = { workspace = true }
-zip = { workspace = true }
 
-[features]
-cuda-tests = []
+[build-dependencies]
+fs-err = { workspace = true }
+prettyplease = { workspace = true }
+proc-macro2 = { workspace = true }
+quote = { workspace = true }
+syn = { workspace = true }

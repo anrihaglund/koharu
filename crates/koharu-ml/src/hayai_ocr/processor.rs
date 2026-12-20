@@ -69,14 +69,14 @@ impl ImageProcessor {
         // patch order (patch row, patch column, pixel row, pixel column), then
         // [0, 255] to [-1, 1].
         let patch = patch_size;
-        let pixel_values = Tensor::from_slice(image.as_raw())
-            .to(self.device)
-            .reshape([patch_height, patch, patch_width, patch, 3])
-            .permute([0, 2, 1, 3, 4])
-            .reshape([patch_height * patch_width, -1])
-            .to_kind(Kind::Float)
-            .g_mul_scalar(2.0 / 255.0)
-            .g_sub_scalar(1.0);
+        let pixel_values = Tensor::from_slice(image.as_raw())?
+            .to(self.device)?
+            .reshape([patch_height, patch, patch_width, patch, 3])?
+            .permute([0, 2, 1, 3, 4])?
+            .reshape([patch_height * patch_width, -1])?
+            .to_kind(Kind::Float)?
+            .mul_scalar(2.0 / 255.0)?
+            .sub_scalar(1.0, 1)?;
 
         Ok(ImageInput {
             pixel_values,

@@ -1,8 +1,5 @@
 //! RF-DETR image preprocessing and instance segmentation postprocessing.
 //!
-//! Ported from upstream Koharu's `koharu_layout_highres::processor` onto this
-//! fork's koharu-torch API (infallible wrappers).
-//!
 //! https://github.com/roboflow/rf-detr/blob/4ab7c18729de9d02ffd0495795d0831b5630f01b/src/rfdetr/detr.py
 //! https://github.com/roboflow/rf-detr/blob/4ab7c18729de9d02ffd0495795d0831b5630f01b/src/rfdetr/models/postprocess.py
 //!
@@ -16,8 +13,10 @@ use anyhow::{Result, ensure};
 use image::DynamicImage;
 use koharu_torch::{Device, IndexOp, Kind, Tensor};
 
-use super::config::{Config, Thresholds};
-use super::model::Output;
+use super::{
+    config::{Config, Thresholds},
+    model::Output,
+};
 
 /// Text's label, first in the checkpoint's classes as in
 /// `Thresholds::with_background`.
@@ -52,11 +51,11 @@ impl ImageProcessor {
         );
         let image = image.to_rgb8();
         let (height, width) = (i64::from(image.height()), i64::from(image.width()));
-        let pixels = Tensor::from_slice(image.as_raw())
-            .view([height, width, 3])
-            .permute([2, 0, 1])
-            .to(device)
-            .to_kind(Kind::Float);
+        let pixels = Tensor::from_slice(image.as_raw())?
+            .view([height, width, 3])?
+            .permute([2, 0, 1])?
+            .to(device)?
+            .to_kind(Kind::Float)?;
         // LongestMaxSize scales both sides by one factor and rounds them as
         // Python's round() does.
         let scale = self.resolution as f64 / height.max(width) as f64;
@@ -66,38 +65,43 @@ impl ImageProcessor {
             pixels
         } else if scale < 1.0 {
             // cv2.INTER_AREA, which is separable.
-            let rows = area_weights(height, resized_height, device);
-            let columns = area_weights(width, resized_width, device);
-            rows.matmul(&pixels).matmul(&columns.transpose(0, 1))
+            let rows = area_weights(height, resized_height, device)?;
+            let columns = area_weights(width, resized_width, device)?;
+            rows.matmul(&pixels)?
+                .matmul(&columns.transpose_int(0, 1)?)?
         } else {
             // cv2.INTER_LINEAR. OpenCV weighs 8-bit pixels in 11-bit fixed
             // point, so a pixel can differ from training's by one level.
             pixels
-                .unsqueeze(0)
-                .upsample_bilinear2d([resized_height, resized_width], false, None, None)
-                .squeeze_dim(0)
+                .unsqueeze(0)?
+                .upsample_bilinear2d([resized_height, resized_width], false, None, None)?
+                .squeeze_dim(0)?
         };
         // cv2.resize returns 8-bit pixels. Ties round to even here, but
         // OpenCV's path for shrinking by exactly 2 rounds them up, so a pixel
         // there can also differ by one level.
-        let resized = resized.round();
+        let resized = resized.round()?;
 
         let canvas = Tensor::full(
             [3, self.resolution, self.resolution],
             255.0,
             (Kind::Float, device),
-        );
+        )?;
         canvas
-            .narrow(1, 0, resized_height)
-            .narrow(2, 0, resized_width)
-            .copy_(&resized);
-        let mean = Tensor::from_slice(&[0.485f32, 0.456, 0.406])
-            .view([3, 1, 1])
-            .to(device);
-        let std = Tensor::from_slice(&[0.229f32, 0.224, 0.225])
-            .view([3, 1, 1])
-            .to(device);
-        Ok(((canvas / 255.0 - &mean) / &std).unsqueeze(0))
+            .narrow(1, 0, resized_height)?
+            .narrow(2, 0, resized_width)?
+            .copy_(&resized, false)?;
+        let mean = Tensor::from_slice(&[0.485f32, 0.456, 0.406])?
+            .view([3, 1, 1])?
+            .to(device)?;
+        let std = Tensor::from_slice(&[0.229f32, 0.224, 0.225])?
+            .view([3, 1, 1])?
+            .to(device)?;
+        Ok(canvas
+            .div_scalar(255.0)?
+            .sub_tensor(&mean, 1)?
+            .div_tensor(&std)?
+            .unsqueeze(0)?)
     }
 
     pub(super) fn postprocess(
@@ -132,40 +136,46 @@ impl ImageProcessor {
         let (scores, indexes) =
             output
                 .pred_logits
-                .sigmoid()
-                .view([1, -1])
-                .topk(self.num_select, 1, true, true);
-        let scores = scores.i(0);
-        let indexes = indexes.i(0);
-        let query_indexes = indexes.floor_divide_scalar(5);
-        let labels = indexes.remainder(5);
-        let thresholds = Tensor::from_slice(&thresholds.with_background())
-            .to(scores.device())
-            .index_select(0, &labels);
-        let keep = scores.gt_tensor(&thresholds);
-        let selected = keep.nonzero().view([-1]);
+                .sigmoid()?
+                .view([1, -1])?
+                .topk(self.num_select, 1, true, true)?;
+        let scores = scores.i(0)?;
+        let indexes = indexes.i(0)?;
+        let query_indexes = indexes.floor_divide_scalar(5)?;
+        let labels = indexes.remainder_scalar(5)?;
+        let thresholds = Tensor::from_slice(&thresholds.with_background())?
+            .to(scores.device())?
+            .index_select(0, &labels)?;
+        let keep = scores.gt_tensor(&thresholds)?;
+        let selected = keep.nonzero()?.view([-1])?;
 
         if selected.size()[0] == 0 {
             return Ok(Vec::new());
         }
 
-        let scores = scores.index_select(0, &selected);
-        let labels = labels.index_select(0, &selected);
-        let query_indexes = query_indexes.index_select(0, &selected);
-        let boxes = output.pred_boxes.i(0).index_select(0, &query_indexes);
-        let center = boxes.i((.., 0..2));
-        let half_size = boxes.i((.., 2..4)) / 2.0;
-        let boxes =
-            Tensor::cat(&[&center - &half_size, &center + &half_size], 1) * f64::from(square);
+        let scores = scores.index_select(0, &selected)?;
+        let labels = labels.index_select(0, &selected)?;
+        let query_indexes = query_indexes.index_select(0, &selected)?;
+        let boxes = output.pred_boxes.i(0)?.index_select(0, &query_indexes)?;
+        let center = boxes.i((.., 0..2))?;
+        let half_size = (boxes.i((.., 2..4))?).div_scalar(2.0)?;
+        let boxes = (Tensor::cat(
+            &[
+                center.sub_tensor(&half_size, 1)?,
+                center.add_tensor(&half_size, 1)?,
+            ],
+            1,
+        )?)
+        .mul_scalar(f64::from(square))?;
 
         // Gathering before interpolation is output-equivalent to upstream and
         // avoids allocating resized masks for candidates rejected by threshold.
-        let masks = output.pred_masks.i(0).index_select(0, &query_indexes);
+        let masks = output.pred_masks.i(0)?.index_select(0, &query_indexes)?;
 
-        let floats = Tensor::cat(&[scores.unsqueeze(1), boxes], 1);
-        let floats = Vec::<f32>::try_from(&floats.reshape([-1]))?;
-        let labels = Vec::<i64>::try_from(&labels.reshape([-1]))?;
-        let queries = Vec::<i64>::try_from(&query_indexes.reshape([-1]))?;
+        let floats = Tensor::cat(&[scores.unsqueeze(1)?, boxes], 1)?;
+        let floats = Vec::<f32>::try_from(floats.reshape([-1])?)?;
+        let labels = Vec::<i64>::try_from(labels.reshape([-1])?)?;
+        let queries = Vec::<i64>::try_from(query_indexes.reshape([-1])?)?;
 
         let kept = one_label_per_query(&queries, &labels);
         let mut detections = Vec::with_capacity(kept.len());
@@ -177,33 +187,40 @@ impl ImageProcessor {
             // contract without retaining an N-by-page tensor, then keep only
             // its non-zero page-space extent.
             let mask = masks
-                .i(index as i64)
-                .unsqueeze(0)
-                .unsqueeze(0)
-                .upsample_bilinear2d([i64::from(square), i64::from(square)], false, None, None)
-                .narrow(2, 0, i64::from(image_height))
-                .narrow(3, 0, i64::from(image_width))
-                .gt(0.0)
-                .to_kind(Kind::Uint8);
+                .i(index as i64)?
+                .unsqueeze(0)?
+                .unsqueeze(0)?
+                .upsample_bilinear2d([i64::from(square), i64::from(square)], false, None, None)?
+                .narrow(2, 0, i64::from(image_height))?
+                .narrow(3, 0, i64::from(image_width))?
+                .gt_scalar(0.0)?
+                .to_kind(Kind::Uint8)?;
             let rows = mask
-                .count_nonzero_dim_intlist(&[0i64, 1, 3][..])
-                .gt(0)
-                .to_kind(Kind::Int64);
+                .count_nonzero_dim_intlist(&[0i64, 1, 3][..])?
+                .gt_scalar(0)?
+                .to_kind(Kind::Int64)?;
             let columns = mask
-                .count_nonzero_dim_intlist(&[0i64, 1, 2][..])
-                .gt(0)
-                .to_kind(Kind::Int64);
+                .count_nonzero_dim_intlist(&[0i64, 1, 2][..])?
+                .gt_scalar(0)?
+                .to_kind(Kind::Int64)?;
             let occupied = Tensor::stack(
                 &[
-                    mask.count_nonzero(None),
-                    columns.argmax(None, false),
-                    rows.argmax(None, false),
-                    i64::from(image_width) - columns.flip([0]).argmax(None, false),
-                    i64::from(image_height) - rows.flip([0]).argmax(None, false),
+                    mask.count_nonzero(None)?,
+                    columns.argmax(None, false)?,
+                    rows.argmax(None, false)?,
+                    columns
+                        .flip([0])?
+                        .argmax(None, false)?
+                        .sub_scalar(i64::from(image_width), 1)?
+                        .neg()?,
+                    rows.flip([0])?
+                        .argmax(None, false)?
+                        .sub_scalar(i64::from(image_height), 1)?
+                        .neg()?,
                 ],
                 0,
-            );
-            let occupied = Vec::<i64>::try_from(&occupied.reshape([-1]))?;
+            )?;
+            let occupied = Vec::<i64>::try_from(occupied.reshape([-1])?)?;
             let area = occupied[0].clamp(0, i64::from(u32::MAX)) as u32;
             let (x, y, right, bottom) = if area == 0 {
                 (0, 0, 0, 0)
@@ -221,13 +238,14 @@ impl ImageProcessor {
                 Vec::new()
             } else {
                 Vec::<u8>::try_from(
-                    &(mask.i((
+                    (mask.i((
                         0,
                         0,
                         i64::from(y)..i64::from(bottom),
                         i64::from(x)..i64::from(right),
-                    )) * 255)
-                        .reshape([-1]),
+                    ))?)
+                    .mul_scalar(255)?
+                    .reshape([-1])?,
                 )?
             };
             detections.push(Detection {
@@ -284,7 +302,7 @@ fn one_label_per_query(queries: &[i64], labels: &[i64]) -> Vec<usize> {
 /// cv2.resize's INTER_AREA weights for shrinking an axis of `input` pixels to
 /// `output`, as an `output` × `input` matrix. Follows `computeResizeAreaTab`
 /// in OpenCV's imgproc/src/resize.cpp, including its 1e-3 cut-offs.
-fn area_weights(input: i64, output: i64, device: Device) -> Tensor {
+fn area_weights(input: i64, output: i64, device: Device) -> Result<Tensor> {
     let scale = 1.0 / (output as f64 / input as f64);
     let mut weights = vec![0.0f32; (output * input) as usize];
     for (dst, row) in weights.chunks_exact_mut(input as usize).enumerate() {
@@ -303,9 +321,9 @@ fn area_weights(input: i64, output: i64, device: Device) -> Tensor {
             row[last as usize] += ((end - last as f64).min(1.0).min(cell) / cell) as f32;
         }
     }
-    Tensor::from_slice(&weights)
-        .view([output, input])
-        .to(device)
+    Ok(Tensor::from_slice(&weights)?
+        .view([output, input])?
+        .to(device)?)
 }
 
 fn validate_thresholds(thresholds: Thresholds) -> Result<()> {
