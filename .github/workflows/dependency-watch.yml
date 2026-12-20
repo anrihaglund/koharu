@@ -48,7 +48,7 @@ jobs:
           {
             echo "Updates available as of $(date -u +%F)."
             echo
-            echo 'Do not run a plain `cargo update`: it moves the Tauri crates and `hf-hub`. Use `cargo update -p <name>` and the post-update checks under Dependencies in HANDOFF.md. Take versions published at least two days ago, then close this issue.'
+            echo 'Do not run a plain `cargo update`: it moves the Tauri crates and `hf-hub`. Use `cargo update -p <name>` and the post-update checks under Dependencies in HANDOFF.md, then close this issue.'
             if [ -n "$cargo_updates" ]; then
               echo
               echo '### Cargo (compatible updates, held-back crates left out)'
