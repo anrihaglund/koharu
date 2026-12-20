@@ -27,7 +27,7 @@
     "packages/docs": {
       "name": "@koharu/docs",
       "devDependencies": {
-        "mint": "4.3.202",
+        "mint": "4.3.203",
       },
     },
     "packages/koharu": {
@@ -46,7 +46,7 @@
         "react": "^19.3.1",
         "react-colorful": "^5.9.0",
         "react-dom": "^19.3.1",
-        "react-i18next": "^18.0.3",
+        "react-i18next": "^18.0.4",
         "zustand": "^5.1.0",
       },
       "devDependencies": {
@@ -305,9 +305,9 @@
 
     "@koharu/ui": ["@koharu/ui@workspace:packages/ui"],
 
-    "@mintlify/cli": ["@mintlify/cli@4.1.202", "", { "dependencies": { "sharp": "0.33.5" }, "optionalDependencies": { "@mintlify/package-builder": "0.0.277", "@parcel/watcher": "2.5.1", "fsevents": "2.3.3", "keytar": "7.9.0" }, "bin": { "mint": "dist/index.js", "mintlify": "dist/index.js" } }, "sha512-k2j8irK6HcxxGR21i2uDBkBY5e3AW5mPuU7kmt6GBg35e3HiwLVTSbeydhtOn9BmRRse4l58P4gbz8FGjU4FVw=="],
+    "@mintlify/cli": ["@mintlify/cli@4.1.203", "", { "dependencies": { "sharp": "0.33.5" }, "optionalDependencies": { "@mintlify/package-builder": "0.0.278", "@parcel/watcher": "2.5.1", "fsevents": "2.3.3", "keytar": "7.9.0" }, "bin": { "mint": "dist/index.js", "mintlify": "dist/index.js" } }, "sha512-Luc8p2a7tm8InOE8YyvdnK9qH1glEqvvrIoW42Al9MJEvQ6DaH/9rMVwPygkpKKuWdsDqgQ0QTQRReP4RdlHKQ=="],
 
-    "@mintlify/package-builder": ["@mintlify/package-builder@0.0.277", "", { "dependencies": { "entities": "7.0.1", "esbuild": "0.25.12", "js-yaml": "4.3.1", "semver": "7.7.4" }, "bin": { "mint-package-builder": "dist/cli.js" } }, "sha512-ujOag9eiy7Uabz4foK8CuQbnO1yw0I4OPvetcjawQTB4e1arl7vdCzdN2kjLiJTbrNC9vd3l6H+xmYmc6DclWQ=="],
+    "@mintlify/package-builder": ["@mintlify/package-builder@0.0.278", "", { "dependencies": { "entities": "7.0.1", "esbuild": "0.25.12", "js-yaml": "4.3.1", "semver": "7.7.4" }, "bin": { "mint-package-builder": "dist/cli.js" } }, "sha512-/y5/WdoxCQvJV6av7mcP/X8+4veYk7Xl+whrz2BKe8hU9g0AS5t9YO+9vn6tmgCzINq/1tLvGo3/DqoRKAHydA=="],
 
     "@modelcontextprotocol/core": ["@modelcontextprotocol/core@2.6.0", "", { "dependencies": { "zod": "^4.2.0" } }, "sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA=="],
 
@@ -985,7 +985,7 @@
 
     "minimist": ["minimist@1.2.8", "", {}, "sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA=="],
 
-    "mint": ["mint@4.3.202", "", { "dependencies": { "@mintlify/cli": "4.1.202" }, "bin": { "mint": "index.js" } }, "sha512-iqQNohKb9SYHL2IwDnMUdI2KM51/qrTvnm4rfiJC+qt6NF+BbW7b00J0bXDDiJreqBiwWYvXBz7lPAkWw6vHqg=="],
+    "mint": ["mint@4.3.203", "", { "dependencies": { "@mintlify/cli": "4.1.203" }, "bin": { "mint": "index.js" } }, "sha512-lKlQvzutU0fTLwUAm6L8ck8DZxopn1bm/XkXwzExpVynzxhjm+Rh4qThFnED/LURjTnKSR9Q6wGYBpizNDE1TQ=="],
 
     "mkdirp-classic": ["mkdirp-classic@0.5.3", "", {}, "sha512-gKLcREMhtuZRwRAfqP3RFW+TK4JqApVBtOIftVgjuABpAtpxhPGaDcfvbhNvD0B8iD1oUr/txX35NjcaY6Ns/A=="],
 
@@ -1087,7 +1087,7 @@
 
     "react-dom": ["react-dom@19.3.1", "", { "dependencies": { "scheduler": "^0.28.0" }, "peerDependencies": { "react": "^19.3.1" } }, "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ=="],
 
-    "react-i18next": ["react-i18next@18.0.3", "", { "dependencies": { "html-parse-stringify": "^4.0.1" }, "peerDependencies": { "@types/react": "*", "i18next": ">= 27.0.1", "react": ">= 18.0.0", "typescript": "^5 || ^6 || ^7" }, "optionalPeers": ["@types/react", "typescript"] }, "sha512-S84rtVuaKuiRtoCOspbGEaDlFjka+KvK/A5YCOr4LQ41XF3iJOrJ5rqQTD/jJHFVUf6X1i4ZMN5PGGgpz8NN6g=="],
+    "react-i18next": ["react-i18next@18.0.4", "", { "dependencies": { "html-parse-stringify": "^4.0.1" }, "peerDependencies": { "@types/react": "*", "i18next": ">= 27.0.1", "react": ">= 18.0.0", "typescript": "^5 || ^6 || ^7" }, "optionalPeers": ["@types/react", "typescript"] }, "sha512-RxdUjIJJXFtPy1V431Nq3C8kyZ00X19QUDMrKio8BvsvzNS+D6AyIe2RdY3QVABf9r56yacqz5rTZq9uxW+dXw=="],
 
     "react-is": ["react-is@17.0.2", "", {}, "sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w=="],
 
