@@ -17,7 +17,7 @@ Record only durable, repository-specific constraints and decision rules: no file
 
 - Give models a consistent public lifecycle with model-specific inputs and outputs. Keep network ownership and weight loading separate from pre/postprocessing, slicing and public result types; avoid pass-through types and layers that own no real responsibility.
 - Accept a device abstraction at the model boundary, convert it once, and avoid unnecessary transfers or synchronization. Use the established runtime and variable-store loading paths unless proven insufficient. Disable gradient tracking during inference.
-- After loading weights into a `VarStore`, re-apply the backend precision (`set_precision`): a raw load leaves f32 tensors under a lower-precision backend and crashes at the first linear with a dtype mismatch.
+- Make the `VarStore` in the backend's precision (`crate::backend::precision(device)`); `load` casts each weight into its kind. A store of another kind under a BF16 backend crashes at the first linear with a dtype mismatch.
 
 ## Storage
 
