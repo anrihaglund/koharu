@@ -4378,6 +4378,7 @@ dependencies = [
  "keyring-core",
  "secrecy",
  "serde",
+ "tokio",
 ]
 
 [[package]]
