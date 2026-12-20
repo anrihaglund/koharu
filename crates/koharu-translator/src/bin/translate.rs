@@ -45,7 +45,7 @@ async fn main() -> Result<()> {
         .provider
         .parse::<Provider>()
         .with_context(|| format!("unknown translation provider '{}'", args.provider))?;
-    prepare_secret(&args, provider)?;
+    prepare_secret(&args, provider).await?;
 
     let mut providers = ProvidersConfig::default();
     if let Some(base_url) = args.base_url.clone() {
@@ -82,7 +82,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn prepare_secret(args: &Args, provider: Provider) -> Result<()> {
+async fn prepare_secret(args: &Args, provider: Provider) -> Result<()> {
     let provider_id: &'static str = provider.into();
     let Some((variable, required)) = (match provider {
         Provider::OpenAiCompatible => Some(("OPENAI_COMPATIBLE_API_KEY", false)),
@@ -95,9 +95,10 @@ fn prepare_secret(args: &Args, provider: Provider) -> Result<()> {
         .filter(|key| !key.trim().is_empty())
         .or_else(|| env::var(variable).ok().filter(|key| !key.trim().is_empty()));
     if let Some(value) = value {
-        koharu_secrets::set(provider_id, &SecretString::from(value))?;
+        koharu_secrets::set(provider_id, SecretString::from(value)).await?;
     } else if required
-        && koharu_secrets::get(provider_id)?
+        && koharu_secrets::get(provider_id)
+            .await?
             .is_none_or(|value| value.expose_secret().trim().is_empty())
     {
         anyhow::bail!("--api-key, {variable}, or a stored API key is required");

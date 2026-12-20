@@ -165,7 +165,7 @@ pub(crate) async fn subscribe(
     *handle.state::<ProjectChannel>().channel.lock() = Some(on_project);
 
     let canvas = handle.state::<Desktop>().canvas_state();
-    let preferences = Preferences::load()?;
+    let preferences = Preferences::load().await?;
     Ok(StartupState {
         preferences,
         jobs: handle

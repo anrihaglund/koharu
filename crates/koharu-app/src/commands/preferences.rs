@@ -20,20 +20,18 @@ pub struct Preferences {
 }
 
 impl Preferences {
-    pub(crate) fn load() -> Result<Self> {
-        let pipeline = PipelineConfig::load()?;
-        let providers = ProvidersConfig::load()?;
-        let typesetting = TypesettingConfig::load()?;
-        let shortcuts = ShortcutsConfig::load()?;
-        let pipeline = pipeline.read()?;
-        let providers = providers.read()?;
-        let typesetting = typesetting.read()?;
-        let shortcuts = shortcuts.read()?;
+    pub(crate) async fn load() -> Result<Self> {
+        // The configs are read and their guards dropped before the credentials
+        // are, which await the OS credential store.
+        let pipeline = PipelineConfig::load()?.read()?.clone();
+        let entries = ProvidersConfig::load()?.read()?.entries();
+        let typesetting = TypesettingConfig::load()?.read()?.clone();
+        let shortcuts = ShortcutsConfig::load()?.read()?.clone();
         Ok(Self {
-            pipeline: pipeline.clone(),
-            providers: ProviderPreferences::from_config(&providers)?,
-            typesetting: typesetting.clone(),
-            shortcuts: shortcuts.clone(),
+            pipeline,
+            providers: ProviderPreferences::from_entries(entries).await?,
+            typesetting,
+            shortcuts,
         })
     }
 }
@@ -51,24 +49,21 @@ pub struct ProviderPreference {
 }
 
 impl ProviderPreferences {
-    fn from_config(config: &ProvidersConfig) -> Result<Self> {
-        let entries = config
-            .entries()
-            .into_iter()
-            .map(|config| {
-                let provider = config.provider();
-                let key: &'static str = provider.into();
-                Ok(ProviderPreference {
-                    name: provider.name().to_owned(),
-                    config,
-                    credential: CredentialInput::load(key)?,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
+    async fn from_entries(configs: Vec<ProviderConfig>) -> Result<Self> {
+        let mut entries = Vec::with_capacity(configs.len());
+        for config in configs {
+            let provider = config.provider();
+            let key: &'static str = provider.into();
+            entries.push(ProviderPreference {
+                name: provider.name().to_owned(),
+                config,
+                credential: CredentialInput::load(key).await?,
+            });
+        }
         Ok(Self { entries })
     }
 
-    fn into_config(self) -> Result<ProvidersConfig> {
+    async fn into_config(self) -> Result<ProvidersConfig> {
         let mut configs = Vec::with_capacity(self.entries.len());
         let mut credentials = Vec::with_capacity(self.entries.len());
         for entry in self.entries {
@@ -78,7 +73,7 @@ impl ProviderPreferences {
         }
         let config = ProvidersConfig::from_entries(configs)?;
         for (key, credential) in credentials {
-            credential.save(key)?;
+            credential.save(key).await?;
         }
         Ok(config)
     }
@@ -103,23 +98,24 @@ impl fmt::Debug for CredentialInput {
 }
 
 impl CredentialInput {
-    fn load(key: &str) -> Result<Self> {
+    async fn load(key: &str) -> Result<Self> {
         Ok(Self {
-            configured: koharu_secrets::get(key)?
+            configured: koharu_secrets::get(key)
+                .await?
                 .is_some_and(|secret| !secret.expose_secret().trim().is_empty()),
             value: None,
             clear: false,
         })
     }
 
-    fn save(self, key: &str) -> Result<()> {
+    async fn save(self, key: &str) -> Result<()> {
         if self.clear {
-            koharu_secrets::delete(key)?;
+            koharu_secrets::delete(key).await?;
         } else if let Some(value) = self.value {
             if value.trim().is_empty() {
-                koharu_secrets::delete(key)?;
+                koharu_secrets::delete(key).await?;
             } else {
-                koharu_secrets::set(key, &value.into())?;
+                koharu_secrets::set(key, value.into()).await?;
             }
         }
         Ok(())
@@ -135,32 +131,35 @@ pub(crate) async fn save_preferences(
     shortcuts: ShortcutsConfig,
 ) -> std::result::Result<Preferences, Error> {
     remember_pipeline_profiles(&mut pipeline);
-    let providers = providers.into_config()?;
-    let pipeline_config = PipelineConfig::load()?;
-    let providers_config = ProvidersConfig::load()?;
-    let typesetting_config = TypesettingConfig::load()?;
-    let shortcuts_config = ShortcutsConfig::load()?;
+    let providers = providers.into_config().await?;
+    // The config handles are dropped before `load` awaits.
     {
-        let mut current = pipeline_config.write()?;
-        *current = pipeline;
-        current.save()?;
+        let pipeline_config = PipelineConfig::load()?;
+        let providers_config = ProvidersConfig::load()?;
+        let typesetting_config = TypesettingConfig::load()?;
+        let shortcuts_config = ShortcutsConfig::load()?;
+        {
+            let mut current = pipeline_config.write()?;
+            *current = pipeline;
+            current.save()?;
+        }
+        {
+            let mut current = providers_config.write()?;
+            *current = providers;
+            current.save()?;
+        }
+        {
+            let mut current = typesetting_config.write()?;
+            *current = typesetting;
+            current.save()?;
+        }
+        {
+            let mut current = shortcuts_config.write()?;
+            *current = shortcuts;
+            current.save()?;
+        }
     }
-    {
-        let mut current = providers_config.write()?;
-        *current = providers;
-        current.save()?;
-    }
-    {
-        let mut current = typesetting_config.write()?;
-        *current = typesetting;
-        current.save()?;
-    }
-    {
-        let mut current = shortcuts_config.write()?;
-        *current = shortcuts;
-        current.save()?;
-    }
-    let preferences = Preferences::load()?;
+    let preferences = Preferences::load().await?;
     Ok(preferences)
 }
 
@@ -172,7 +171,7 @@ fn remember_pipeline_profiles(config: &mut PipelineConfig) {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn get_preferences() -> std::result::Result<Preferences, Error> {
-    Ok(Preferences::load()?)
+    Ok(Preferences::load().await?)
 }
 
 #[tauri::command]

@@ -37,7 +37,7 @@ pub(super) async fn translate(
     generation: &GenerationConfig,
     request: &TranslationRequest,
 ) -> Result<Vec<String>> {
-    let api_key = koharu_secrets::get("openai-compatible")?;
+    let api_key = koharu_secrets::get("openai-compatible").await?;
     let (system, user) = prompt::prompts(request)?;
     let user_content = match request.image.as_deref() {
         Some(image) => MessageContent::Parts(vec![
@@ -98,7 +98,7 @@ pub(super) async fn translate(
 }
 
 pub(super) async fn models(client: &Client, config: &OpenAiCompatibleConfig) -> Result<Vec<Model>> {
-    let api_key = koharu_secrets::get("openai-compatible")?;
+    let api_key = koharu_secrets::get("openai-compatible").await?;
     let request = client.get(endpoint(config.base_url.as_ref(), "models"));
     let request = match api_key {
         Some(api_key) => request.bearer_auth(api_key.expose_secret()),
