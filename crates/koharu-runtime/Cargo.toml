@@ -28,6 +28,7 @@ serde = { workspace = true }
 zip = { workspace = true }
 tokio = { workspace = true }
 walkdir = { workspace = true }
+koharu-torch-sys = { workspace = true }
 libloading = { workspace = true }
 flate2 = { workspace = true }
 tar = { workspace = true }

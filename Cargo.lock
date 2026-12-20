@@ -4330,6 +4330,7 @@ dependencies = [
  "futures",
  "hf-hub",
  "koharu-config",
+ "koharu-torch-sys",
  "libloading 0.9.1",
  "petgraph",
  "reqwest",
