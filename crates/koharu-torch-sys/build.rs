@@ -49,6 +49,9 @@ fn generate(crate_dir: &Path, output: &Path) -> Result<()> {
                 // libtorch's C headers are C++ underneath: `using` aliases
                 // and its header-only types.
                 .clang_args(["-x", "c++", "-std=c++17"])
+                // bindgen only parses declarations, so MSVC's STL may be newer
+                // than libclang (VS 18's STL asserts on Clang < 22, STL1000).
+                .clang_arg("-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH")
                 .layout_tests(false)
                 .allowlist_function(FUNCTIONS)
                 .blocklist_function(BACKENDS)
