@@ -22,11 +22,12 @@ const MAX_DEPTH: u32 = 10;
 
 /// A smooth mapping of a text layer's local space onto itself.
 ///
-/// The mesh points are where the points of an evenly spaced grid over `frame`
-/// end up. The surface passes through every mesh point (Catmull-Rom splines in
-/// both directions), so dragging a point moves the text under it, and an evenly
-/// spaced mesh is exactly the identity. Outside `frame` the mapping continues
-/// straight from the edge, so text that overhangs its frame stays attached.
+/// The mesh points are the control points of one Bezier patch over `frame`, as
+/// in the warp tool of an image editor. The corner points lie on the surface and
+/// the others pull it toward them. Every weight is non-negative, so no part of
+/// the text ever moves against the direction a point is dragged. An evenly
+/// spaced mesh is exactly the identity. A point outside `frame` keeps its offset
+/// from the nearest edge, so text that overhangs its box stays attached.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PreparedWarp {
     /// The frame the unwarped grid covers: x, y, width, height in layer space.
@@ -73,8 +74,7 @@ impl PreparedWarp {
         let u = (point.x - x) / width;
         let v = (point.y - y) / height;
         let (uc, vc) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
-        let (surface, du, dv) = self.surface(uc, vc);
-        surface + du * (u - uc) + dv * (v - vc)
+        self.surface(uc, vc) + Vec2::new((u - uc) * width, (v - vc) * height)
     }
 
     /// Smallest rectangle holding the image of `bounds`.
@@ -151,77 +151,35 @@ impl PreparedWarp {
         out.line_to(mapped_to);
     }
 
-    /// The surface point at the unit coordinates (`u`, `v`) and its derivatives
-    /// with respect to each.
-    fn surface(&self, u: f64, v: f64) -> (Point, Vec2, Vec2) {
-        let (columns, rows) = (self.columns as usize, self.rows as usize);
-        let (su, sv) = (u * (columns - 1) as f64, v * (rows - 1) as f64);
-        let cell_column = (su.floor() as usize).min(columns - 2);
-        let cell_row = (sv.floor() as usize).min(rows - 2);
-        let (tu, tv) = (su - cell_column as f64, sv - cell_row as f64);
-        let (wu, dwu) = (catmull_rom(tu), catmull_rom_derivative(tu));
-        let (wv, dwv) = (catmull_rom(tv), catmull_rom_derivative(tv));
+    /// The surface point at the unit coordinates (`u`, `v`).
+    fn surface(&self, u: f64, v: f64) -> Point {
+        let columns = self.columns as usize;
+        let across = bernstein(columns, u);
+        let down = bernstein(self.rows as usize, v);
         let mut value = Vec2::ZERO;
-        let mut d_column = Vec2::ZERO;
-        let mut d_row = Vec2::ZERO;
-        for (j, (wv, dwv)) in wv.into_iter().zip(dwv).enumerate() {
-            for (i, (wu, dwu)) in wu.into_iter().zip(dwu).enumerate() {
-                let point = self.control(
-                    cell_column as isize + i as isize - 1,
-                    cell_row as isize + j as isize - 1,
-                );
-                value += point * (wu * wv);
-                d_column += point * (dwu * wv);
-                d_row += point * (wu * dwv);
-            }
+        for (index, [x, y]) in self.points.iter().enumerate() {
+            value += Vec2::new(*x, *y) * (across[index % columns] * down[index / columns]);
         }
-        (
-            value.to_point(),
-            d_column * (columns - 1) as f64,
-            d_row * (rows - 1) as f64,
-        )
-    }
-
-    /// The mesh point at (`column`, `row`), continued past the edge by
-    /// reflection so the spline ends straight (an even mesh stays exactly even).
-    fn control(&self, column: isize, row: isize) -> Vec2 {
-        let (columns, rows) = (self.columns as isize, self.rows as isize);
-        if column < 0 {
-            return self.control(0, row) * 2.0 - self.control(1, row);
-        }
-        if column >= columns {
-            return self.control(columns - 1, row) * 2.0 - self.control(columns - 2, row);
-        }
-        if row < 0 {
-            return self.control(column, 0) * 2.0 - self.control(column, 1);
-        }
-        if row >= rows {
-            return self.control(column, rows - 1) * 2.0 - self.control(column, rows - 2);
-        }
-        let [x, y] = self.points[(row * columns + column) as usize];
-        Vec2::new(x, y)
+        value.to_point()
     }
 }
 
-/// Catmull-Rom weights of the four points around parameter `t` of a cell.
-fn catmull_rom(t: f64) -> [f64; 4] {
-    let (t2, t3) = (t * t, t * t * t);
-    [
-        0.5 * (-t3 + 2.0 * t2 - t),
-        0.5 * (3.0 * t3 - 5.0 * t2 + 2.0),
-        0.5 * (-3.0 * t3 + 4.0 * t2 + t),
-        0.5 * (t3 - t2),
-    ]
-}
-
-fn catmull_rom_derivative(t: f64) -> [f64; 4] {
-    let t2 = t * t;
-    [
-        0.5 * (-3.0 * t2 + 4.0 * t - 1.0),
-        0.5 * (9.0 * t2 - 10.0 * t),
-        0.5 * (-9.0 * t2 + 8.0 * t + 1.0),
-        0.5 * (3.0 * t2 - 2.0 * t),
-    ]
+/// The Bezier weights of `count` control points at parameter `t`.
+fn bernstein(count: usize, t: f64) -> [f64; PREPARED_WARP_MAX_POINTS as usize] {
+    let mut weights = [0.0; PREPARED_WARP_MAX_POINTS as usize];
+    weights[0] = 1.0;
+    // De Casteljau's recurrence: raise the degree one step at a time.
+    for degree in 1..count {
+        for index in (0..=degree).rev() {
+            let from_previous = if index > 0 {
+                weights[index - 1] * t
+            } else {
+                0.0
+            };
+            weights[index] = weights[index] * (1.0 - t) + from_previous;
+        }
+    }
+    weights
 }
 
 /// A glyph outline drawn into a [`BezPath`], in the font's y-up space.
@@ -313,27 +271,50 @@ mod tests {
     }
 
     #[test]
-    fn the_surface_passes_through_every_mesh_point() {
-        let warp = mesh(5, 4, |column, row, even| {
+    fn corner_points_lie_on_the_surface() {
+        let warp = mesh(4, 4, |column, row, even| {
             [
                 even[0] + f64::from(column * 3 % 5),
                 even[1] + f64::from(row * 7 % 11),
             ]
         });
-        for row in 0..warp.rows {
-            for column in 0..warp.columns {
-                let even = Point::new(
-                    10.0 + 200.0 * f64::from(column) / f64::from(warp.columns - 1),
-                    20.0 + 100.0 * f64::from(row) / f64::from(warp.rows - 1),
-                );
-                let [x, y] = warp.points[(row * warp.columns + column) as usize];
-                assert!(close(warp.map(even), Point::new(x, y)), "{column},{row}");
+        for (column, row, even) in [
+            (0, 0, Point::new(10.0, 20.0)),
+            (3, 0, Point::new(210.0, 20.0)),
+            (0, 3, Point::new(10.0, 120.0)),
+            (3, 3, Point::new(210.0, 120.0)),
+        ] {
+            let [x, y] = warp.points[(row * 4 + column) as usize];
+            assert!(close(warp.map(even), Point::new(x, y)), "{column},{row}");
+        }
+    }
+
+    #[test]
+    fn no_text_ever_moves_against_the_dragged_point() {
+        // Drag each point down and right in turn; sample inside and around the box.
+        for index in 0..16 {
+            let warp = mesh(4, 4, |column, row, even| {
+                if row * 4 + column == index {
+                    [even[0] + 30.0, even[1] + 20.0]
+                } else {
+                    even
+                }
+            });
+            for step_x in -2..=12 {
+                for step_y in -2..=12 {
+                    let from = Point::new(
+                        10.0 + 20.0 * f64::from(step_x),
+                        20.0 + 10.0 * f64::from(step_y),
+                    );
+                    let moved = warp.map(from) - from;
+                    assert!(moved.x >= -1e-9 && moved.y >= -1e-9, "{index}: {moved:?}");
+                }
             }
         }
     }
 
     #[test]
-    fn dragging_one_point_bends_the_text_smoothly_and_locally() {
+    fn dragging_one_point_bends_the_text_smoothly() {
         // Lift the middle top point of a 3x2 mesh: the top edge becomes an arch.
         let warp = mesh(3, 2, |column, row, even| {
             if (column, row) == (1, 0) {
@@ -342,11 +323,16 @@ mod tests {
                 even
             }
         });
-        let top_middle = warp.map(Point::new(110.0, 20.0));
-        assert!((top_middle.y - -20.0).abs() < 1e-6);
-        let quarter = warp.map(Point::new(60.0, 20.0));
-        assert!(quarter.y < 20.0 && quarter.y > -20.0, "{quarter:?}");
-        // The bottom edge did not move.
+        // A quadratic edge reaches half of the control point's lift.
+        assert!(close(
+            warp.map(Point::new(110.0, 20.0)),
+            Point::new(110.0, 0.0)
+        ));
+        // The corners and the bottom edge did not move.
+        assert!(close(
+            warp.map(Point::new(10.0, 20.0)),
+            Point::new(10.0, 20.0)
+        ));
         assert!(close(
             warp.map(Point::new(110.0, 120.0)),
             Point::new(110.0, 120.0)
@@ -397,10 +383,8 @@ mod tests {
                 _ => None,
             })
             .fold(f64::INFINITY, f64::min);
-        assert!(
-            arch_top < 0.0,
-            "the arch rises well above the frame: {arch_top}"
-        );
+        // Half the lift of 40, faded 10% down the patch: 30 - 20 * 0.9.
+        assert!((arch_top - 12.0).abs() < 0.1, "{arch_top}");
     }
 
     #[test]
@@ -413,7 +397,7 @@ mod tests {
             }
         });
         let bounds = warp.map_bounds(Rect::new(10.0, 20.0, 210.0, 120.0));
-        assert!(bounds.y0 <= -19.0 && bounds.y1 >= 119.0, "{bounds:?}");
+        assert!(bounds.y0 <= 1.0 && bounds.y1 >= 119.0, "{bounds:?}");
     }
 
     #[test]

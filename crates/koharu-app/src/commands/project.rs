@@ -945,6 +945,12 @@ impl Project {
         let patch = snapshot.patch(|edit| {
             for (layer, mut typography) in targets {
                 edit.promote_entity_to_user(layer)?;
+                // A pipeline's writing direction is only a hint (the inspector shows
+                // Auto), but saving makes this typography the user's, which would turn
+                // the hint into a choice and flip translated text to vertical.
+                if !matches!(typography.origin, Origin::User) {
+                    typography.writing_mode = None;
+                }
                 typography.origin = Origin::User;
                 match &encoded {
                     Some(value) => {
