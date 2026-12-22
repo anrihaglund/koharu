@@ -32,29 +32,34 @@ describe('text warp mesh', () => {
     }
   })
 
-  it('passes the surface through every mesh point', () => {
-    const bent = moveWarpPoint(identityWarp(), 2, 1, [0.8, 0.1])
-    for (let row = 0; row < bent.rows; row += 1) {
-      for (let column = 0; column < bent.columns; column += 1) {
-        const [x, y] = warpSurface(bent, column / (bent.columns - 1), row / (bent.rows - 1))
-        const expected = bent.points[row * bent.columns + column]
-        expect(x).toBeCloseTo(expected[0])
-        expect(y).toBeCloseTo(expected[1])
+  it('moves the box the way a point is dragged, never against it', () => {
+    const flat = identityWarp()
+    for (let row = 0; row < flat.rows; row += 1) {
+      for (let column = 0; column < flat.columns; column += 1) {
+        const [px, py] = flat.points[row * flat.columns + column]
+        const bent = moveWarpPoint(flat, column, row, [px + 0.2, py + 0.1])
+        for (let u = 0; u <= 1; u += 0.1) {
+          for (let v = 0; v <= 1; v += 0.1) {
+            const [x, y] = warpSurface(bent, u, v)
+            expect(x - u).toBeGreaterThanOrEqual(-1e-9)
+            expect(y - v).toBeGreaterThanOrEqual(-1e-9)
+          }
+        }
       }
     }
   })
 
-  it('traces a smooth outline through the dragged points', () => {
-    const arched = moveWarpPoint(moveWarpPoint(identityWarp(), 1, 0, [1 / 3, -0.3]), 2, 0, [
+  it('keeps the corners on their dots and arches an edge between lifted points', () => {
+    const arched = moveWarpPoint(moveWarpPoint(identityWarp(), 1, 0, [1 / 3, -0.4]), 2, 0, [
       2 / 3,
-      -0.3,
+      -0.4,
     ])
-    const { rows, columns } = warpLines(arched)
-    expect(rows).toHaveLength(4)
-    expect(columns).toHaveLength(4)
-    // The top edge rises above the frame between its two lifted points.
-    const top = rows[0]
-    expect(Math.min(...top.map(([, y]) => y))).toBeLessThan(-0.25)
+    const { outline, net } = warpLines(arched)
+    expect(outline).toHaveLength(4)
+    expect(net).toHaveLength(8)
+    const top = outline[0]
+    // Two lifted points pull a cubic edge up by three quarters of their lift.
+    expect(Math.min(...top.map(([, y]) => y))).toBeCloseTo(-0.3)
     expect(top[0]).toEqual([0, 0])
     expect(top.at(-1)![0]).toBeCloseTo(1)
   })

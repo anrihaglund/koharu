@@ -174,6 +174,10 @@ export function SelectionControls({
   // Once the text is bent, the grid's outline is the box; the straight frame the resize
   // handles still act on stays visible but faint.
   const warped = warp !== null && !isIdentityWarp(warp)
+  // The dots shrink with the box so they never bury the text of a small one.
+  const side = Math.min(position.width, position.height)
+  const dot = Math.min(Math.max(side / 12, 3), 8)
+  const hit = Math.min(Math.max(side / 6, dot + 2), 16)
 
   return (
     <div
@@ -194,7 +198,7 @@ export function SelectionControls({
           : undefined),
       }}
     >
-      {warp && <WarpGrid warp={warp} />}
+      {warp && <WarpGrid warp={warp} showNet={side >= 48} />}
       {handles.map(({ handle, left, top, cursor }) => (
         <div
           key={handle}
@@ -232,12 +236,15 @@ export function SelectionControls({
               key={index}
               data-canvas-control
               data-warp-point={`${column},${row}`}
-              className='pointer-events-auto absolute grid size-4 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none place-items-center'
-              style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
+              className='pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 cursor-move touch-none place-items-center'
+              style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: hit, height: hit }}
               onPointerDown={startWarp(column, row)}
               {...pointerEvents}
             >
-              <span className='size-2 rounded-full border border-primary-foreground bg-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.25)]' />
+              <span
+                className='rounded-full bg-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(255_255_255/0.8)]'
+                style={{ width: dot, height: dot }}
+              />
             </div>
           )
         })}
@@ -256,19 +263,19 @@ export function SelectionControls({
   )
 }
 
-// The mesh drawn over the frame: its rows and columns as smooth lines, the outer
-// ones solid (the bent box) and the inner ones faint.
-function WarpGrid({ warp }: { warp: TextWarp }) {
-  const { rows, columns } = warpLines(warp)
-  const line = (points: [number, number][], key: string, outer: boolean) => (
+// The mesh drawn over the frame: the bent box solid, and faint lines joining the points
+// that pull it into shape.
+function WarpGrid({ warp, showNet }: { warp: TextWarp; showNet: boolean }) {
+  const { outline, net } = warpLines(warp)
+  const line = (points: [number, number][], key: string, faint: boolean) => (
     <polyline
       key={key}
       points={points.map(([x, y]) => `${x},${y}`).join(' ')}
       fill='none'
       stroke='var(--canvas-selection)'
       strokeWidth={1}
-      strokeDasharray={outer ? undefined : '3 3'}
-      opacity={outer ? 1 : 0.55}
+      strokeDasharray={faint ? '3 3' : undefined}
+      opacity={faint ? 0.4 : 1}
       vectorEffect='non-scaling-stroke'
     />
   )
@@ -279,12 +286,8 @@ function WarpGrid({ warp }: { warp: TextWarp }) {
       viewBox='0 0 1 1'
       preserveAspectRatio='none'
     >
-      {rows.map((points, index) =>
-        line(points, `row-${index}`, index === 0 || index === rows.length - 1),
-      )}
-      {columns.map((points, index) =>
-        line(points, `column-${index}`, index === 0 || index === columns.length - 1),
-      )}
+      {showNet && net.map((points, index) => line(points, `net-${index}`, true))}
+      {outline.map((points, index) => line(points, `edge-${index}`, false))}
     </svg>
   )
 }

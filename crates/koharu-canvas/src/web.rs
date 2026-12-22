@@ -225,20 +225,27 @@ struct WarpEdit {
     pending: bool,
 }
 
-/// The mesh in the layer's own pixels, over its control frame.
+/// The mesh in the layer's own pixels. It covers the box of the laid-out text,
+/// which the control frame reports in page space.
 fn prepared_warp(mesh: &WarpMeshDto, layer: &Layer) -> Result<PreparedWarp, JsValue> {
     let frame = layer
         .element_frame()
         .ok_or_else(|| js_message("warp element has no control frame"))?;
     let (width, height) = (f64::from(frame.width), f64::from(frame.height));
+    let center = layer.placement().inverse()
+        * vello::kurbo::Point::new(
+            f64::from(frame.x) + width * 0.5,
+            f64::from(frame.y) + height * 0.5,
+        );
+    let (left, top) = (center.x - width * 0.5, center.y - height * 0.5);
     Ok(PreparedWarp {
-        frame: [0.0, 0.0, width, height],
+        frame: [left, top, width, height],
         columns: mesh.columns,
         rows: mesh.rows,
         points: mesh
             .points
             .iter()
-            .map(|[x, y]| [x * width, y * height])
+            .map(|[x, y]| [left + x * width, top + y * height])
             .collect(),
     })
 }

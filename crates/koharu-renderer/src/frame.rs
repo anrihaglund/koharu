@@ -619,13 +619,22 @@ fn element_frame(layer: &Layer) -> Option<PreparedElementFrame> {
     let LayerKind::Text(text) = layer.kind() else {
         return None;
     };
-    let bounds = text.rendered_bounds;
-    if bounds.width > 0.0 && bounds.height > 0.0 {
+    // The oriented box of the laid-out text. Its page-space bounds would be too
+    // large for rotated text, which the editor turns by `angle_degrees` itself.
+    if let Some(local) = layer.0.node.text.as_ref().map(|text| text.rendered_bounds)
+        && local.width > 0.0
+        && local.height > 0.0
+    {
+        let center = layer.placement()
+            * vello::kurbo::Point::new(
+                f64::from(local.x + local.width * 0.5),
+                f64::from(local.y + local.height * 0.5),
+            );
         return Some(PreparedElementFrame {
-            x: bounds.x,
-            y: bounds.y,
-            width: bounds.width,
-            height: bounds.height,
+            x: center.x as f32 - local.width * 0.5,
+            y: center.y as f32 - local.height * 0.5,
+            width: local.width,
+            height: local.height,
             angle_degrees: text.angle_degrees,
         });
     }

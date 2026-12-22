@@ -277,10 +277,22 @@ impl TextRenderer {
             stroke: None,
             fill_image: fill.and_then(|image| image_fill(image, frame)),
             stroke_image: stroke_fill.and_then(|image| image_fill(image, frame)),
+            // The mesh covers the laid-out text, the same box the editor draws it on.
             warp: descriptor
                 .warp
                 .as_ref()
-                .map(|warp| Arc::new(prepared_warp(warp, descriptor.width, descriptor.height))),
+                .filter(|_| layout.width > 0.0 && layout.height > 0.0)
+                .map(|warp| {
+                    Arc::new(prepared_warp(
+                        warp,
+                        RenderBounds {
+                            x,
+                            y,
+                            width: layout.width,
+                            height: layout.height,
+                        },
+                    ))
+                }),
             ..TextRenderOptions::default()
         };
         let mut scene = PreparedScene::default();
@@ -407,17 +419,18 @@ fn placement(rect: LayoutBox, width: f32, height: f32) -> (f32, f32) {
     (x, y)
 }
 
-/// The mesh over a `width` x `height` frame at the layer's origin, in layer pixels.
-fn prepared_warp(warp: &koharu_scene::TextWarp, width: f32, height: f32) -> PreparedWarp {
-    let (width, height) = (f64::from(width), f64::from(height));
+/// The mesh over `over`, a rectangle of the text frame's local space, in layer pixels.
+fn prepared_warp(warp: &koharu_scene::TextWarp, over: RenderBounds) -> PreparedWarp {
+    let (left, top) = (f64::from(over.x), f64::from(over.y));
+    let (width, height) = (f64::from(over.width), f64::from(over.height));
     PreparedWarp {
-        frame: [0.0, 0.0, width, height],
+        frame: [left, top, width, height],
         columns: u32::from(warp.columns),
         rows: u32::from(warp.rows),
         points: warp
             .points
             .iter()
-            .map(|[x, y]| [f64::from(*x) * width, f64::from(*y) * height])
+            .map(|[x, y]| [left + f64::from(*x) * width, top + f64::from(*y) * height])
             .collect(),
     }
 }
@@ -620,10 +633,17 @@ mod tests {
             .run("Koharu")
             .unwrap();
         let mut mesh = koharu_scene::TextWarp::identity(3, 2).unwrap();
-        // Lift the middle of the top edge by half the frame height.
+        // Lift the middle of the top edge by half the box height.
         mesh.points[1] = [0.5, -0.5];
-        let warp = prepared_warp(&mesh, 160.0, 48.0);
-        assert_eq!(warp.points[1], [80.0, -24.0]);
+        let over = RenderBounds {
+            x: 10.0,
+            y: 20.0,
+            width: 160.0,
+            height: 48.0,
+        };
+        let warp = prepared_warp(&mesh, over);
+        assert_eq!(warp.frame, [10.0, 20.0, 160.0, 48.0]);
+        assert_eq!(warp.points[1], [90.0, -4.0]);
 
         let mut scene = PreparedScene::default();
         let mut resources = Vec::new();
@@ -651,18 +671,12 @@ mod tests {
             assert_eq!(run.warp.as_deref(), Some(&warp));
         }
 
-        let flat = RenderBounds {
-            x: 0.0,
-            y: 0.0,
-            width: 160.0,
-            height: 48.0,
-        };
-        let bent = warped_bounds(&warp, flat);
+        let bent = warped_bounds(&warp, over);
         assert!(
-            bent.y < -10.0,
-            "the lifted edge reaches above the frame: {bent:?}"
+            bent.y < 10.0,
+            "the lifted edge reaches above the box: {bent:?}"
         );
-        assert!(bent.y + bent.height >= 47.0, "the bottom stays: {bent:?}");
+        assert!(bent.y + bent.height >= 67.0, "the bottom stays: {bent:?}");
     }
 
     #[test]

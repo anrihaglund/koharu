@@ -1850,6 +1850,120 @@ mod tests {
         assert!(renderer.inner.workers.get().is_none());
     }
 
+    /// The editor draws the warp grid on the element frame and previews the drag
+    /// over it, so the saved render has to bend that very same box.
+    #[tokio::test]
+    async fn a_saved_warp_covers_the_box_the_editor_drags() {
+        use koharu_rasterizer::{PreparedContent, PreparedSceneCommand};
+
+        let mut session = Session::memory().await.unwrap();
+        let mut ids = None;
+        let create = session
+            .snapshot()
+            .patch(|edit| {
+                let page = edit.add_page(PageDraft::new("page", 600.0, 500.0), At::End)?;
+                let content = edit.add_text_content(page, At::End)?;
+                edit.set(
+                    content,
+                    &SourceText {
+                        text: Authored::user("source".to_owned()),
+                        language: None,
+                    },
+                )?;
+                edit.set(
+                    content,
+                    &Translation {
+                        text: Authored::user("warp".to_owned()),
+                        language: None,
+                    },
+                )?;
+                let text = edit.add_text_layer(
+                    page,
+                    At::End,
+                    content,
+                    &SceneTextLayout {
+                        origin: Origin::User,
+                        kind: TextLayoutKind::Paragraph,
+                        angle_degrees: Some(30.0),
+                    },
+                )?;
+                // A box much larger than its text, as automatic placement gives.
+                edit.set(text, &Geometry::rectangle(100.0, 100.0, 360.0, 280.0))?;
+                ids = Some((page, text));
+                Ok(())
+            })
+            .unwrap();
+        let base = session.commit(create).await.unwrap().snapshot;
+        let (page, text) = ids.unwrap();
+        let font = crate::fonts::FontSystem::new().first_font().unwrap();
+        let renderer = Renderer::with_typesetting(TypesettingConfig {
+            font_families: vec![font.family_name().to_owned()],
+            favourite_fonts: Vec::new(),
+        });
+        let flat = renderer.render(&base, page).await.unwrap();
+        let shown = flat.layer(text).unwrap().element_frame().unwrap();
+
+        let mut mesh = TextWarp::identity(4, 4).unwrap();
+        mesh.points[1] = [0.4, -0.6];
+        let mut typography = koharu_scene::Typography {
+            origin: Origin::User,
+            preferred_font: None,
+            font_weight: None,
+            font_style: None,
+            size: None,
+            auto_fit: true,
+            color: None,
+            stroke_color: None,
+            stroke_width: None,
+            alignment: None,
+            writing_mode: None,
+            extensions: Default::default(),
+        };
+        typography
+            .extensions
+            .insert(TEXT_WARP_EXTENSION.to_owned(), mesh.encode());
+        let bend = base.patch(|edit| edit.set(text, &typography)).unwrap();
+        let bent = session.commit(bend).await.unwrap().snapshot;
+        let saved = renderer.render(&bent, page).await.unwrap();
+        let layer = saved.layer(text).unwrap();
+        // Bending the text does not move the box its grid is drawn on.
+        assert_eq!(layer.element_frame().unwrap(), shown);
+
+        let prepared = &saved.prepared().frame.layers[0];
+        let PreparedContent::Vector(scene) = &prepared.content else {
+            panic!("text is vector content");
+        };
+        let warp = scene
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                PreparedSceneCommand::GlyphRun(run) => run.warp.clone(),
+                _ => None,
+            })
+            .expect("the saved glyph runs are warped");
+        let [x, y, width, height] = warp.frame;
+        assert!(
+            (width - f64::from(shown.width)).abs() < 0.01,
+            "{warp:?} {shown:?}"
+        );
+        assert!(
+            (height - f64::from(shown.height)).abs() < 0.01,
+            "{warp:?} {shown:?}"
+        );
+        let center =
+            layer.placement() * vello::kurbo::Point::new(x + width * 0.5, y + height * 0.5);
+        assert!((center.x - f64::from(shown.x + shown.width * 0.5)).abs() < 0.01);
+        assert!((center.y - f64::from(shown.y + shown.height * 0.5)).abs() < 0.01);
+
+        // The live preview bends the flat layer to the same extent as the saved render.
+        let flat_raster = flat.raster_frame().unwrap();
+        let saved_raster = saved.raster_frame().unwrap();
+        let id = saved_raster.layers()[0].id();
+        let preview = flat_raster.layer(id).unwrap().with_warp(&warp).unwrap();
+        let repeated = saved_raster.layer(id).unwrap().with_warp(&warp).unwrap();
+        assert_eq!(preview.bounds(), repeated.bounds());
+    }
+
     #[tokio::test]
     async fn source_text_is_not_visual_input() {
         let mut session = Session::memory().await.unwrap();

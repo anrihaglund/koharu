@@ -1155,6 +1155,58 @@ describe('greenfield editor', () => {
     await waitFor(() => expect(reset).toHaveBeenCalledWith([{ layer: 'element', points: null }]))
   })
 
+  const bendText = (automaticRegion: string | null) =>
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: page.layers.map((layer) =>
+        layer.type === 'text'
+          ? {
+              ...layer,
+              automatic_region: automaticRegion,
+              typography: {
+                auto_fit: true,
+                warp: {
+                  columns: 2,
+                  rows: 2,
+                  points: [
+                    [0, -0.2],
+                    [1, 0],
+                    [0, 1],
+                    [1, 1],
+                  ],
+                },
+              },
+            }
+          : layer,
+      ),
+    }))
+
+  it('only straightens a bent text box the user placed', async () => {
+    installProject()
+    bendText(null)
+    const warp = vi.spyOn(commands, 'setTextWarp').mockResolvedValue(null)
+    const geometry = vi.spyOn(commands, 'setGeometry').mockResolvedValue(null)
+    render(<Inspector />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset warp' }))
+
+    await waitFor(() => expect(warp).toHaveBeenCalledWith(['element'], null))
+    expect(geometry).not.toHaveBeenCalled()
+  })
+
+  it('straightens and refits a bent, moved automatic text box', async () => {
+    installProject()
+    bendText('bubble')
+    const warp = vi.spyOn(commands, 'setTextWarp').mockResolvedValue(null)
+    const geometry = vi.spyOn(commands, 'setGeometry').mockResolvedValue(null)
+    render(<Inspector />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to auto fit' }))
+
+    await waitFor(() => expect(geometry).toHaveBeenCalledOnce())
+    expect(warp).toHaveBeenCalledWith(['element'], null)
+  })
+
   it('changes the pipeline scope and selected stages from the runtime selector', async () => {
     installProject()
     useKoharuStore.getState().selectPages(['page'])

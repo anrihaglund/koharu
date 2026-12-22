@@ -52,85 +52,55 @@ export function framePosition(frame: Frame, point: Point): Vec {
   return [x / frame.width + 0.5, y / frame.height + 0.5]
 }
 
-// Catmull-Rom weights of the four points around parameter `t` of a cell. The
-// surface passes through every mesh point and ends straight: the same maths as
-// the renderer, so the grid drawn here lies on the text the canvas draws.
-function weights(t: number): [number, number, number, number] {
-  const t2 = t * t
-  const t3 = t2 * t
-  return [
-    0.5 * (-t3 + 2 * t2 - t),
-    0.5 * (3 * t3 - 5 * t2 + 2),
-    0.5 * (-3 * t3 + 4 * t2 + t),
-    0.5 * (t3 - t2),
-  ]
-}
-
-function control(warp: TextWarp, column: number, row: number): Vec {
-  const { columns, rows } = warp
-  if (column < 0) return reflect(control(warp, 0, row), control(warp, 1, row))
-  if (column >= columns) {
-    return reflect(control(warp, columns - 1, row), control(warp, columns - 2, row))
+// Bezier weights of `count` control points at parameter `t`. The same maths as the
+// renderer: every weight is non-negative, so nothing moves against a dragged point.
+function weights(count: number, t: number): number[] {
+  const result = [1]
+  for (let degree = 1; degree < count; degree += 1) {
+    result.push(0)
+    for (let index = degree; index >= 0; index -= 1) {
+      result[index] = result[index] * (1 - t) + (index > 0 ? result[index - 1] * t : 0)
+    }
   }
-  if (row < 0) return reflect(control(warp, column, 0), control(warp, column, 1))
-  if (row >= rows) return reflect(control(warp, column, rows - 1), control(warp, column, rows - 2))
-  return warp.points[row * columns + column]
-}
-
-function reflect(edge: Vec, inner: Vec): Vec {
-  return [edge[0] * 2 - inner[0], edge[1] * 2 - inner[1]]
+  return result
 }
 
 /** The surface point at unit coordinates (`u`, `v`), each clamped to 0..1. */
 export function warpSurface(warp: TextWarp, u: number, v: number): Vec {
-  const { columns, rows } = warp
-  const su = Math.min(Math.max(u, 0), 1) * (columns - 1)
-  const sv = Math.min(Math.max(v, 0), 1) * (rows - 1)
-  const cellColumn = Math.min(Math.floor(su), columns - 2)
-  const cellRow = Math.min(Math.floor(sv), rows - 2)
-  const wu = weights(su - cellColumn)
-  const wv = weights(sv - cellRow)
+  const across = weights(warp.columns, Math.min(Math.max(u, 0), 1))
+  const down = weights(warp.rows, Math.min(Math.max(v, 0), 1))
   let x = 0
   let y = 0
-  for (let j = 0; j < 4; j += 1) {
-    for (let i = 0; i < 4; i += 1) {
-      const point = control(warp, cellColumn + i - 1, cellRow + j - 1)
-      const weight = wu[i] * wv[j]
-      x += point[0] * weight
-      y += point[1] * weight
-    }
-  }
+  warp.points.forEach((point, index) => {
+    const weight = across[index % warp.columns] * down[Math.floor(index / warp.columns)]
+    x += point[0] * weight
+    y += point[1] * weight
+  })
   return [x, y]
 }
 
 export interface WarpLines {
-  /** One polyline per mesh row, left to right, top row first. */
-  rows: Vec[][]
-  /** One polyline per mesh column, top to bottom, left column first. */
-  columns: Vec[][]
+  /** The bent box: its top, bottom, left and right edges as smooth polylines. */
+  outline: Vec[][]
+  /** The straight lines joining neighbouring mesh points, row by row then column by column. */
+  net: Vec[][]
 }
 
-/** The mesh's rows and columns as smooth polylines, in fractions of the frame. */
-export function warpLines(warp: TextWarp, samplesPerCell = 12): WarpLines {
-  const rows: Vec[][] = []
-  for (let row = 0; row < warp.rows; row += 1) {
-    const line: Vec[] = []
-    for (let step = 0; step <= (warp.columns - 1) * samplesPerCell; step += 1) {
-      line.push(
-        warpSurface(warp, step / ((warp.columns - 1) * samplesPerCell), row / (warp.rows - 1)),
-      )
-    }
-    rows.push(line)
-  }
-  const columns: Vec[][] = []
-  for (let column = 0; column < warp.columns; column += 1) {
-    const line: Vec[] = []
-    for (let step = 0; step <= (warp.rows - 1) * samplesPerCell; step += 1) {
-      line.push(
-        warpSurface(warp, column / (warp.columns - 1), step / ((warp.rows - 1) * samplesPerCell)),
-      )
-    }
-    columns.push(line)
-  }
-  return { rows, columns }
+/** What to draw for a mesh, in fractions of the frame. */
+export function warpLines(warp: TextWarp, samples = 32): WarpLines {
+  const edge = (at: (t: number) => Vec) =>
+    Array.from({ length: samples + 1 }, (_, step) => at(step / samples))
+  const outline = [
+    edge((t) => warpSurface(warp, t, 0)),
+    edge((t) => warpSurface(warp, t, 1)),
+    edge((t) => warpSurface(warp, 0, t)),
+    edge((t) => warpSurface(warp, 1, t)),
+  ]
+  const rows = Array.from({ length: warp.rows }, (_, row) =>
+    warp.points.slice(row * warp.columns, (row + 1) * warp.columns),
+  )
+  const columns = Array.from({ length: warp.columns }, (_, column) =>
+    rows.map((points) => points[column]),
+  )
+  return { outline, net: [...rows, ...columns] }
 }

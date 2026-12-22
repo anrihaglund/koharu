@@ -758,11 +758,19 @@ function LayerEditor({ layer }: { layer: Layer }) {
     clearTranslationFocus()
   }, [translationFocus, layer.id, clearTranslationFocus])
 
-  const resetTextFrame = () => {
-    if (!isTextLayer(layer) || !layer.automatic_region || !layer.geometry) return
-    void call(commands.setGeometry, [{ layer: layer.id, points: null }])
-      .then(() => refresh(projectKey, pageKey))
-      .catch(() => undefined)
+  // Reset puts an automatically placed box back to auto fit, and straightens bent text.
+  // A box you drew yourself keeps its place.
+  const moved = isTextLayer(layer) && Boolean(layer.automatic_region && layer.geometry)
+  const warped = isTextLayer(layer) && Boolean(layer.typography?.warp)
+  const resetLabel = moved ? t('inspector.resetAutoFit') : t('inspector.resetWarp')
+  const resetTextFrame = async () => {
+    try {
+      if (warped) await call(commands.setTextWarp, [layer.id], null)
+      if (moved) await call(commands.setGeometry, [{ layer: layer.id, points: null }])
+    } catch {
+      // The failed command has already been reported.
+    }
+    await refresh(projectKey, pageKey)
   }
 
   return (
@@ -780,7 +788,7 @@ function LayerEditor({ layer }: { layer: Layer }) {
                   ? t('inspector.autoFit')
                   : t('inspector.unplaced')}
             </span>
-            {layer.geometry && layer.automatic_region && (
+            {(moved || warped) && (
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -788,16 +796,16 @@ function LayerEditor({ layer }: { layer: Layer }) {
                       type='button'
                       variant='ghost'
                       size='xs'
-                      aria-label={t('inspector.resetAutoFit')}
+                      aria-label={resetLabel}
                       className='ml-auto h-5 gap-1 rounded-md px-1.5 text-[9px] font-normal text-muted-foreground hover:text-foreground'
-                      onClick={resetTextFrame}
+                      onClick={() => void resetTextFrame()}
                     />
                   }
                 >
                   <RotateCcw className='size-3' />
                   {t('common.reset')}
                 </TooltipTrigger>
-                <TooltipContent side='left'>{t('inspector.resetAutoFit')}</TooltipContent>
+                <TooltipContent side='left'>{resetLabel}</TooltipContent>
               </Tooltip>
             )}
           </div>
