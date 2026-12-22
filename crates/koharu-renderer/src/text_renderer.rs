@@ -5,9 +5,9 @@ use std::sync::Arc;
 use anyhow::Result;
 use koharu_rasterizer::{
     PREPARED_IMAGE_FILL_MAX_SIDE, PreparedGlyph, PreparedGlyphRun, PreparedImageFill,
-    PreparedResource, PreparedScene, PreparedSceneCommand, ResourceId,
+    PreparedResource, PreparedScene, PreparedSceneCommand, PreparedWarp, ResourceId,
 };
-use vello::kurbo::Affine;
+use vello::kurbo::{Affine, Rect};
 
 use crate::{
     Error, FontStyle, HyphenationPolicy, LayoutRun, RenderBounds, RenderDiagnostic,
@@ -46,6 +46,8 @@ pub(crate) struct TextNodeDescriptor {
     pub(crate) word_spacing: f32,
     pub(crate) text_inset: [f32; 4],
     pub(crate) point_text: bool,
+    /// Bends the text and its border by a mesh over the frame.
+    pub(crate) warp: Option<koharu_scene::TextWarp>,
 }
 
 pub(crate) struct RenderedTextNode {
@@ -80,6 +82,8 @@ pub(crate) struct TextRenderOptions {
     pub stroke: Option<StrokeOptions>,
     pub fill_image: Option<PreparedImageFill>,
     pub stroke_image: Option<PreparedImageFill>,
+    /// Bends every glyph run by a mesh in the same space as `transform`.
+    pub warp: Option<Arc<PreparedWarp>>,
 }
 
 impl Default for TextRenderOptions {
@@ -92,6 +96,7 @@ impl Default for TextRenderOptions {
             stroke: None,
             fill_image: None,
             stroke_image: None,
+            warp: None,
         }
     }
 }
@@ -272,6 +277,10 @@ impl TextRenderer {
             stroke: None,
             fill_image: fill.and_then(|image| image_fill(image, frame)),
             stroke_image: stroke_fill.and_then(|image| image_fill(image, frame)),
+            warp: descriptor
+                .warp
+                .as_ref()
+                .map(|warp| Arc::new(prepared_warp(warp, descriptor.width, descriptor.height))),
             ..TextRenderOptions::default()
         };
         let mut scene = PreparedScene::default();
@@ -313,15 +322,19 @@ impl TextRenderer {
         let stroke_padding = descriptor
             .stroke
             .map_or(0.0, |stroke| stroke.width_px.max(0.0));
+        let mut local_bounds = RenderBounds {
+            x: rendered_bounds.x - stroke_padding,
+            y: rendered_bounds.y - stroke_padding,
+            width: rendered_bounds.width + stroke_padding * 2.0,
+            height: rendered_bounds.height + stroke_padding * 2.0,
+        };
+        if let Some(warp) = options.warp.as_deref() {
+            local_bounds = warped_bounds(warp, local_bounds);
+        }
         Ok(RenderedTextNode {
             scene: Arc::new(scene),
             resources: resources.into(),
-            local_bounds: RenderBounds {
-                x: rendered_bounds.x - stroke_padding,
-                y: rendered_bounds.y - stroke_padding,
-                width: rendered_bounds.width + stroke_padding * 2.0,
-                height: rendered_bounds.height + stroke_padding * 2.0,
-            },
+            local_bounds,
             metadata: RenderedTextMetadata {
                 rendered_bounds,
                 layout_bounds: if descriptor.point_text {
@@ -392,6 +405,37 @@ fn placement(rect: LayoutBox, width: f32, height: f32) -> (f32, f32) {
     let remaining = rect.height - height;
     let y = rect.y + remaining * 0.5;
     (x, y)
+}
+
+/// The mesh over a `width` x `height` frame at the layer's origin, in layer pixels.
+fn prepared_warp(warp: &koharu_scene::TextWarp, width: f32, height: f32) -> PreparedWarp {
+    let (width, height) = (f64::from(width), f64::from(height));
+    PreparedWarp {
+        frame: [0.0, 0.0, width, height],
+        columns: u32::from(warp.columns),
+        rows: u32::from(warp.rows),
+        points: warp
+            .points
+            .iter()
+            .map(|[x, y]| [f64::from(*x) * width, f64::from(*y) * height])
+            .collect(),
+    }
+}
+
+/// Where `bounds` lands once the mesh bends it.
+fn warped_bounds(warp: &PreparedWarp, bounds: RenderBounds) -> RenderBounds {
+    let rect = warp.map_bounds(Rect::new(
+        f64::from(bounds.x),
+        f64::from(bounds.y),
+        f64::from(bounds.x + bounds.width),
+        f64::from(bounds.y + bounds.height),
+    ));
+    RenderBounds {
+        x: rect.x0 as f32,
+        y: rect.y0 as f32,
+        width: rect.width() as f32,
+        height: rect.height() as f32,
+    }
 }
 
 /// Scales the image to cover `(x, y, width, height)` in the run's local space, centered.
@@ -480,7 +524,7 @@ fn draw_layout(
             let synthetic_bold = if font.synthetic_bold() { 1.0 } else { 0.0 };
             scene
                 .commands
-                .push(PreparedSceneCommand::GlyphRun(PreparedGlyphRun {
+                .push(PreparedSceneCommand::GlyphRun(Box::new(PreparedGlyphRun {
                     font: font_id,
                     font_index: font.index(),
                     font_size: layout.font_size,
@@ -494,8 +538,9 @@ fn draw_layout(
                     embolden: [synthetic_bold + paint.dilation_px; 2],
                     color: paint.color,
                     fill_image: paint.image.clone(),
+                    warp: options.warp.clone(),
                     glyphs,
-                }));
+                })));
             start = end;
         }
     }
@@ -540,6 +585,7 @@ mod tests {
             word_spacing: 0.0,
             text_inset: [0.0; 4],
             point_text: false,
+            warp: None,
         };
         let bounds = LayoutBox {
             x: 0.0,
@@ -564,6 +610,59 @@ mod tests {
             automatic_maximum(&point, bounds, false),
             POINT_DEFAULT_FONT_SIZE
         );
+    }
+
+    #[test]
+    fn warp_reaches_every_glyph_run_and_grows_the_bounds() {
+        let font = FontSystem::new().first_font().unwrap();
+        let layout = TextLayout::new(&font)
+            .with_font_size(24.0)
+            .run("Koharu")
+            .unwrap();
+        let mut mesh = koharu_scene::TextWarp::identity(3, 2).unwrap();
+        // Lift the middle of the top edge by half the frame height.
+        mesh.points[1] = [0.5, -0.5];
+        let warp = prepared_warp(&mesh, 160.0, 48.0);
+        assert_eq!(warp.points[1], [80.0, -24.0]);
+
+        let mut scene = PreparedScene::default();
+        let mut resources = Vec::new();
+        TextRenderer::new().render(
+            &mut scene,
+            &mut resources,
+            &layout,
+            WritingMode::Horizontal,
+            &TextRenderOptions {
+                stroke: Some(StrokeOptions {
+                    color: [255, 255, 255, 255],
+                    width_px: 2.0,
+                }),
+                warp: Some(Arc::new(warp.clone())),
+                ..TextRenderOptions::default()
+            },
+            Affine::IDENTITY,
+        );
+        // The border pass and the fill pass are both bent.
+        assert!(scene.commands.len() >= 2);
+        for command in &scene.commands {
+            let PreparedSceneCommand::GlyphRun(run) = command else {
+                panic!("text records glyph runs");
+            };
+            assert_eq!(run.warp.as_deref(), Some(&warp));
+        }
+
+        let flat = RenderBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 160.0,
+            height: 48.0,
+        };
+        let bent = warped_bounds(&warp, flat);
+        assert!(
+            bent.y < -10.0,
+            "the lifted edge reaches above the frame: {bent:?}"
+        );
+        assert!(bent.y + bent.height >= 47.0, "the bottom stays: {bent:?}");
     }
 
     #[test]

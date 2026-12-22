@@ -1,6 +1,12 @@
 'use client'
 
-import { commands, type CanvasPagePreparation, type Point, type TransformFrame } from './protocol'
+import {
+  commands,
+  type CanvasPagePreparation,
+  type Point,
+  type TextWarp,
+  type TransformFrame,
+} from './protocol'
 
 export type CanvasColor = [number, number, number, number]
 export type CanvasStrokeKind = 'paint' | 'erase' | 'inpaint'
@@ -29,6 +35,12 @@ export interface Canvas {
   updateTransform(elements: TransformFrame[]): void
   finishTransform(): void
   cancelTransform(): void
+  /** Previews the text of `element` bent by `mesh`; the page image is untouched. */
+  beginWarp(element: string, mesh: TextWarp): void
+  updateWarp(mesh: TextWarp): void
+  /** Ends the drag. Returns false when the mesh never changed. */
+  finishWarp(): boolean
+  cancelWarp(): void
   beginStroke(stroke: CanvasStroke): void
   extendStroke(points: Point[]): void
   finishStroke(): void
@@ -62,6 +74,10 @@ interface CanvasHandle {
   updateTransform(sequence: number, elements: CanvasTransformFrame[]): void
   finishTransform(): unknown
   cancelTransform(): void
+  beginWarp(element: string, mesh: TextWarp): void
+  updateWarp(sequence: number, mesh: TextWarp): void
+  finishWarp(): unknown
+  cancelWarp(): void
   beginStroke(
     kind: CanvasStrokeKind,
     layer: string | null,
@@ -94,6 +110,7 @@ export async function createCanvas(
   const module = await loadCanvasModule()
   const canvas = await module.createCanvas(element)
   let transformSequence = 0
+  let warpSequence = 0
   let disposed = false
   let stagedManifest: { token: number; bytes: Uint8Array } | null = null
   let activeManifest: Uint8Array | null = null
@@ -148,6 +165,13 @@ export async function createCanvas(
       canvas.updateTransform(++transformSequence, canvasTransformFrames(elements)),
     finishTransform: () => void canvas.finishTransform(),
     cancelTransform: () => canvas.cancelTransform(),
+    beginWarp: (element, mesh) => {
+      warpSequence = 0
+      canvas.beginWarp(element, mesh)
+    },
+    updateWarp: (mesh) => canvas.updateWarp(++warpSequence, mesh),
+    finishWarp: () => canvas.finishWarp() != null,
+    cancelWarp: () => canvas.cancelWarp(),
     beginStroke: (stroke) =>
       canvas.beginStroke(
         stroke.kind,

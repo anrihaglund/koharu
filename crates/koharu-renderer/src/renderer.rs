@@ -51,6 +51,7 @@ const DEFAULT_RETAINED_NODES: usize = 2_048;
 const MAX_RESOURCE_READS: usize = 8;
 use koharu_scene::{
     TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE,
+    TEXT_WARP_EXTENSION, TextWarp,
 };
 
 const ASSETS_KIND: &str = "dev.koharu.assets";
@@ -818,6 +819,12 @@ impl Traversal<'_> {
             }
         }
         let [fill_blob, stroke_fill_blob] = fill_blobs;
+        // A damaged or flat mesh draws the ordinary, hinted glyphs.
+        let warp = typography
+            .as_ref()
+            .and_then(|value| value.extensions.get(TEXT_WARP_EXTENSION))
+            .and_then(|value| TextWarp::parse(value))
+            .filter(|warp| !warp.is_identity());
         let is_bubble = balloon_contour.is_some();
         let descriptor = TextNodeDescriptor {
             entity,
@@ -850,6 +857,7 @@ impl Traversal<'_> {
             word_spacing: 0.0,
             text_inset: [4.0; 4],
             point_text: !is_bubble && layout.kind == TextLayoutKind::Point,
+            warp,
         };
         Ok(Some(LayerDraft {
             entity,

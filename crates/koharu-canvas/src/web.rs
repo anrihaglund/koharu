@@ -11,9 +11,10 @@ use std::{
 use futures_channel::oneshot;
 use js_sys::{Array, Function, Uint8Array};
 use koharu_rasterizer::{
-    CompositionCommand, Frame as PreparedFrame, GpuCompositor, LayerId, LayerKind, PreparedContent,
-    PreparedFrameManifest, PreparedRasterTile, PreparedResource, PreparedResourcePacket,
-    PreparedResourceStore, Presentation, RasterDraw, ResourceId, Revision,
+    CompositionCommand, Frame as PreparedFrame, GpuCompositor, Layer, LayerId, LayerKind,
+    PreparedContent, PreparedFrameManifest, PreparedRasterTile, PreparedResource,
+    PreparedResourcePacket, PreparedResourceStore, PreparedWarp, Presentation, RasterDraw,
+    ResourceId, Revision,
 };
 use serde::{Deserialize, Serialize};
 use vello::{
@@ -191,6 +192,55 @@ impl TransformEdit {
             .iter()
             .any(|id| self.originals[id] != self.previews[id])
     }
+}
+
+/// A warp mesh over a text frame, as the frontend holds it: points are fractions
+/// of the frame's width and height, row-major. Mirrors the scene's `TextWarp`.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+struct WarpMeshDto {
+    columns: u32,
+    rows: u32,
+    points: Vec<[f64; 2]>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WarpCommitDto {
+    page: String,
+    revision: u64,
+    element: String,
+    mesh: WarpMeshDto,
+}
+
+/// A transient warp drag: the layer's text drawn under the mesh being dragged.
+struct WarpEdit {
+    page: LayerId,
+    revision: Revision,
+    layer: LayerId,
+    /// The layer as the frame has it, for knowing the mesh it started from.
+    original: WarpMeshDto,
+    mesh: WarpMeshDto,
+    preview: Layer,
+    last_sequence: Option<u64>,
+    pending: bool,
+}
+
+/// The mesh in the layer's own pixels, over its control frame.
+fn prepared_warp(mesh: &WarpMeshDto, layer: &Layer) -> Result<PreparedWarp, JsValue> {
+    let frame = layer
+        .element_frame()
+        .ok_or_else(|| js_message("warp element has no control frame"))?;
+    let (width, height) = (f64::from(frame.width), f64::from(frame.height));
+    Ok(PreparedWarp {
+        frame: [0.0, 0.0, width, height],
+        columns: mesh.columns,
+        rows: mesh.rows,
+        points: mesh
+            .points
+            .iter()
+            .map(|[x, y]| [x * width, y * height])
+            .collect(),
+    })
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -474,6 +524,7 @@ struct CanvasState {
     workspace_color: [u8; 4],
     opacity: HashMap<LayerId, f32>,
     transform: Option<TransformEdit>,
+    warp: Option<WarpEdit>,
     stroke: Option<StrokeEdit>,
     dirty: bool,
     generation: u64,
@@ -495,6 +546,7 @@ impl CanvasState {
             workspace_color: [245, 245, 245, 255],
             opacity: HashMap::new(),
             transform: None,
+            warp: None,
             stroke: None,
             dirty: true,
             generation: 0,
@@ -694,8 +746,14 @@ impl CanvasState {
         }
         if page_changed {
             self.transform = None;
+            self.warp = None;
             self.stroke = None;
         } else {
+            if self.warp.as_ref().is_some_and(|edit| {
+                !edit.pending || (edit.page == frame.page() && edit.revision < frame.revision())
+            }) {
+                self.warp = None;
+            }
             if self.transform.as_ref().is_some_and(|edit| {
                 !edit.pending || (edit.page == frame.page() && edit.revision < frame.revision())
             }) {
@@ -767,6 +825,7 @@ impl CanvasState {
         self.evict_resources();
         self.opacity.clear();
         self.transform = None;
+        self.warp = None;
         self.stroke = None;
         self.dirty = true;
     }
@@ -816,6 +875,11 @@ impl CanvasState {
         let mut vectors = Scene::new();
         let mut vectors_pending = false;
         for layer in frame.layers() {
+            let layer = self
+                .warp
+                .as_ref()
+                .filter(|edit| edit.layer == layer.id())
+                .map_or(layer, |edit| &edit.preview);
             let transform = normalize
                 * self
                     .transform
@@ -1375,7 +1439,10 @@ impl WebCanvas {
         // gesture at a time under pointer capture, and a finished-but-pending
         // edit whose replacement frame never arrived would otherwise wedge
         // every later gesture behind "another canvas edit is already active".
-        if browser.canvas.transform.take().is_some() | browser.canvas.stroke.take().is_some() {
+        if browser.canvas.transform.take().is_some()
+            | browser.canvas.warp.take().is_some()
+            | browser.canvas.stroke.take().is_some()
+        {
             browser.canvas.dirty = true;
         }
         let frame = browser
@@ -1518,6 +1585,123 @@ impl WebCanvas {
         self.request_render()
     }
 
+    /// Starts previewing a warp of one text layer. `mesh` is the layer's current
+    /// mesh (an even grid when it is not warped), as fractions of its frame.
+    #[wasm_bindgen(js_name = beginWarp)]
+    pub fn begin_warp(&self, element: &str, mesh: JsValue) -> Result<(), JsValue> {
+        let mesh: WarpMeshDto = serde_wasm_bindgen::from_value(mesh).map_err(js_error)?;
+        let id = parse_layer_id(element)?;
+        let mut browser = self.browser_mut()?;
+        if browser.canvas.transform.take().is_some()
+            | browser.canvas.warp.take().is_some()
+            | browser.canvas.stroke.take().is_some()
+        {
+            browser.canvas.dirty = true;
+        }
+        let frame = browser
+            .canvas
+            .frame
+            .as_ref()
+            .ok_or_else(|| js_message("no prepared frame is installed"))?;
+        let layer = frame
+            .layer(id)
+            .ok_or_else(|| js_message("warp element is not in the prepared frame"))?;
+        let presentation = layer.presentation();
+        if layer.kind() != LayerKind::Text
+            || !layer.is_warpable()
+            || !presentation.visible
+            || presentation.opacity <= 0.0
+        {
+            return Err(js_message("warp element is not a visible text layer"));
+        }
+        // Rejects a malformed mesh before any gesture starts.
+        layer
+            .with_warp(&prepared_warp(&mesh, layer)?)
+            .map_err(js_error)?;
+        let edit = WarpEdit {
+            page: frame.page(),
+            revision: frame.revision(),
+            layer: id,
+            original: mesh.clone(),
+            mesh,
+            preview: layer.clone(),
+            last_sequence: None,
+            pending: false,
+        };
+        browser.canvas.warp = Some(edit);
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = updateWarp)]
+    pub fn update_warp(&self, sequence: f64, mesh: JsValue) -> Result<(), JsValue> {
+        let sequence = sequence_number(sequence)?;
+        let mesh: WarpMeshDto = serde_wasm_bindgen::from_value(mesh).map_err(js_error)?;
+        let mut browser = self.browser_mut()?;
+        let edit = browser
+            .canvas
+            .warp
+            .as_mut()
+            .ok_or_else(|| js_message("no warp is active"))?;
+        if edit.pending {
+            return Err(js_message("warp is waiting for its replacement frame"));
+        }
+        if edit
+            .last_sequence
+            .is_some_and(|previous| sequence <= previous)
+        {
+            return Ok(());
+        }
+        edit.preview = edit
+            .preview
+            .with_warp(&prepared_warp(&mesh, &edit.preview)?)
+            .map_err(js_error)?;
+        edit.mesh = mesh;
+        edit.last_sequence = Some(sequence);
+        browser.canvas.dirty = true;
+        drop(browser);
+        self.request_render()
+    }
+
+    /// Ends the drag. Returns the mesh to save, or `null` when nothing changed.
+    /// The preview stays until the saved frame replaces it.
+    #[wasm_bindgen(js_name = finishWarp)]
+    pub fn finish_warp(&self) -> Result<JsValue, JsValue> {
+        let mut browser = self.browser_mut()?;
+        let edit = browser
+            .canvas
+            .warp
+            .as_mut()
+            .ok_or_else(|| js_message("no warp is active"))?;
+        if edit.pending {
+            return Err(js_message("warp is already waiting for replacement"));
+        }
+        if edit.mesh == edit.original {
+            browser.canvas.warp = None;
+            browser.canvas.dirty = true;
+            drop(browser);
+            self.request_render()?;
+            return Ok(JsValue::NULL);
+        }
+        edit.pending = true;
+        let output = WarpCommitDto {
+            page: format_layer_id(edit.page),
+            revision: edit.revision.get(),
+            element: format_layer_id(edit.layer),
+            mesh: edit.mesh.clone(),
+        };
+        serde_wasm_bindgen::to_value(&output).map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cancelWarp)]
+    pub fn cancel_warp(&self) -> Result<(), JsValue> {
+        let mut browser = self.browser_mut()?;
+        if browser.canvas.warp.take().is_some() {
+            browser.canvas.dirty = true;
+        }
+        drop(browser);
+        self.request_render()
+    }
+
     #[wasm_bindgen(js_name = beginStroke)]
     pub fn begin_stroke(
         &self,
@@ -1532,7 +1716,10 @@ impl WebCanvas {
         let color = rgba(color)?;
         let mut browser = self.browser_mut()?;
         // Same self-healing as `begin_transform`: a leftover edit is stale.
-        if browser.canvas.transform.take().is_some() | browser.canvas.stroke.take().is_some() {
+        if browser.canvas.transform.take().is_some()
+            | browser.canvas.warp.take().is_some()
+            | browser.canvas.stroke.take().is_some()
+        {
             browser.canvas.dirty = true;
         }
         let frame = browser

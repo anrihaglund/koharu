@@ -21,6 +21,10 @@ const canvas = vi.hoisted(() => ({
   updateTransform: vi.fn(),
   finishTransform: vi.fn(),
   cancelTransform: vi.fn(),
+  beginWarp: vi.fn(),
+  updateWarp: vi.fn(),
+  finishWarp: vi.fn(),
+  cancelWarp: vi.fn(),
   beginStroke: vi.fn(),
   extendStroke: vi.fn(),
   finishStroke: vi.fn(),
@@ -437,6 +441,110 @@ describe('canvas interaction adapter', () => {
         }),
       ]),
     )
+  })
+
+  it('bends a selected text layer live by dragging a warp point and saves it once', async () => {
+    installProject()
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: [
+        {
+          type: 'text',
+          id: 'element',
+          parent: 'page',
+          geometry: layer.geometry,
+          angle_degrees: 0,
+          visibility: { visible: true, opacity: 1 },
+          content: {
+            id: 'content',
+            source: { text: 'Source', language: 'en' },
+            translation: { text: 'Rendered', language: null },
+            role: null,
+            source_region: null,
+          },
+          typography: null,
+          layout: 'paragraph',
+          automatic_region: null,
+        },
+      ],
+    }))
+    useKoharuStore.setState({
+      selectedLayers: ['element'],
+      layerFrames: { element: { x: 10, y: 20, width: 100, height: 50, angle_degrees: 0 } },
+    })
+    canvas.finishWarp.mockReturnValue(true)
+    const save = vi.spyOn(commands, 'setTextWarp').mockResolvedValue(null)
+    renderWorkspace()
+    Object.defineProperty(screen.getByTestId('canvas-overlay'), 'getBoundingClientRect', {
+      value: () => ({ x: 10, y: 20, width: 800, height: 600 }),
+    })
+
+    // A text layer shows a 4x4 grid of points beside its handles, flat until dragged.
+    expect(document.querySelectorAll('[data-warp-point]')).toHaveLength(16)
+    const point = document.querySelector<HTMLElement>('[data-warp-point="1,1"]')!
+
+    // Drag the point a third of the way in from the top-left corner to half-way across, a fifth down.
+    fireEvent.pointerDown(point, { button: 0, pointerId: 12, clientX: 53, clientY: 57 })
+    fireEvent.pointerMove(point, { pointerId: 12, clientX: 70, clientY: 50 })
+    fireEvent.pointerUp(point, { pointerId: 12, clientX: 70, clientY: 50 })
+
+    await waitFor(() => expect(save).toHaveBeenCalledOnce())
+    const start = canvas.beginWarp.mock.calls[0]
+    expect(start[0]).toBe('element')
+    expect(start[1]).toMatchObject({ columns: 4, rows: 4 })
+    expect(canvas.beginTransform).not.toHaveBeenCalled()
+    const preview = canvas.updateWarp.mock.calls.at(-1)![0]
+    expect(preview.points[5][0]).toBeCloseTo(0.5)
+    expect(preview.points[5][1]).toBeCloseTo(0.2)
+    // The other points did not move.
+    expect(preview.points[0]).toEqual([0, 0])
+    expect(canvas.finishWarp).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledWith(['element'], preview)
+  })
+
+  it('does not save a warp that was dragged and left flat on unwarped text', async () => {
+    installProject()
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: [
+        {
+          type: 'text',
+          id: 'element',
+          parent: 'page',
+          geometry: layer.geometry,
+          angle_degrees: 0,
+          visibility: { visible: true, opacity: 1 },
+          content: {
+            id: 'content',
+            source: { text: 'Source', language: 'en' },
+            translation: { text: 'Rendered', language: null },
+            role: null,
+            source_region: null,
+          },
+          typography: null,
+          layout: 'paragraph',
+          automatic_region: null,
+        },
+      ],
+    }))
+    useKoharuStore.setState({
+      selectedLayers: ['element'],
+      layerFrames: { element: { x: 10, y: 20, width: 100, height: 50, angle_degrees: 0 } },
+    })
+    const save = vi.spyOn(commands, 'setTextWarp').mockResolvedValue(null)
+    renderWorkspace()
+    Object.defineProperty(screen.getByTestId('canvas-overlay'), 'getBoundingClientRect', {
+      value: () => ({ x: 10, y: 20, width: 800, height: 600 }),
+    })
+    const point = document.querySelector<HTMLElement>('[data-warp-point="2,1"]')!
+
+    // Press and release on the point's own spot: the mesh never leaves the even grid.
+    fireEvent.pointerDown(point, { button: 0, pointerId: 13, clientX: 87, clientY: 57 })
+    fireEvent.pointerUp(point, { pointerId: 13, clientX: 87, clientY: 57 })
+
+    expect(canvas.cancelWarp).toHaveBeenCalledOnce()
+    expect(canvas.finishWarp).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
   })
 
   it('resizes a selected layer through Koharu selection controls', async () => {

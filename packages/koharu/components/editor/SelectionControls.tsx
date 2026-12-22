@@ -10,7 +10,8 @@ import {
   type Camera,
   type ResizeHandle,
 } from '@/lib/geometry'
-import type { EntityId, Frame, Point, TransformFrame } from '@koharu/bridge/protocol'
+import { framePosition, isIdentityWarp, moveWarpPoint, warpLines } from '@/lib/warp'
+import type { EntityId, Frame, Point, TextWarp, TransformFrame } from '@koharu/bridge/protocol'
 
 interface SelectionControlsProps {
   container: RefObject<HTMLDivElement | null>
@@ -18,14 +19,30 @@ interface SelectionControlsProps {
   frame: Frame
   camera: Camera
   edgesOnly: boolean
+  /** The mesh bending a text layer, drawn with a point to drag at every node. */
+  warp: TextWarp | null
   onTransformStart: (elements: TransformFrame[]) => void
   onTransformFrame: (elements: TransformFrame[]) => void
   onTransformEnd: () => void
+  onWarpStart: (element: EntityId, warp: TextWarp) => void
+  onWarpFrame: (warp: TextWarp) => void
+  onWarpEnd: () => void
 }
+
+// How far a mesh point may be dragged from the frame, in frame sizes.
+const WARP_LIMIT = 3
 
 type ControlGesture =
   | { kind: 'resize'; pointer: number; original: Frame; handle: ResizeHandle }
   | { kind: 'rotate'; pointer: number; original: Frame; start: Point }
+  | {
+      kind: 'warp'
+      pointer: number
+      original: Frame
+      mesh: TextWarp
+      column: number
+      row: number
+    }
 
 const handles: Array<{
   handle: ResizeHandle
@@ -49,9 +66,13 @@ export function SelectionControls({
   frame,
   camera,
   edgesOnly,
+  warp,
   onTransformStart,
   onTransformFrame,
   onTransformEnd,
+  onWarpStart,
+  onWarpFrame,
+  onWarpEnd,
 }: SelectionControlsProps) {
   const gesture = useRef<ControlGesture | null>(null)
   const position = cssFrame(frame, camera)
@@ -83,6 +104,20 @@ export function SelectionControls({
     onTransformStart([{ element, frame }])
   }
 
+  const startWarp = (column: number, row: number) => (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || gesture.current || !warp) return
+    capture(event)
+    gesture.current = {
+      kind: 'warp',
+      pointer: event.pointerId,
+      original: frame,
+      mesh: warp,
+      column,
+      row,
+    }
+    onWarpStart(element, warp)
+  }
+
   const update = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = gesture.current
     if (!current || current.pointer !== event.pointerId) return
@@ -90,6 +125,12 @@ export function SelectionControls({
     event.stopPropagation()
     const point = eventPoint(event)
     if (!point) return
+    if (current.kind === 'warp') {
+      const [x, y] = framePosition(current.original, point)
+      const clamp = (value: number) => Math.min(Math.max(value, -WARP_LIMIT), WARP_LIMIT + 1)
+      onWarpFrame(moveWarpPoint(current.mesh, current.column, current.row, [clamp(x), clamp(y)]))
+      return
+    }
     const next =
       current.kind === 'resize'
         ? resizeFrame(
@@ -111,14 +152,16 @@ export function SelectionControls({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
-    onTransformEnd()
+    if (current.kind === 'warp') onWarpEnd()
+    else onTransformEnd()
   }
 
   const lostCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = gesture.current
     if (!current || current.pointer !== event.pointerId) return
     gesture.current = null
-    onTransformEnd()
+    if (current.kind === 'warp') onWarpEnd()
+    else onTransformEnd()
   }
 
   const pointerEvents = {
@@ -127,6 +170,10 @@ export function SelectionControls({
     onPointerCancel: finish,
     onLostPointerCapture: lostCapture,
   }
+
+  // Once the text is bent, the grid's outline is the box; the straight frame the resize
+  // handles still act on stays visible but faint.
+  const warped = warp !== null && !isIdentityWarp(warp)
 
   return (
     <div
@@ -139,8 +186,15 @@ export function SelectionControls({
         height: position.height,
         transform: `rotate(${position.angle}deg)`,
         transformOrigin: '50% 50%',
+        ...(warped
+          ? {
+              borderStyle: 'dashed',
+              borderColor: 'color-mix(in srgb, var(--canvas-selection) 40%, transparent)',
+            }
+          : undefined),
       }}
     >
+      {warp && <WarpGrid warp={warp} />}
       {handles.map(({ handle, left, top, cursor }) => (
         <div
           key={handle}
@@ -169,6 +223,25 @@ export function SelectionControls({
         </div>
       ))}
 
+      {warp &&
+        warp.points.map(([x, y], index) => {
+          const column = index % warp.columns
+          const row = Math.floor(index / warp.columns)
+          return (
+            <div
+              key={index}
+              data-canvas-control
+              data-warp-point={`${column},${row}`}
+              className='pointer-events-auto absolute grid size-4 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none place-items-center'
+              style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
+              onPointerDown={startWarp(column, row)}
+              {...pointerEvents}
+            >
+              <span className='size-2 rounded-full border border-primary-foreground bg-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.25)]' />
+            </div>
+          )
+        })}
+
       <span className='pointer-events-none absolute top-0 left-1/2 h-2 w-px -translate-x-1/2 -translate-y-full bg-[var(--canvas-selection)]' />
       <div
         data-canvas-control
@@ -180,5 +253,38 @@ export function SelectionControls({
         <span className='size-1.5 rounded-[1px] border border-primary-foreground bg-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.12)]' />
       </div>
     </div>
+  )
+}
+
+// The mesh drawn over the frame: its rows and columns as smooth lines, the outer
+// ones solid (the bent box) and the inner ones faint.
+function WarpGrid({ warp }: { warp: TextWarp }) {
+  const { rows, columns } = warpLines(warp)
+  const line = (points: [number, number][], key: string, outer: boolean) => (
+    <polyline
+      key={key}
+      points={points.map(([x, y]) => `${x},${y}`).join(' ')}
+      fill='none'
+      stroke='var(--canvas-selection)'
+      strokeWidth={1}
+      strokeDasharray={outer ? undefined : '3 3'}
+      opacity={outer ? 1 : 0.55}
+      vectorEffect='non-scaling-stroke'
+    />
+  )
+  return (
+    <svg
+      data-testid='warp-grid'
+      className='pointer-events-none absolute inset-0 size-full overflow-visible'
+      viewBox='0 0 1 1'
+      preserveAspectRatio='none'
+    >
+      {rows.map((points, index) =>
+        line(points, `row-${index}`, index === 0 || index === rows.length - 1),
+      )}
+      {columns.map((points, index) =>
+        line(points, `column-${index}`, index === 0 || index === columns.length - 1),
+      )}
+    </svg>
   )
 }

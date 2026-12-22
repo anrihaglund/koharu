@@ -9,9 +9,9 @@ use koharu_scene::{
     Presents, RasterLayer as SceneRasterLayer, RasterLayerKind, RecognizedFrom,
     Region as SceneRegion, RegionSpec, RemovePolicy, Revision, Session, Snapshot,
     SourceText as SceneSourceText, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION,
-    TEXT_STROKE_FILL_ROLE, TextGroup as SceneTextGroup, TextLayout as SceneTextLayout,
-    TextLayoutKind, TextRegion, Translation as SceneTranslation, Typography as SceneTypography,
-    Visibility as SceneVisibility,
+    TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextGroup as SceneTextGroup,
+    TextLayout as SceneTextLayout, TextLayoutKind, TextRegion, TextWarp,
+    Translation as SceneTranslation, Typography as SceneTypography, Visibility as SceneVisibility,
 };
 use serde::Serialize;
 use specta::Type;
@@ -177,6 +177,10 @@ pub struct Typography {
     /// Whether an image paints the border. Read-only: edits never change it.
     #[serde(default)]
     pub stroke_image: bool,
+    /// The mesh that bends the text, if any. Read-only: edits never change it; use
+    /// `set_text_warp`.
+    #[serde(default)]
+    pub warp: Option<TextWarp>,
 }
 
 pub(crate) struct CurrentProject {
@@ -890,6 +894,75 @@ impl Project {
         self.commit(patch).await
     }
 
+    /// Bends the text of every given layer by `warp` (a mesh over each layer's own
+    /// frame), or straightens it again with `None`. The page image and every other
+    /// layer are untouched. All layers change in one commit, so it is one undo step.
+    pub(crate) async fn set_text_warp(
+        &mut self,
+        layers: Vec<EntityId>,
+        warp: Option<TextWarp>,
+    ) -> Result<Commit> {
+        let encoded = match &warp {
+            Some(warp) => {
+                warp.validate()?;
+                // A mesh on the even grid changes nothing, so it is stored as no warp.
+                (!warp.is_identity()).then(|| warp.encode())
+            }
+            None => None,
+        };
+        let snapshot = self.snapshot();
+        let mut targets = Vec::with_capacity(layers.len());
+        for layer in layers {
+            Self::text_content(&snapshot, layer)?;
+            let typography = snapshot.component::<SceneTypography>(layer)?;
+            if encoded.is_none()
+                && typography
+                    .as_ref()
+                    .is_none_or(|value| !value.extensions.contains_key(TEXT_WARP_EXTENSION))
+            {
+                // Nothing to straighten.
+                continue;
+            }
+            let typography = typography.unwrap_or_else(|| SceneTypography {
+                origin: Origin::User,
+                preferred_font: None,
+                font_weight: None,
+                font_style: None,
+                size: None,
+                auto_fit: true,
+                color: None,
+                stroke_color: None,
+                stroke_width: None,
+                alignment: None,
+                writing_mode: None,
+                extensions: Default::default(),
+            });
+            targets.push((layer, typography));
+        }
+        if targets.is_empty() {
+            bail!("no text layer has a warp to remove");
+        }
+        let patch = snapshot.patch(|edit| {
+            for (layer, mut typography) in targets {
+                edit.promote_entity_to_user(layer)?;
+                typography.origin = Origin::User;
+                match &encoded {
+                    Some(value) => {
+                        typography
+                            .extensions
+                            .insert(TEXT_WARP_EXTENSION.to_owned(), value.clone());
+                    }
+                    None => {
+                        typography.extensions.remove(TEXT_WARP_EXTENSION);
+                    }
+                }
+                edit.set(layer, &typography)?;
+            }
+            Ok(())
+        })?;
+        self.commit(patch).await
+    }
+
     pub(crate) async fn set_geometry(&mut self, updates: Vec<GeometryUpdate>) -> Result<Commit> {
         let snapshot = self.snapshot();
         let updates = updates
@@ -1509,6 +1582,10 @@ impl Project {
                 .extensions
                 .get(TEXT_STROKE_FILL_EXTENSION)
                 .is_some_and(|value| value.starts_with("image")),
+            warp: typography
+                .extensions
+                .get(TEXT_WARP_EXTENSION)
+                .and_then(|value| TextWarp::parse(value)),
         }
     }
 
@@ -1859,6 +1936,7 @@ mod tests {
                     writing_mode: None,
                     fill_image: false,
                     stroke_image: false,
+                    warp: None,
                 },
             }])
             .await
@@ -1890,6 +1968,7 @@ mod tests {
                     writing_mode: None,
                     fill_image: false,
                     stroke_image: false,
+                    warp: None,
                 },
             }])
             .await

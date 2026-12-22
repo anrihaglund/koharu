@@ -7,11 +7,11 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result};
+use crate::{Error, PreparedWarp, Result};
 
 const MANIFEST_MAGIC: [u8; 8] = *b"KHRMANF\0";
 const RESOURCE_MAGIC: [u8; 8] = *b"KHRRSRC\0";
-pub const PREPARED_FRAME_MANIFEST_VERSION: u16 = 5;
+pub const PREPARED_FRAME_MANIFEST_VERSION: u16 = 6;
 pub const PREPARED_RESOURCE_FORMAT_VERSION: u16 = 3;
 /// Logical raster tile edge used by portable frames. The one-pixel sampling
 /// gutter is stored outside this logical extent where adjacent pixels exist.
@@ -636,7 +636,7 @@ impl PreparedScene {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum PreparedSceneCommand {
-    GlyphRun(PreparedGlyphRun),
+    GlyphRun(Box<PreparedGlyphRun>),
     FillPath(PreparedPath),
 }
 
@@ -653,6 +653,9 @@ pub struct PreparedGlyphRun {
     pub color: [u8; 4],
     /// Paints the glyphs with this image instead of `color`.
     pub fill_image: Option<PreparedImageFill>,
+    /// Bends the glyphs by a mesh in the layer's space. Warped runs are drawn as
+    /// outlines, unhinted (`hint` is ignored).
+    pub warp: Option<Arc<PreparedWarp>>,
     pub glyphs: Vec<PreparedGlyph>,
 }
 
@@ -700,6 +703,9 @@ impl PreparedGlyphRun {
         }
         if let Some(fill) = &self.fill_image {
             fill.validate()?;
+        }
+        if let Some(warp) = &self.warp {
+            warp.validate()?;
         }
         if self
             .embolden

@@ -39,8 +39,15 @@ import {
   type CanvasTool,
   type ShortcutModifier,
 } from '@/lib/store'
+import { isIdentityWarp } from '@/lib/warp'
 import { prefetchCanvasPages, workspaceColor, type CanvasColor } from '@koharu/bridge/canvas'
-import { commands, type Frame, type Point, type TransformFrame } from '@koharu/bridge/protocol'
+import {
+  commands,
+  type Frame,
+  type Point,
+  type TextWarp,
+  type TransformFrame,
+} from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
 
 const BRUSH_DIAMETER_STEP = 4
@@ -95,8 +102,13 @@ export function CanvasWorkspace() {
   const transformRevision = useRef<number | null>(null)
   const transformFinal = useRef<TransformFrame[]>([])
   const commitPending = useRef(false)
+  const warpActive = useRef(false)
+  const warpElement = useRef<string | null>(null)
+  const warpFinal = useRef<TextWarp | null>(null)
+  const warpHadWarp = useRef(false)
   const commandQueue = useRef<Promise<void>>(Promise.resolve())
   const [previews, setPreviews] = useState<Record<string, Frame>>({})
+  const [warpPreview, setWarpPreview] = useState<TextWarp | null>(null)
   const [draft, setDraft] = useState<Frame | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [cursor, setCursor] = useState<Point | null>(null)
@@ -143,6 +155,13 @@ export function CanvasWorkspace() {
   const transformUpdates = useFrameCommand((elements: TransformFrame[]) =>
     canvas?.updateTransform(elements),
   )
+  const warpUpdates = useFrameCommand((mesh: TextWarp) => {
+    try {
+      canvas?.updateWarp(mesh)
+    } catch (error) {
+      receiveError(errorMessage(error))
+    }
+  })
   const strokeUpdates = useFrameCommand(
     ({ points }: StrokeUpdate) => canvas?.extendStroke(points),
     mergeStrokeUpdates,
@@ -215,6 +234,80 @@ export function CanvasWorkspace() {
       })
   }, [canvas, enqueue, transformUpdates])
 
+  // The text of one layer is bent live on the canvas while a mesh point is dragged, and saved
+  // once on release, so the whole drag is a single undo step.
+  const beginWarp = useCallback(
+    (element: string, mesh: TextWarp) => {
+      if (!canvas || canvasRevision === null || warpActive.current || commitPending.current) return
+      warpUpdates.clear()
+      warpActive.current = true
+      warpElement.current = element
+      warpFinal.current = mesh
+      warpHadWarp.current =
+        page?.layers.some(
+          (layer) =>
+            layer.id === element && layer.type === 'text' && Boolean(layer.typography?.warp),
+        ) ?? false
+      setWarpPreview(mesh)
+      try {
+        canvas.beginWarp(element, mesh)
+      } catch (error) {
+        warpActive.current = false
+        setWarpPreview(null)
+        receiveError(errorMessage(error))
+      }
+    },
+    [canvas, canvasRevision, page, warpUpdates],
+  )
+
+  const updateWarp = useCallback(
+    (mesh: TextWarp) => {
+      if (!warpActive.current) return
+      warpFinal.current = mesh
+      setWarpPreview(mesh)
+      warpUpdates.schedule(mesh)
+    },
+    [warpUpdates],
+  )
+
+  const finishWarp = useCallback(() => {
+    if (!warpActive.current) return
+    warpUpdates.commit()
+    warpActive.current = false
+    const element = warpElement.current
+    const mesh = warpFinal.current
+    const hadWarp = warpHadWarp.current
+    warpElement.current = null
+    warpFinal.current = null
+    if (!element || !mesh || (isIdentityWarp(mesh) && !hadWarp)) {
+      // Nothing worth saving: a flat mesh on text that was never bent.
+      canvas?.cancelWarp()
+      setWarpPreview(null)
+      return
+    }
+    let changed = false
+    try {
+      changed = canvas?.finishWarp() ?? false
+    } catch (error) {
+      receiveError(errorMessage(error))
+      canvas?.cancelWarp()
+      setWarpPreview(null)
+      return
+    }
+    if (!changed) {
+      setWarpPreview(null)
+      return
+    }
+    commitPending.current = true
+    void enqueue(() => call(commands.setTextWarp, [element], isIdentityWarp(mesh) ? null : mesh))
+      .then(() => refresh(projectKey, pagesKey, pageKey))
+      .catch(() => canvas?.cancelWarp())
+      .finally(() => {
+        commitPending.current = false
+        setWarpPreview(null)
+      })
+  }, [canvas, enqueue, warpUpdates])
+
   const cancelGesture = useCallback(() => {
     const current = gesture.current
     gesture.current = null
@@ -228,9 +321,17 @@ export function CanvasWorkspace() {
       transformRevision.current = null
       canvas?.cancelTransform()
     }
+    if (warpActive.current) {
+      warpUpdates.clear()
+      warpActive.current = false
+      warpElement.current = null
+      warpFinal.current = null
+      canvas?.cancelWarp()
+      setWarpPreview(null)
+    }
     setDraft(null)
     setPreviews({})
-  }, [canvas, strokeUpdates, transformUpdates])
+  }, [canvas, strokeUpdates, transformUpdates, warpUpdates])
 
   const fitCanvas = useCallback(() => {
     const element = surface.current
@@ -892,9 +993,13 @@ export function CanvasWorkspace() {
               cursor={cursor}
               brushSize={brush.diameter}
               showBrushCursor={isBrushTool(tool)}
+              warpPreview={warpPreview}
               onTransformStart={beginTransform}
               onTransformFrame={updateTransform}
               onTransformEnd={finishTransform}
+              onWarpStart={beginWarp}
+              onWarpFrame={updateWarp}
+              onWarpEnd={finishWarp}
             />
           )}
           {page && canvasState.status === 'error' && (

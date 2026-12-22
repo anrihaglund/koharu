@@ -1,6 +1,6 @@
 use anyhow::Context as _;
 use koharu_desktop::{CanvasState, Desktop};
-use koharu_scene::EntityId;
+use koharu_scene::{EntityId, TextWarp};
 use serde::Deserialize;
 use specta::Type;
 use tauri::{State, WebviewWindow};
@@ -366,6 +366,29 @@ pub(crate) async fn clear_text_fill_image(
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
         let commit = project.set_text_fill(layers, stroke, None).await?;
+        project.record_commit(&commit);
+        (commit, project.active_page())
+    };
+    let canvas = synchronize_canvas(&desktop, &commit, page).await?;
+    canvas_channel.channel.publish(canvas);
+    Ok(())
+}
+
+/// Bends the text of the given layers by a mesh over each layer's frame, or
+/// straightens it with `None`. Only the text is reshaped; the page image is untouched.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_text_warp(
+    layers: Vec<EntityId>,
+    warp: Option<TextWarp>,
+    desktop: State<'_, Desktop>,
+    project: State<'_, CurrentProject>,
+    canvas_channel: State<'_, CanvasChannel>,
+) -> Result<(), Error> {
+    let (commit, page) = {
+        let mut project = project.project.lock().await;
+        let project = project.as_mut().context("no project is open")?;
+        let commit = project.set_text_warp(layers, warp).await?;
         project.record_commit(&commit);
         (commit, project.active_page())
     };

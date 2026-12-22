@@ -29,5 +29,6 @@ parking_lot = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 postcard = { workspace = true }
 serde = { workspace = true, features = ["rc"] }
+skrifa = { workspace = true }
 thiserror = { workspace = true }
 vello = { workspace = true }
