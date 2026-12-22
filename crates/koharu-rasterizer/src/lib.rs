@@ -6,6 +6,7 @@ mod frame;
 #[cfg(feature = "native")]
 mod native;
 mod prepared;
+mod warp;
 
 pub use compositor::{
     CompositionCommand, DEFAULT_RASTER_CACHE_BUDGET_BYTES, GpuCompositor, RasterDraw,
@@ -23,3 +24,4 @@ pub use prepared::{
     PreparedResourcePacket, PreparedResourceRef, PreparedResourceStore, PreparedScene,
     PreparedSceneCommand, Presentation, ResourceId, Revision,
 };
+pub use warp::{PREPARED_WARP_MAX_POINTS, PreparedWarp};

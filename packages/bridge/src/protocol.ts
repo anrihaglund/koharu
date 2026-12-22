@@ -45,6 +45,7 @@ export const commands = {
 	setTypography: (updates: TypographyUpdate[]) => __TAURI_INVOKE<null>("set_typography", { updates: updates.map(i=>({...i,typography:({...i.typography,size:i.typography.size==null?i.typography.size:i.typography.size,stroke_width:i.typography.stroke_width==null?i.typography.stroke_width:i.typography.stroke_width})})) }),
 	chooseTextFillImage: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("choose_text_fill_image", { layers, stroke }),
 	clearTextFillImage: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("clear_text_fill_image", { layers, stroke }),
+	setTextWarp: (layers: EntityId[], warp: TextWarp | null) => __TAURI_INVOKE<null>("set_text_warp", { layers, warp: warp==null?warp:({...warp,points:warp.points.map(i=>[i[0],i[1]])}) }),
 	getRecentColors: () => __TAURI_INVOKE<string[]>("get_recent_colors"),
 	rememberRecentColor: (color: string) => __TAURI_INVOKE<string[]>("remember_recent_color", { color }),
 	setGeometry: (updates: GeometryUpdate[]) => __TAURI_INVOKE<null>("set_geometry", { updates: updates.map(i=>({...i,points:i.points==null?i.points:i.points.map(i=>i)})) }),
@@ -474,6 +475,25 @@ export type TypesettingConfig = {
 	favourite_fonts?: string[],
 };
 
+/**
+ *  A grid of points that bends one text layer's frame and the text inside it.
+ * 
+ *  Points are row-major (`columns` per row, top row first) and live in the
+ *  frame's unit square: `(0, 0)` is the frame's top-left corner and `(1, 1)` the
+ *  bottom-right, before the frame's rotation. A mesh whose points sit on the even
+ *  grid is the identity. Normalizing to the frame keeps the shape when the frame
+ *  is resized or the text is refitted, and keeps the stored value independent of
+ *  the page.
+ * 
+ *  The warp only reshapes the layer's own glyphs and border; the page image and
+ *  every other layer are never touched.
+ */
+export type TextWarp = {
+	columns: number,
+	rows: number,
+	points: [number, number][],
+};
+
 export type Typography = {
 	preferred_font: string | null,
 	font_weight: number | null,
@@ -489,6 +509,9 @@ export type Typography = {
 	fill_image?: boolean,
 	/**  Whether an image paints the border. Read-only: edits never change it. */
 	stroke_image?: boolean,
+	/**  The mesh that bends the text, if any. Read-only: edits never change it; use
+ *  `set_text_warp`. */
+	warp?: TextWarp | null,
 };
 
 export type TypographyUpdate = {

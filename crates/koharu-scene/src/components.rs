@@ -12,6 +12,7 @@ mod provenance;
 mod spatial;
 mod structure;
 mod text;
+mod warp;
 
 pub use analysis::{
     DetectionAnalysis, DetectionLabel, OcrAnalysis, Region, RegionKind, TextDirection,
@@ -28,3 +29,4 @@ pub use provenance::{Authored, Generation, Origin};
 pub use spatial::{Geometry, Point, Visibility};
 pub use structure::{EntityOrigin, Page, PageDraft, Project, Relation, RelationKind};
 pub use text::{LanguageTag, SourceText, TextContent, TextRole, Translation};
+pub use warp::{TEXT_WARP_EXTENSION, TEXT_WARP_MAX_POINTS, TEXT_WARP_MIN_POINTS, TextWarp};

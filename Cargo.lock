@@ -4279,6 +4279,7 @@ dependencies = [
  "pollster",
  "postcard",
  "serde",
+ "skrifa 0.47.0",
  "thiserror 2.0.21",
  "vello",
 ]

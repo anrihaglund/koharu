@@ -6,12 +6,14 @@ import { SelectionControls } from '@/components/editor/SelectionControls'
 import { effectiveLayerVisibility, expandLayerSelection, isTextLayer } from '@/lib/document'
 import { controlFrame, cssFrame, selectableLayer, type Camera } from '@/lib/geometry'
 import { useKoharuStore } from '@/lib/store'
+import { identityWarp } from '@/lib/warp'
 import type {
   EntityId,
   Frame,
   Geometry,
   Page,
   Point,
+  TextWarp,
   TransformFrame,
 } from '@koharu/bridge/protocol'
 
@@ -25,9 +27,14 @@ interface CanvasOverlayProps {
   cursor: Point | null
   brushSize: number
   showBrushCursor: boolean
+  /** The mesh being dragged, shown before the canvas has saved it. */
+  warpPreview: TextWarp | null
   onTransformStart: (elements: TransformFrame[]) => void
   onTransformFrame: (elements: TransformFrame[]) => void
   onTransformEnd: () => void
+  onWarpStart: (element: EntityId, warp: TextWarp) => void
+  onWarpFrame: (warp: TextWarp) => void
+  onWarpEnd: () => void
 }
 
 export function CanvasOverlay({
@@ -40,9 +47,13 @@ export function CanvasOverlay({
   cursor,
   brushSize,
   showBrushCursor,
+  warpPreview,
   onTransformStart,
   onTransformFrame,
   onTransformEnd,
+  onWarpStart,
+  onWarpFrame,
+  onWarpEnd,
 }: CanvasOverlayProps) {
   const root = useRef<HTMLDivElement>(null)
   // Subscribed here so a camera change re-renders the overlay alone, not the whole workspace.
@@ -74,6 +85,11 @@ export function CanvasOverlay({
   const selectionControl = multipleSelected
     ? undefined
     : layers.find(({ layer }) => selectedIds.has(layer.id) && selectableLayer(layer))
+  // Every selected text layer shows its warp grid: the saved mesh, or a flat one to start from.
+  const warp =
+    selectedTextLayer && selectionControl?.layer.id === selectedTextLayer.id
+      ? (warpPreview ?? selectedTextLayer.typography?.warp ?? identityWarp())
+      : null
   const scale = camera.zoom / window.devicePixelRatio
 
   return (
@@ -133,9 +149,13 @@ export function CanvasOverlay({
           frame={selectionControl.frame}
           camera={camera}
           edgesOnly={Boolean(selectedTextLayer)}
+          warp={warp}
           onTransformStart={onTransformStart}
           onTransformFrame={onTransformFrame}
           onTransformEnd={onTransformEnd}
+          onWarpStart={onWarpStart}
+          onWarpFrame={onWarpFrame}
+          onWarpEnd={onWarpEnd}
         />
       )}
     </div>

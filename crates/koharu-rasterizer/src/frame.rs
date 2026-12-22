@@ -4,17 +4,24 @@ use std::{collections::HashMap, sync::Arc};
 
 use vello::{
     FontEmbolden, Glyph, Scene,
-    kurbo::{Affine, BezPath, Diagonal2, Join, Rect},
+    kurbo::{Affine, BezPath, Diagonal2, Join, Rect, Shape, expand_path},
     peniko::{
         Blob, Color, Fill, FontData, ImageAlphaType, ImageBrush, ImageData, ImageFormat, Mix,
     },
 };
 
+use skrifa::{
+    FontRef, GlyphId, MetadataProvider,
+    instance::{LocationRef, NormalizedCoord, Size},
+    outline::DrawSettings,
+};
+
 use crate::{
     Bounds, CompositionCommand, Error, FillRule, LayerId, LayerKind, PathElement, PreparedContent,
-    PreparedElementFrame, PreparedFrame, PreparedFrameBundle, PreparedFrameManifest, PreparedPath,
-    PreparedResource, PreparedResourceStore, PreparedScene, PreparedSceneCommand, Presentation,
-    RasterDraw, ResourceId, Result, Revision,
+    PreparedElementFrame, PreparedFrame, PreparedFrameBundle, PreparedFrameManifest,
+    PreparedGlyphRun, PreparedPath, PreparedResource, PreparedResourceStore, PreparedScene,
+    PreparedSceneCommand, Presentation, RasterDraw, ResourceId, Result, Revision,
+    warp::{OutlinePath, glyph_to_layer},
 };
 
 #[derive(Clone)]
@@ -139,6 +146,13 @@ struct LayerData {
     scene: Arc<Scene>,
     image: Option<RasterImage>,
     element_frame: Option<PreparedElementFrame>,
+    warp_source: Option<Arc<WarpSource>>,
+}
+
+/// What a text layer needs to be drawn again under a different warp mesh.
+struct WarpSource {
+    scene: PreparedScene,
+    fonts: HashMap<ResourceId, PreparedResource>,
 }
 
 impl std::fmt::Debug for Layer {
@@ -192,6 +206,69 @@ impl Layer {
     #[must_use]
     pub fn element_frame(&self) -> Option<PreparedElementFrame> {
         self.0.element_frame
+    }
+
+    /// Whether [`Layer::with_warp`] can bend this layer's text.
+    #[must_use]
+    pub fn is_warpable(&self) -> bool {
+        self.0.warp_source.is_some()
+    }
+
+    /// This text layer drawn with every glyph run bent by `warp` instead of the
+    /// mesh it was prepared with. Used to preview an edit without a new frame:
+    /// the layer's bounds follow the bent text.
+    pub fn with_warp(&self, warp: &crate::PreparedWarp) -> Result<Layer> {
+        warp.validate()?;
+        let source = self
+            .0
+            .warp_source
+            .as_ref()
+            .ok_or_else(|| Error::invalid("layer has no text to warp"))?;
+        let mut prepared = source.scene.clone();
+        let warp = Arc::new(warp.clone());
+        for command in &mut prepared.commands {
+            if let PreparedSceneCommand::GlyphRun(run) = command {
+                run.warp = Some(Arc::clone(&warp));
+            }
+        }
+        let resources = source
+            .fonts
+            .iter()
+            .map(|(id, font)| (*id, font))
+            .collect::<HashMap<_, _>>();
+        let (scene, bounds) =
+            compile_scene_with_warped_bounds(&prepared, &resources, &mut HashMap::new())?;
+        let mut data = LayerData {
+            id: self.0.id,
+            geometry: Arc::clone(&self.0.geometry),
+            bounds: self.0.bounds,
+            local_bounds: self.0.local_bounds,
+            presentation: self.0.presentation,
+            kind: self.0.kind,
+            placement: self.0.placement,
+            scene: Arc::new(scene),
+            image: None,
+            element_frame: self.0.element_frame,
+            warp_source: self.0.warp_source.clone(),
+        };
+        if let Some(bounds) = bounds {
+            // One pixel of room for antialiasing at the edge.
+            let local = bounds.inflate(1.0, 1.0);
+            data.local_bounds = Bounds {
+                x: local.x0 as f32,
+                y: local.y0 as f32,
+                width: local.width() as f32,
+                height: local.height() as f32,
+            };
+            let page = self.0.placement.transform_rect_bbox(local);
+            data.bounds = Bounds {
+                x: page.x0 as f32,
+                y: page.y0 as f32,
+                width: page.width() as f32,
+                height: page.height() as f32,
+            };
+        }
+        Ok(Layer(Arc::new(data)))
     }
 
     pub fn append_vector_with_presentation(
@@ -416,6 +493,12 @@ fn compile_frame(
                 None,
             ),
         };
+        let warp_source = match &prepared.content {
+            PreparedContent::Vector(prepared_scene) if prepared.kind == LayerKind::Text => {
+                warp_source(prepared_scene, resources)
+            }
+            _ => None,
+        };
         let layer = Layer(Arc::new(LayerData {
             id: prepared.id,
             geometry: prepared.geometry.into(),
@@ -427,6 +510,7 @@ fn compile_frame(
             scene: Arc::new(scene),
             image,
             element_frame: prepared.element_frame,
+            warp_source,
         }));
         layer_index.insert(layer.id(), layers.len());
         layers.push(layer);
@@ -448,6 +532,17 @@ fn compile_scene(
     resources: &HashMap<ResourceId, &PreparedResource>,
     font_blobs: &mut HashMap<ResourceId, Blob<u8>>,
 ) -> Result<Scene> {
+    compile_scene_with_warped_bounds(prepared, resources, font_blobs).map(|(scene, _)| scene)
+}
+
+/// [`compile_scene`], also returning the bounds of everything drawn by warped
+/// glyph runs (those are outlines, so their extent is known exactly).
+fn compile_scene_with_warped_bounds(
+    prepared: &PreparedScene,
+    resources: &HashMap<ResourceId, &PreparedResource>,
+    font_blobs: &mut HashMap<ResourceId, Blob<u8>>,
+) -> Result<(Scene, Option<Rect>)> {
+    let mut warped_bounds: Option<Rect> = None;
     let mut scene = Scene::new();
     for command in &prepared.commands {
         match command {
@@ -463,6 +558,42 @@ fn compile_scene(
                     .entry(prepared.font)
                     .or_insert_with(|| Blob::new(Arc::new(Arc::clone(bytes))))
                     .clone();
+                if let Some(warp) = &prepared.warp {
+                    let path = warped_glyph_run_path(prepared, bytes, warp);
+                    if !path.elements().is_empty() {
+                        let bounds = path.bounding_box();
+                        warped_bounds =
+                            Some(warped_bounds.map_or(bounds, |known| known.union(bounds)));
+                    }
+                    if let Some(fill) = &prepared.fill_image {
+                        let image = ImageBrush::new(ImageData {
+                            data: Blob::new(Arc::new(Arc::clone(&fill.rgba))),
+                            format: ImageFormat::Rgba8,
+                            alpha_type: ImageAlphaType::Alpha,
+                            width: fill.width,
+                            height: fill.height,
+                        });
+                        // The image is not bent: it keeps the place the unwarped run gave it.
+                        let placement =
+                            Affine::new(prepared.transform) * Affine::new(fill.transform);
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            &image,
+                            Some(placement),
+                            &path,
+                        );
+                    } else {
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            rgba(prepared.color),
+                            None,
+                            &path,
+                        );
+                    }
+                    continue;
+                }
                 let font = FontData::new(blob, prepared.font_index);
                 let mut run = scene
                     .draw_glyphs(&font)
@@ -521,7 +652,83 @@ fn compile_scene(
             }
         }
     }
-    Ok(scene)
+    Ok((scene, warped_bounds))
+}
+
+/// Keeps what is needed to bend `scene`'s text again, or `None` when it draws no
+/// glyphs.
+fn warp_source(
+    scene: &PreparedScene,
+    resources: &HashMap<ResourceId, &PreparedResource>,
+) -> Option<Arc<WarpSource>> {
+    let mut fonts = HashMap::new();
+    for command in &scene.commands {
+        if let PreparedSceneCommand::GlyphRun(run) = command {
+            let font = (*resources.get(&run.font)?).clone();
+            fonts.insert(run.font, font);
+        }
+    }
+    (!fonts.is_empty()).then(|| {
+        Arc::new(WarpSource {
+            scene: scene.clone(),
+            fonts,
+        })
+    })
+}
+
+/// The outlines of a warped glyph run, bent by its mesh, as one path in layer
+/// space. Mirrors what Vello does to a glyph (including synthetic bold and skew)
+/// before the mesh is applied.
+fn warped_glyph_run_path(
+    prepared: &PreparedGlyphRun,
+    bytes: &[u8],
+    warp: &crate::PreparedWarp,
+) -> BezPath {
+    let mut result = BezPath::new();
+    let Ok(font) = FontRef::from_index(bytes, prepared.font_index) else {
+        return result;
+    };
+    let coords: Vec<NormalizedCoord> = prepared
+        .normalized_coords
+        .iter()
+        .map(|coord| NormalizedCoord::from_bits(*coord))
+        .collect();
+    let outlines = font.outline_glyphs();
+    let run = Affine::new(prepared.transform);
+    let skew = prepared.glyph_transform.map(Affine::new);
+    let embolden = (prepared.embolden != [0.0, 0.0]).then(|| {
+        FontEmbolden::new(Diagonal2::new(
+            f64::from(prepared.embolden[0]),
+            f64::from(prepared.embolden[1]),
+        ))
+        .with_join(Join::Round)
+    });
+    for glyph in &prepared.glyphs {
+        let Some(outline) = outlines.get(GlyphId::new(glyph.id)) else {
+            continue;
+        };
+        let mut pen = OutlinePath(BezPath::new());
+        let settings =
+            DrawSettings::unhinted(Size::new(prepared.font_size), LocationRef::new(&coords));
+        if outline.draw(settings, &mut pen).is_err() {
+            continue;
+        }
+        let mut path = pen.0;
+        if let Some(embolden) = embolden {
+            path = expand_path(
+                &path,
+                embolden.amount,
+                embolden.join,
+                embolden.miter_limit,
+                embolden.tolerance,
+            );
+        }
+        path.apply_affine(glyph_to_layer(run, glyph.x, glyph.y, skew));
+        for element in warp.warp_path(&path) {
+            result.push(element);
+        }
+    }
+    result
 }
 
 fn compile_path(prepared: &PreparedPath) -> BezPath {
@@ -548,6 +755,193 @@ fn rgba([r, g, b, a]: [u8; 4]) -> Color {
 mod tests {
     use super::*;
     use crate::{Point, PreparedFrame, PreparedLayer, PreparedRaster, PreparedRasterTile};
+
+    fn test_font() -> Option<Vec<u8>> {
+        std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packages/koharu/app/fonts/NotoSansCJK-VF.otf"
+        ))
+        .ok()
+    }
+
+    fn glyph_run(font: &[u8], text: char, warp: Option<crate::PreparedWarp>) -> PreparedGlyphRun {
+        let font_id = PreparedResource::font(font).id();
+        let glyph = FontRef::from_index(font, 0)
+            .unwrap()
+            .charmap()
+            .map(text)
+            .expect("the test font has the glyph");
+        PreparedGlyphRun {
+            font: font_id,
+            font_index: 0,
+            font_size: 100.0,
+            transform: [1.0, 0.0, 0.0, 1.0, 20.0, 150.0],
+            glyph_transform: None,
+            hint: false,
+            normalized_coords: Vec::new(),
+            embolden: [0.0, 0.0],
+            color: [0, 0, 0, 255],
+            fill_image: None,
+            warp: warp.map(Arc::new),
+            glyphs: vec![crate::PreparedGlyph {
+                id: glyph.to_u32(),
+                x: 0.0,
+                y: 0.0,
+            }],
+        }
+    }
+
+    fn mesh(shift: impl Fn(u32, u32) -> (f64, f64)) -> crate::PreparedWarp {
+        let frame = [0.0, 0.0, 200.0, 200.0];
+        let mut points = Vec::new();
+        for row in 0..3 {
+            for column in 0..3 {
+                let (dx, dy) = shift(column, row);
+                points.push([f64::from(column) * 100.0 + dx, f64::from(row) * 100.0 + dy]);
+            }
+        }
+        crate::PreparedWarp {
+            frame,
+            columns: 3,
+            rows: 3,
+            points,
+        }
+    }
+
+    #[test]
+    fn warped_glyph_runs_follow_the_mesh() {
+        let Some(font) = test_font() else {
+            return;
+        };
+        let run = glyph_run(&font, 'H', None);
+        let flat = warped_glyph_run_path(&run, &font, &mesh(|_, _| (0.0, 0.0)));
+        let flat_bounds = vello::kurbo::Shape::bounding_box(&flat);
+        // An even mesh draws the glyph where the plain run would: an upright H,
+        // sitting on the baseline at y = 150.
+        assert!(
+            flat_bounds.width() > 40.0 && flat_bounds.height() > 60.0,
+            "{flat_bounds:?}"
+        );
+        assert!((flat_bounds.y1 - 150.0).abs() < 1.0, "{flat_bounds:?}");
+        assert!(
+            flat_bounds.x0 > 20.0 && flat_bounds.x0 < 40.0,
+            "{flat_bounds:?}"
+        );
+
+        // Pushing every point 60px right moves the glyph by the same amount.
+        let moved = warped_glyph_run_path(&run, &font, &mesh(|_, _| (60.0, 0.0)));
+        let moved_bounds = vello::kurbo::Shape::bounding_box(&moved);
+        assert!(
+            (moved_bounds.x0 - flat_bounds.x0 - 60.0).abs() < 0.5,
+            "{moved_bounds:?}"
+        );
+        assert!((moved_bounds.width() - flat_bounds.width()).abs() < 0.5);
+
+        // Raising the middle column of the top row bends the glyph's top edge up.
+        let arched = warped_glyph_run_path(
+            &run,
+            &font,
+            &mesh(|column, row| {
+                if (column, row) == (1, 0) {
+                    (0.0, -80.0)
+                } else {
+                    (0.0, 0.0)
+                }
+            }),
+        );
+        let arched_bounds = vello::kurbo::Shape::bounding_box(&arched);
+        assert!(
+            arched_bounds.y0 < flat_bounds.y0,
+            "{arched_bounds:?} vs {flat_bounds:?}"
+        );
+    }
+
+    #[test]
+    fn warped_runs_compile_into_a_scene() {
+        let Some(font) = test_font() else {
+            return;
+        };
+        let run = glyph_run(&font, 'H', Some(mesh(|_, _| (0.0, 0.0))));
+        let resource = PreparedResource::font(&font);
+        let scene = PreparedScene {
+            commands: vec![PreparedSceneCommand::GlyphRun(Box::new(run))],
+        };
+        let mut resources = HashMap::new();
+        resources.insert(resource.id(), &resource);
+        compile_scene(&scene, &resources, &mut HashMap::new()).unwrap();
+    }
+
+    #[test]
+    fn a_text_layer_can_be_drawn_again_under_another_mesh() {
+        let Some(font) = test_font() else {
+            return;
+        };
+        let resource = PreparedResource::font(&font);
+        let run = glyph_run(&font, 'H', None);
+        let layer_id = LayerId::from_bytes([5; 16]);
+        let bounds = Bounds {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 200.0,
+        };
+        let bundle = PreparedFrameBundle {
+            frame: PreparedFrame {
+                revision: Revision::new(1),
+                page: LayerId::from_bytes([9; 16]),
+                width: 400,
+                height: 400,
+                origin: (0, 0),
+                normalization: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                layers: vec![PreparedLayer {
+                    id: layer_id,
+                    geometry: vec![
+                        Point { x: 0.0, y: 0.0 },
+                        Point { x: 1.0, y: 0.0 },
+                        Point { x: 0.0, y: 1.0 },
+                    ],
+                    bounds,
+                    local_bounds: bounds,
+                    presentation: Presentation {
+                        visible: true,
+                        opacity: 1.0,
+                    },
+                    kind: LayerKind::Text,
+                    placement: [1.0, 0.0, 0.0, 1.0, 50.0, 60.0],
+                    content: PreparedContent::Vector(PreparedScene {
+                        commands: vec![PreparedSceneCommand::GlyphRun(Box::new(run))],
+                    }),
+                    element_frame: None,
+                }],
+            },
+            resources: vec![resource],
+        };
+        let frame = bundle
+            .into_frame_with_raster_sources(&HashMap::new())
+            .unwrap();
+        let layer = frame.layer(layer_id).unwrap();
+        assert!(layer.is_warpable());
+        // Lift the middle of the top edge 80px: the text now reaches above y = 0.
+        let bent = layer
+            .with_warp(&mesh(|column, row| {
+                if (column, row) == (1, 0) {
+                    (0.0, -80.0)
+                } else {
+                    (0.0, 0.0)
+                }
+            }))
+            .unwrap();
+        assert_eq!(bent.id(), layer_id);
+        assert!(bent.is_warpable());
+        let page = bent.bounds();
+        // Page bounds include the layer's (50, 60) placement.
+        assert!(page.x > 50.0 && page.y > 60.0 - 80.0, "{page:?}");
+        assert!(page.y + page.height < 60.0 + 200.0, "{page:?}");
+        // The original layer is untouched.
+        assert_eq!(layer.bounds(), bounds);
+        // A bent layer can be bent again, for the next step of a drag.
+        assert!(bent.with_warp(&mesh(|_, _| (0.0, 0.0))).is_ok());
+    }
 
     #[test]
     fn compiled_frame_preserves_raster_identity_and_metadata() {
