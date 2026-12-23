@@ -24,4 +24,4 @@ pub use prepared::{
     PreparedResourcePacket, PreparedResourceRef, PreparedResourceStore, PreparedScene,
     PreparedSceneCommand, Presentation, ResourceId, Revision,
 };
-pub use warp::{PREPARED_WARP_MAX_POINTS, PreparedWarp};
+pub use warp::PreparedWarp;

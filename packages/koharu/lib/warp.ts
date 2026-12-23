@@ -1,8 +1,8 @@
 import type { Frame, Point, TextWarp } from '@koharu/bridge/protocol'
 
 /** Points along each axis of a new warp grid. */
-export const WARP_COLUMNS = 4
-export const WARP_ROWS = 4
+const WARP_COLUMNS = 4
+const WARP_ROWS = 4
 
 const EVEN_TOLERANCE = 1e-4
 
