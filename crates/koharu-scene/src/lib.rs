@@ -28,9 +28,9 @@ pub use components::{
     EntityOrigin, FontStyle, Generation, Geometry, Group, LanguageTag, OcrAnalysis, Origin, Page,
     PageDraft, Point, Project, RasterLayer, RasterLayerKind, Region, RegionKind, Relation,
     RelationKind, SourceText, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION,
-    TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TEXT_WARP_MAX_POINTS, TEXT_WARP_MIN_POINTS,
-    TextAlignment, TextContent, TextDirection, TextGroup, TextLayout, TextLayoutKind, TextRole,
-    TextWarp, Translation, Typography, Visibility, WritingMode,
+    TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextAlignment, TextContent, TextDirection,
+    TextGroup, TextLayout, TextLayoutKind, TextRole, TextWarp, Translation, Typography, Visibility,
+    WritingMode,
 };
 pub use document::{AnalysisRegionRef, GroupRef, TextContentRef, TextLayerRef};
 pub use edit::{At, Edit, RemovePolicy};

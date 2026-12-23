@@ -9,8 +9,8 @@ pub const TEXT_WARP_EXTENSION: &str = "dev.koharu.text.warp";
 
 /// Fewest and most mesh points along one axis. Two is a plain frame; sixteen is
 /// far more than a hand can drag and keeps one layer's mesh tiny.
-pub const TEXT_WARP_MIN_POINTS: u8 = 2;
-pub const TEXT_WARP_MAX_POINTS: u8 = 16;
+const TEXT_WARP_MIN_POINTS: u8 = 2;
+const TEXT_WARP_MAX_POINTS: u8 = 16;
 
 /// How far a mesh point may sit outside the frame, in frame sizes. Bounds the
 /// extent a layer can reach; a hand-dragged curve stays well inside it.
@@ -53,18 +53,6 @@ impl TextWarp {
             })
             .collect();
         Ok(Self { points, ..warp })
-    }
-
-    /// The mesh point at `column`, `row`.
-    #[must_use]
-    pub fn point(&self, column: u8, row: u8) -> Option<[f32; 2]> {
-        (column < self.columns && row < self.rows)
-            .then(|| {
-                self.points
-                    .get(usize::from(row) * usize::from(self.columns) + usize::from(column))
-            })
-            .flatten()
-            .copied()
     }
 
     /// Whether every point sits on the even grid, so the mesh changes nothing.
@@ -151,9 +139,8 @@ mod tests {
     fn identity_mesh_is_flat_and_round_trips() {
         let flat = TextWarp::identity(4, 3).unwrap();
         assert_eq!(flat.points.len(), 12);
-        assert_eq!(flat.point(0, 0), Some([0.0, 0.0]));
-        assert_eq!(flat.point(3, 2), Some([1.0, 1.0]));
-        assert_eq!(flat.point(4, 0), None);
+        assert_eq!(flat.points[0], [0.0, 0.0]);
+        assert_eq!(flat.points[11], [1.0, 1.0]);
         assert!(flat.is_identity());
         assert_eq!(TextWarp::parse(&flat.encode()), Some(flat));
     }

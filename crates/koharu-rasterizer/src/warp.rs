@@ -9,7 +9,7 @@ use crate::{Error, Result};
 
 /// Most points along one axis. Matches `koharu_scene::TEXT_WARP_MAX_POINTS`;
 /// this crate deliberately does not depend on the scene.
-pub const PREPARED_WARP_MAX_POINTS: u32 = 16;
+const PREPARED_WARP_MAX_POINTS: u32 = 16;
 
 /// Segments longer than this (before warping) are always split, so a curve that
 /// the midpoint test would miss (an S bend) still follows the mesh.
