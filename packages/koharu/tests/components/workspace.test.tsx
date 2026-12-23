@@ -479,6 +479,13 @@ describe('canvas interaction adapter', () => {
       value: () => ({ x: 10, y: 20, width: 800, height: 600 }),
     })
 
+    // Its resize handles lie outside the box, so a dot on a corner is what gets dragged there,
+    // and the rotate handle stands clear of them.
+    const corner = document.querySelector<HTMLElement>('[data-resize-handle="nw"]')!
+    expect(corner.style).toMatchObject({ left: '-20px', top: '-20px', width: '23px' })
+    const rotate = document.querySelector<HTMLElement>('[data-rotate-handle]')!
+    expect(rotate.style.top).toBe('-32px')
+
     // A text layer shows a 4x4 grid of points beside its handles, flat until dragged.
     expect(document.querySelectorAll('[data-warp-point]')).toHaveLength(16)
     const point = document.querySelector<HTMLElement>('[data-warp-point="1,1"]')!
