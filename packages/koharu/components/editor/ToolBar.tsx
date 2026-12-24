@@ -11,6 +11,7 @@ import {
   ScanText,
   Sparkles,
   Type,
+  Stamp,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -48,6 +49,7 @@ const tools = [
   ['eraser', Eraser],
   ['color_picker', Pipette],
   ['remove', Sparkles],
+  ['texture_brush', Stamp],
   ['pan', Hand],
 ] as const satisfies ReadonlyArray<readonly [CanvasTool, typeof MousePointer2]>
 
@@ -60,6 +62,8 @@ export function ToolBar() {
   const setBrush = useKoharuStore((state) => state.setBrush)
   const shortcuts = useKoharuStore((state) => state.shortcuts)
   const hasBrush = isBrushTool(active)
+  const textureReady = useKoharuStore((state) => state.textureReady)
+  const setTextureReady = useKoharuStore((state) => state.setTextureReady)
 
   return (
     <aside className='absolute top-3 left-3 z-20 flex w-11 flex-col rounded-2xl border border-border bg-[var(--surface-floating)] p-1 shadow-[var(--shadow-toolrail)]'>
@@ -86,7 +90,9 @@ export function ToolBar() {
               </TooltipTrigger>
               <TooltipContent side='right'>
                 {t(`tools.${tool}`)}
-                <span className='ml-2 opacity-60'>{shortcuts[tool].toUpperCase()}</span>
+                {tool !== 'texture_brush' && (
+                  <span className='ml-2 opacity-60'>{shortcuts[tool].toUpperCase()}</span>
+                )}
               </TooltipContent>
             </Tooltip>
           </div>
@@ -97,6 +103,19 @@ export function ToolBar() {
         <div className='flex flex-col items-center gap-1 border-t border-border/80 py-1.5'>
           {active === 'draw' && (
             <ColorWell value={brush.color} onChange={(color) => setBrush({ ...brush, color })} />
+          )}
+          {active === 'texture_brush' && textureReady && (
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon'
+              aria-label={t('tools.textureResample')}
+              title={t('tools.textureResample')}
+              className='text-muted-foreground hover:text-foreground'
+              onClick={() => setTextureReady(false)}
+            >
+              <Pipette className='size-4' />
+            </Button>
           )}
           <BrushSize
             value={brush.diameter}

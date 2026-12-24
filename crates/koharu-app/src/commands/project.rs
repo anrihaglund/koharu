@@ -855,6 +855,10 @@ impl Project {
         let patch = snapshot.patch(|edit| {
             for (layer, mut typography, had_image) in targets {
                 edit.promote_entity_to_user(layer)?;
+                // A pipeline's writing direction is only a hint; see `set_text_warp`.
+                if !matches!(typography.origin, Origin::User) {
+                    typography.writing_mode = None;
+                }
                 typography.origin = Origin::User;
                 match &image {
                     Some((bytes, width, height)) => {
@@ -1213,6 +1217,23 @@ impl Project {
         {
             bail!("raster stroke points must be finite");
         }
+        if layer.is_none() && mode == RasterStrokeMode::Erase {
+            bail!("eraser requires a raster layer target");
+        }
+        self.edit_raster(page, layer, move |image| {
+            rasterize_stroke(image, mode, color, diameter, &points);
+        })
+        .await
+    }
+
+    /// Changes the pixels of `layer`, or of the page's cleanup layer (made if
+    /// absent) when `layer` is `None`, as one user edit.
+    pub(crate) async fn edit_raster(
+        &mut self,
+        page: EntityId,
+        layer: Option<EntityId>,
+        paint: impl FnOnce(&mut RgbaImage) + Send,
+    ) -> Result<(Commit, EntityId)> {
         let snapshot = self.snapshot();
         let page_value = snapshot.page(page)?.page()?;
         let width = page_value.width.round() as u32;
@@ -1221,7 +1242,7 @@ impl Project {
             bail!("page dimensions must be positive");
         }
         let mut target = layer;
-        if target.is_none() && mode == RasterStrokeMode::Paint {
+        if target.is_none() {
             // Brush strokes merge into the page's cleanup layer so that
             // touch-ups never scatter across per-stroke paint layers.
             target = snapshot.children(page)?.find(|entity| {
@@ -1254,15 +1275,12 @@ impl Project {
                 None => RgbaImage::new(width, height),
             }
         } else {
-            if mode == RasterStrokeMode::Erase {
-                bail!("eraser requires a raster layer target");
-            }
             RgbaImage::new(width, height)
         };
         if image.dimensions() != (width, height) {
             bail!("raster layer dimensions must match the page");
         }
-        rasterize_stroke(&mut image, mode, color, diameter, &points);
+        paint(&mut image);
         let mut bytes = Cursor::new(Vec::new());
         DynamicImage::ImageRgba8(image).write_to(&mut bytes, ImageFormat::Png)?;
         let source = AssetRole::new("source")?;

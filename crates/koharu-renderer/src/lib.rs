@@ -12,6 +12,7 @@ mod script;
 mod segment;
 mod shape;
 mod text_renderer;
+mod texture;
 mod types;
 
 pub use config::TypesettingConfig;
@@ -22,6 +23,7 @@ pub use frame::{
 };
 pub use layout::WritingMode;
 pub use renderer::Renderer;
+pub use texture::Texture;
 pub use types::{FontFace, FontFamily, FontMetadata, FontRange, FontSource, FontStyle, TextAlign};
 
 pub(crate) use layout::{HyphenationPolicy, LayoutRun, TextLayout};

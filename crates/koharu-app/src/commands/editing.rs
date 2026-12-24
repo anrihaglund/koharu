@@ -3,8 +3,7 @@ use koharu_desktop::{CanvasState, Desktop};
 use koharu_scene::{EntityId, TextWarp};
 use serde::Deserialize;
 use specta::Type;
-use tauri::{State, WebviewWindow};
-use tauri_runtime_cef::CefRuntime;
+use tauri::State;
 
 use super::{
     ChannelExt as _, Error,
@@ -285,74 +284,6 @@ pub(crate) async fn redo(
 
 /// Every format the `image` crate here can decode (it picks the decoder from the file's
 /// content, so a wrong extension still opens).
-const FILL_IMAGE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "jpe", "jfif", "webp", "gif", "bmp", "dib", "tif", "tiff", "ico", "tga",
-    "qoi", "exr", "hdr", "pbm", "pgm", "ppm", "pnm", "pam", "dds", "ff",
-];
-
-/// The longest side a fill image keeps; the pixels travel inside every text layer's scene.
-const FILL_IMAGE_MAX_SIDE: u32 = 1024;
-
-fn prepare_fill_image(path: &std::path::Path) -> anyhow::Result<(Vec<u8>, u32, u32)> {
-    use image::{
-        ExtendedColorType, ImageEncoder as _,
-        codecs::png::{CompressionType, FilterType, PngEncoder},
-        imageops::FilterType as ResizeFilter,
-    };
-    let mut image = image::open(path)
-        .with_context(|| format!("failed to read {}", path.display()))?
-        .into_rgba8();
-    if image.width().max(image.height()) > FILL_IMAGE_MAX_SIDE {
-        let scale = f64::from(FILL_IMAGE_MAX_SIDE) / f64::from(image.width().max(image.height()));
-        let width = ((f64::from(image.width()) * scale).round() as u32).max(1);
-        let height = ((f64::from(image.height()) * scale).round() as u32).max(1);
-        image = image::imageops::resize(&image, width, height, ResizeFilter::Lanczos3);
-    }
-    let mut bytes = Vec::new();
-    PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Adaptive)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            ExtendedColorType::Rgba8,
-        )?;
-    Ok((bytes, image.width(), image.height()))
-}
-
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn choose_text_fill_image(
-    window: WebviewWindow<CefRuntime>,
-    layers: Vec<EntityId>,
-    stroke: bool,
-    desktop: State<'_, Desktop>,
-    project: State<'_, CurrentProject>,
-    canvas_channel: State<'_, CanvasChannel>,
-) -> Result<(), Error> {
-    let Some(file) = rfd::AsyncFileDialog::new()
-        .add_filter("Images", FILL_IMAGE_EXTENSIONS)
-        .set_parent(&window)
-        .pick_file()
-        .await
-    else {
-        return Ok(());
-    };
-    let path = file.path().to_owned();
-    let image = tokio::task::spawn_blocking(move || prepare_fill_image(&path))
-        .await
-        .context("fill image task failed")??;
-    let (commit, page) = {
-        let mut project = project.project.lock().await;
-        let project = project.as_mut().context("no project is open")?;
-        let commit = project.set_text_fill(layers, stroke, Some(image)).await?;
-        project.record_commit(&commit);
-        (commit, project.active_page())
-    };
-    let canvas = synchronize_canvas(&desktop, &commit, page).await?;
-    canvas_channel.channel.publish(canvas);
-    Ok(())
-}
-
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn clear_text_fill_image(

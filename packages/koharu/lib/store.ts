@@ -25,12 +25,19 @@ export type CanvasTool =
   | 'eraser'
   | 'color_picker'
   | 'remove'
+  | 'texture_brush'
   | 'pan'
 export const MIN_BRUSH_DIAMETER = 1
 export const MAX_BRUSH_DIAMETER = 128
 
 export function isBrushTool(tool: CanvasTool): boolean {
-  return tool === 'draw' || tool === 'eraser' || tool === 'remove' || tool === 'ocr_brush'
+  return (
+    tool === 'draw' ||
+    tool === 'eraser' ||
+    tool === 'remove' ||
+    tool === 'ocr_brush' ||
+    tool === 'texture_brush'
+  )
 }
 
 export interface CanvasBrush {
@@ -38,7 +45,11 @@ export interface CanvasBrush {
   color: string
 }
 export type InspectorSection = 'copy' | 'type' | 'layers'
-export type ShortcutAction = CanvasTool | 'fit' | 'toggle_text' | 'toggle_cleanup'
+export type ShortcutAction =
+  | Exclude<CanvasTool, 'texture_brush'>
+  | 'fit'
+  | 'toggle_text'
+  | 'toggle_cleanup'
 export type Shortcuts = Record<ShortcutAction, string>
 export type ShortcutModifier = 'ctrl' | 'alt' | 'shift'
 export type ModifierBinding = { modifier: ShortcutModifier; enabled: boolean }
@@ -155,6 +166,13 @@ interface KoharuStore {
   setSettingsOpen: (open: boolean) => void
   selectLayers: (layers: EntityId[]) => void
   setTool: (tool: CanvasTool) => void
+  /** Whether a texture has been sampled, so the texture brush paints rather than samples. */
+  textureReady: boolean
+  /** Text layers waiting to be filled with the next sample. */
+  textureTarget: { layers: EntityId[]; stroke: boolean } | null
+  setTextureReady: (ready: boolean) => void
+  /** Switches to the texture brush to sample a fill for `layers`. */
+  pickTextureFor: (layers: EntityId[], stroke: boolean) => void
   setBrush: (brush: CanvasBrush) => void
   setShortcut: (action: ShortcutAction, key: string) => void
   setShortcutEnabled: (action: ShortcutAction, enabled: boolean) => void
@@ -215,7 +233,12 @@ export const useKoharuStore = create<KoharuStore>()((set) => ({
   setProcessingStages: (processingStages) => set({ processingStages }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   selectLayers: (selectedLayers) => set({ selectedLayers: [...new Set(selectedLayers)] }),
-  setTool: (tool) => set({ tool }),
+  setTool: (tool) => set(tool === 'texture_brush' ? { tool } : { tool, textureTarget: null }),
+  textureReady: false,
+  textureTarget: null,
+  setTextureReady: (textureReady) => set({ textureReady }),
+  pickTextureFor: (layers, stroke) =>
+    set({ tool: 'texture_brush', textureReady: false, textureTarget: { layers, stroke } }),
   setBrush: (brush) => set({ brush }),
   setShortcut: (action, key) =>
     set((state) => ({
