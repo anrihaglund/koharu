@@ -43,7 +43,16 @@ export const commands = {
 	setSourceText: (layer: EntityId, text: string) => __TAURI_INVOKE<null>("set_source_text", { layer, text }),
 	setTranslation: (layer: EntityId, text: string | null) => __TAURI_INVOKE<null>("set_translation", { layer, text }),
 	setTypography: (updates: TypographyUpdate[]) => __TAURI_INVOKE<null>("set_typography", { updates: updates.map(i=>({...i,typography:({...i.typography,size:i.typography.size==null?i.typography.size:i.typography.size,stroke_width:i.typography.stroke_width==null?i.typography.stroke_width:i.typography.stroke_width,warp:i.typography.warp==null?i.typography.warp:({...i.typography.warp,points:i.typography.warp.points.map(i=>i.map(i=>i))})})})) }),
-	chooseTextFillImage: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("choose_text_fill_image", { layers, stroke }),
+	/**  Samples the painted area of the active page, as it looks without its text. */
+	sampleTexture: (points: Point[], diameter: number) => __TAURI_INVOKE<null>("sample_texture", { points: points.map(i=>i), diameter }),
+	/**  Paints the sampled texture over the stroke, on the page's cleanup layer. */
+	paintTexture: (expectedRevision: Revision, points: Point[], diameter: number) => __TAURI_INVOKE<LayerCommit>("paint_texture", { expectedRevision, points: points.map(i=>i), diameter }),
+	/**  Fills the text (or its border) of the given layers with the sampled texture. */
+	fillTextWithTexture: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("fill_text_with_texture", { layers, stroke }),
+	/**
+	 *  Every format the `image` crate here can decode (it picks the decoder from the file's
+	 *  content, so a wrong extension still opens).
+	 */
 	clearTextFillImage: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("clear_text_fill_image", { layers, stroke }),
 	/**
 	 *  Bends the text of the given layers by a mesh over each layer's frame, or

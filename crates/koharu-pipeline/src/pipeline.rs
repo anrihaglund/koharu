@@ -87,6 +87,23 @@ impl Pipeline {
         self.resources.subscribe()
     }
 
+    /// Generates the `mask`ed pixels of `image` with the inpainting model, outside
+    /// any page run. Waits for a run in progress.
+    #[tracing::instrument(skip_all)]
+    pub async fn complete_image(
+        &self,
+        image: image::RgbImage,
+        mask: image::GrayImage,
+    ) -> anyhow::Result<image::RgbImage> {
+        let run = cache::Run::begin(&self.runs);
+        let _execution = self.execution.lock().await;
+        let result = self.current.load_full().complete(image, mask).await;
+        if run.is_last() {
+            cache::empty(&self.device).await;
+        }
+        result
+    }
+
     #[tracing::instrument(skip_all)]
     pub async fn execute(
         &self,
