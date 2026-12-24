@@ -96,7 +96,7 @@ tempfile = "3.27.0"
 libloading = "0.9.1"
 nvml-wrapper = "0.13.0"
 indoc = "2.0.9"
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
     "Win32",
     "Win32_System",
     "Win32_System_Console",
