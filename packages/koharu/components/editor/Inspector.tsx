@@ -107,6 +107,7 @@ export function Inspector() {
 }
 
 function TypeInspector() {
+  const pickTextureFor = useKoharuStore((state) => state.pickTextureFor)
   const { t } = useTranslation()
   const page = usePage().data
   const selectedIds = useKoharuStore((state) => state.selectedLayers)
@@ -200,20 +201,20 @@ function TypeInspector() {
     ? (typography.font_style ?? 'normal')
     : (styles[0] ?? 'normal')
   const weights = usableFontWeights(selectedFamily, style)
-  // Image fills act on every selected text layer at once. The button reads as active (and
+  // Texture fills act on every selected text layer at once. The button reads as active (and
   // removes) only when all of them already have the image; otherwise it applies to all.
   const fillImage = selected.length > 0 && selected.every((layer) => layer.typography?.fill_image)
   const strokeImage =
     selected.length > 0 && selected.every((layer) => layer.typography?.stroke_image)
   const toggleImage = (stroke: boolean) => {
     if (!selected.length) return
-    const active = stroke ? strokeImage : fillImage
-    const action = active ? commands.clearTextFillImage : commands.chooseTextFillImage
-    void call(
-      action,
-      selected.map((layer) => layer.id),
-      stroke,
-    )
+    const layers = selected.map((layer) => layer.id)
+    if (!(stroke ? strokeImage : fillImage)) {
+      // The fill comes from the page itself: paint a sample with the texture brush.
+      pickTextureFor(layers, stroke)
+      return
+    }
+    void call(commands.clearTextFillImage, layers, stroke)
       .then(() => refresh(projectKey, pageKey))
       .catch(() => undefined)
   }

@@ -451,7 +451,8 @@ fn warped_bounds(warp: &PreparedWarp, bounds: RenderBounds) -> RenderBounds {
     }
 }
 
-/// Scales the image to cover `(x, y, width, height)` in the run's local space, centered.
+/// Centers the image over `(x, y, width, height)` in the run's local space at page
+/// scale, so a sampled screentone keeps its dot size; a larger box enlarges it to cover.
 fn image_fill(
     image: &DecodedImage,
     (x, y, width, height): (f32, f32, f32, f32),
@@ -466,7 +467,9 @@ fn image_fill(
         return None;
     }
     let (image_width, image_height) = (f64::from(image.width), f64::from(image.height));
-    let scale = (f64::from(width) / image_width).max(f64::from(height) / image_height);
+    let scale = (f64::from(width) / image_width)
+        .max(f64::from(height) / image_height)
+        .max(1.0);
     Some(PreparedImageFill {
         width: image.width,
         height: image.height,

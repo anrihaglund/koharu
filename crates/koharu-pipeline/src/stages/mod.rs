@@ -83,6 +83,14 @@ pub(crate) struct Stages {
 }
 
 impl Stages {
+    pub(crate) async fn complete(
+        &self,
+        image: image::RgbImage,
+        mask: image::GrayImage,
+    ) -> Result<image::RgbImage> {
+        self.inpainting.complete(image, mask).await
+    }
+
     pub(crate) fn new(
         config: &PipelineConfig,
         translator: koharu_translator::Translator,

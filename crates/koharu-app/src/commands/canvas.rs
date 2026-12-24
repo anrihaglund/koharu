@@ -560,14 +560,14 @@ pub(crate) async fn commit_inpaint(
     ))
 }
 
-fn ensure_revision(actual: Revision, expected: Revision) -> anyhow::Result<()> {
+pub(super) fn ensure_revision(actual: Revision, expected: Revision) -> anyhow::Result<()> {
     if actual != expected {
         bail!("canvas edit expected revision {expected}, but the project is at {actual}");
     }
     Ok(())
 }
 
-fn check_stroke(points: &[Point], diameter: f32, what: &str) -> anyhow::Result<()> {
+pub(super) fn check_stroke(points: &[Point], diameter: f32, what: &str) -> anyhow::Result<()> {
     if !diameter.is_finite() || diameter <= 0.0 || points.is_empty() {
         bail!("{what} requires a positive diameter and at least one point");
     }
@@ -591,7 +591,7 @@ fn encode_png(mask: &GrayImage) -> anyhow::Result<Vec<u8>> {
     Ok(png)
 }
 
-fn stroke_mask(
+pub(super) fn stroke_mask(
     width: u32,
     height: u32,
     points: &[Point],

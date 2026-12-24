@@ -60,6 +60,7 @@ const canvasCursors = {
   eraser: 'none',
   color_picker: 'crosshair',
   remove: 'none',
+  texture_brush: 'none',
   pan: 'grab',
 } as const satisfies Record<CanvasTool, string | undefined>
 
@@ -79,6 +80,8 @@ interface StrokeGesture {
   color?: CanvasColor
   // An inpaint-preview stroke drawn with the OCR brush: it reads, translates and cleans what it paints.
   ocr?: boolean
+  /** A texture brush stroke: sampling a texture, or painting it. */
+  texture?: 'sample' | 'paint'
 }
 
 interface CanvasView {
@@ -662,6 +665,24 @@ export function CanvasWorkspace() {
         requestTranslationFocus(result.layer)
         return refresh(projectKey, pagesKey, pageKey)
       })
+    } else if (current.kind === 'inpaint' && current.texture === 'sample') {
+      strokeUpdates.commit()
+      commitPending.current = true
+      // The purple overlay stays while the sample is taken, which may run LaMa.
+      void enqueue(() => call(commands.sampleTexture, current.points, current.diameter))
+        .then(async () => {
+          const { textureTarget, setTextureReady, setTool } = useKoharuStore.getState()
+          setTextureReady(true)
+          if (!textureTarget) return
+          await call(commands.fillTextWithTexture, textureTarget.layers, textureTarget.stroke)
+          setTool('select')
+          await refresh(projectKey, pageKey)
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          canvas?.cancelStroke()
+          commitPending.current = false
+        })
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
       strokeUpdates.commit()
       try {
@@ -694,13 +715,22 @@ export function CanvasWorkspace() {
                 selectLayers([result.layer])
                 return refresh(projectKey, pagesKey, pageKey)
               })
-            : current.ocr
+            : current.texture === 'paint'
               ? enqueue(() =>
-                  call(commands.addOcrBrush, current.revision, current.points, current.diameter),
+                  call(commands.paintTexture, current.revision, current.points, current.diameter),
                 ).then(() => refresh(projectKey, pagesKey, pageKey))
-              : enqueue(() =>
-                  call(commands.commitInpaint, current.revision, current.points, current.diameter),
-                )
+              : current.ocr
+                ? enqueue(() =>
+                    call(commands.addOcrBrush, current.revision, current.points, current.diameter),
+                  ).then(() => refresh(projectKey, pagesKey, pageKey))
+                : enqueue(() =>
+                    call(
+                      commands.commitInpaint,
+                      current.revision,
+                      current.points,
+                      current.diameter,
+                    ),
+                  )
       commitPending.current = true
       void operation
         .catch(() => canvas?.cancelStroke())
@@ -849,6 +879,28 @@ export function CanvasWorkspace() {
                 canvas.beginStroke({
                   kind: 'erase',
                   layer: eraseTarget.id,
+                  point,
+                  diameter: brush.diameter,
+                })
+              } catch (error) {
+                gesture.current = null
+                receiveError(errorMessage(error))
+              }
+            } else if (tool === 'texture_brush') {
+              strokeUpdates.clear()
+              gesture.current = {
+                kind: 'inpaint',
+                pointer: event.pointerId,
+                revision: canvasRevision,
+                layer: null,
+                points: [point],
+                diameter: brush.diameter,
+                texture: useKoharuStore.getState().textureReady ? 'paint' : 'sample',
+              }
+              try {
+                canvas.beginStroke({
+                  kind: 'inpaint',
+                  layer: null,
                   point,
                   diameter: brush.diameter,
                 })

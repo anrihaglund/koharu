@@ -554,6 +554,30 @@ describe('canvas interaction adapter', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  it('samples with the texture brush first, then paints the sample', async () => {
+    installProject()
+    useKoharuStore.setState({ tool: 'texture_brush', textureReady: false, textureTarget: null })
+    const sample = vi.spyOn(commands, 'sampleTexture').mockResolvedValue(null)
+    const paint = vi
+      .spyOn(commands, 'paintTexture')
+      .mockResolvedValue({ revision: 2, layer: 'element' })
+    const surface = renderWorkspace()
+    const dab = (pointerId: number) => {
+      fireEvent.pointerDown(surface, { button: 0, pointerId, clientX: 60, clientY: 70 })
+      fireEvent.pointerUp(surface, { pointerId, clientX: 60, clientY: 70 })
+    }
+
+    dab(21)
+    await waitFor(() => expect(useKoharuStore.getState().textureReady).toBe(true))
+    expect(sample).toHaveBeenCalledOnce()
+    await waitFor(() => expect(canvas.cancelStroke).toHaveBeenCalled())
+    expect(paint).not.toHaveBeenCalled()
+
+    dab(22)
+    await waitFor(() => expect(paint).toHaveBeenCalledOnce())
+    expect(sample).toHaveBeenCalledOnce()
+  })
+
   it('resizes a selected layer through Koharu selection controls', async () => {
     installProject()
     useKoharuStore.setState({ selectedLayers: ['element'] })
