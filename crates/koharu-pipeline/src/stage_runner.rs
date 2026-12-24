@@ -32,6 +32,15 @@ impl StageRunner {
         })
     }
 
+    pub(crate) async fn complete(
+        &self,
+        image: image::RgbImage,
+        mask: image::GrayImage,
+    ) -> Result<image::RgbImage> {
+        let _permit = self.accelerator.acquire().await;
+        self.stages.complete(image, mask).await
+    }
+
     #[tracing::instrument(skip_all)]
     pub(crate) async fn run(&self, job: StageJob) -> StageCompletion {
         let started = Instant::now();

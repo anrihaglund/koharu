@@ -38,6 +38,31 @@ impl Processor {
     }
 }
 
+impl Processor {
+    /// Generates the `mask`ed (non-zero) pixels of `image`, loading the model if
+    /// needed. For callers outside a page run, such as texture sampling.
+    pub(super) async fn complete(&self, image: RgbImage, mask: GrayImage) -> Result<RgbImage> {
+        self.load().await?;
+        let guard = self.model.lock().await;
+        let Model(model, device) = guard
+            .as_ref()
+            .ok_or_else(|| anyhow!("inpainting model is not loaded"))?;
+        let (model, device) = (model.clone(), device.clone());
+        tokio_rayon::spawn(move || {
+            koharu_ml::make_current(&device);
+            let model = model
+                .lock()
+                .map_err(|_| anyhow!("LaMa model lock is poisoned"))?;
+            model.inference(
+                &DynamicImage::ImageRgb8(image),
+                &mask,
+                &InpaintRequest::default(),
+            )
+        })
+        .await
+    }
+}
+
 #[async_trait]
 impl StageProcessor for Processor {
     fn model(&self) -> &'static str {

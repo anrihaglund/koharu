@@ -43,6 +43,15 @@ A selected text layer also shows a grid of points. Drag any point to bend the te
     layer. The stroke is rejected while another processing job is running. See
     [cleanup](/en/guides/cleanup).
   </Tab>
+  <Tab title='Texture brush'>
+    Copy a screentone or other fill from the page. The first **Texture brush** stroke samples
+    the area you paint; later strokes paint that texture onto the page's cleanup layer. Repeating
+    screentones are copied dot for dot and stay in line with the original; textures that do not
+    repeat are extended with the LaMa model. Paint only the texture, since any lettering or line
+    art inside the stroke is sampled too. Use the dropper button by the brush size to sample
+    again. In the Inspector, **Fill with texture** and **Fill border with texture** start the same
+    brush and fill the selected text with your sample.
+  </Tab>
 </Tabs>
 
 <Tip>

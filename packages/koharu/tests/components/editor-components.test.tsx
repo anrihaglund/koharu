@@ -1155,6 +1155,17 @@ describe('greenfield editor', () => {
     await waitFor(() => expect(reset).toHaveBeenCalledWith([{ layer: 'element', points: null }]))
   })
 
+  it('starts the texture brush to fill text instead of opening a file', () => {
+    installProject()
+    render(<Inspector />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Text color' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fill with texture' }))
+
+    expect(useKoharuStore.getState().tool).toBe('texture_brush')
+    expect(useKoharuStore.getState().textureTarget).toEqual({ layers: ['element'], stroke: false })
+  })
+
   const bendText = (automaticRegion: string | null) =>
     queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
       ...page,
