@@ -54,8 +54,16 @@ export const commands = {
 	 *  content, so a wrong extension still opens).
 	 */
 	clearTextFillImage: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("clear_text_fill_image", { layers, stroke }),
-	/**  Erases from one text layer only; the raster layers under it stay as they are. */
-	eraseText: (expectedRevision: Revision, layer: EntityId, points: Point[], diameter: number) => __TAURI_INVOKE<null>("erase_text", { expectedRevision, layer, points: points.map(i=>i), diameter }),
+	/**
+	 *  Erases from one text layer only, or with `restore` brings its erased text back.
+	 *  The raster layers under it stay as they are.
+	 */
+	eraseText: (expectedRevision: Revision, layer: EntityId, points: Point[], diameter: number, restore: boolean) => __TAURI_INVOKE<null>("erase_text", { expectedRevision, layer, points: points.map(i=>i), diameter, restore }),
+	/**
+	 *  Takes back the warp, erasing and rotation of one text box, and returns an
+	 *  automatically placed one to auto fit.
+	 */
+	resetText: (layer: EntityId) => __TAURI_INVOKE<null>("reset_text", { layer }),
 	/**
 	 *  Bends the text of the given layers by a mesh over each layer's frame, or
 	 *  straightens it with `None`. Only the text is reshaped; the page image is untouched.
@@ -535,6 +543,11 @@ export type Typography = {
 	 *  `set_text_warp`.
 	 */
 	warp?: TextWarp | null,
+	/**
+	 *  Whether the eraser has been used on the text. Read-only: use `erase_text`
+	 *  and `reset_text`.
+	 */
+	erased?: boolean,
 };
 
 export type TypographyUpdate = {

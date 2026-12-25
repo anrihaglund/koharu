@@ -182,6 +182,10 @@ pub struct Typography {
     /// `set_text_warp`.
     #[serde(default)]
     pub warp: Option<TextWarp>,
+    /// Whether the eraser has been used on the text. Read-only: use `erase_text`
+    /// and `reset_text`.
+    #[serde(default)]
+    pub erased: bool,
 }
 
 pub(crate) struct CurrentProject {
@@ -979,13 +983,14 @@ impl Project {
         self.commit(patch).await
     }
 
-    /// Cuts an eraser stroke out of one text layer's glyphs and border, leaving
-    /// the page image and every other layer alone. One commit, so one undo step.
+    /// Cuts a stroke out of one text layer's glyphs and border, or puts it back,
+    /// leaving the page image and every other layer alone. One commit, so one
+    /// undo step; `None` when there was nothing to restore.
     pub(crate) async fn erase_text(
         &mut self,
         layer: EntityId,
         stroke: EraseStroke,
-    ) -> Result<Commit> {
+    ) -> Result<Option<Commit>> {
         let snapshot = self.snapshot();
         Self::text_content(&snapshot, layer)?;
         let mut typography = snapshot
@@ -1009,7 +1014,9 @@ impl Project {
             .get(TEXT_ERASE_EXTENSION)
             .and_then(|value| TextErasure::parse(value))
             .unwrap_or_default();
-        erasure.push(stroke)?;
+        if !erasure.push(stroke)? {
+            return Ok(None);
+        }
         // A pipeline's writing direction is only a hint; see `set_text_warp`.
         if !matches!(typography.origin, Origin::User) {
             typography.writing_mode = None;
@@ -1023,7 +1030,77 @@ impl Project {
             edit.set(layer, &typography)?;
             Ok(())
         })?;
-        self.commit(patch).await
+        self.commit(patch).await.map(Some)
+    }
+
+    /// Undoes what was done to one text box by hand: the warp, the erasing and
+    /// the rotation. An automatically placed box also goes back to auto fit; a
+    /// box the user drew keeps its place and size. One undo step, or `None`
+    /// when there is nothing to reset.
+    pub(crate) async fn reset_text(&mut self, layer: EntityId) -> Result<Option<Commit>> {
+        let snapshot = self.snapshot();
+        let content = Self::text_content(&snapshot, layer)?;
+        let mut layout = snapshot
+            .component::<SceneTextLayout>(layer)?
+            .context("only text layers can be reset")?;
+        let typography =
+            snapshot
+                .component::<SceneTypography>(layer)?
+                .and_then(|mut typography| {
+                    let warped = typography.extensions.remove(TEXT_WARP_EXTENSION).is_some();
+                    let erased = typography.extensions.remove(TEXT_ERASE_EXTENSION).is_some();
+                    (warped || erased).then(|| {
+                        // See `set_text_warp`.
+                        if !matches!(typography.origin, Origin::User) {
+                            typography.writing_mode = None;
+                        }
+                        typography.origin = Origin::User;
+                        typography
+                    })
+                });
+        let geometry = snapshot.component::<SceneGeometry>(layer)?;
+        let automatic = snapshot.text_layer(layer)?.automatic_target()?.is_some();
+        // `Some(None)` removes the geometry; `Some(Some(_))` replaces it.
+        let placement = match geometry {
+            Some(_) if automatic => Some(None),
+            Some(geometry) => {
+                let angle = layout.angle_degrees.map_or_else(
+                    || match geometry.points.as_slice() {
+                        [left, right, _, _] => {
+                            (right.y - left.y).atan2(right.x - left.x).to_degrees()
+                        }
+                        _ => 0.0,
+                    },
+                    f64::from,
+                );
+                (angle.abs() > 0.01)
+                    .then(|| geometry.upright(angle))
+                    .flatten()
+                    .map(Some)
+            }
+            None => None,
+        };
+        if typography.is_none() && placement.is_none() {
+            return Ok(None);
+        }
+        let patch = snapshot.patch(|edit| {
+            edit.promote_entity_to_user(layer)?;
+            if let Some(typography) = &typography {
+                edit.set(layer, typography)?;
+            }
+            if let Some(placement) = &placement {
+                edit.promote_entity_to_user(content)?;
+                layout.origin = Origin::User;
+                layout.angle_degrees = None;
+                edit.set(layer, &layout)?;
+                match placement {
+                    Some(geometry) => edit.set(layer, geometry)?,
+                    None => edit.remove::<SceneGeometry>(layer)?,
+                }
+            }
+            Ok(())
+        })?;
+        self.commit(patch).await.map(Some)
     }
 
     pub(crate) async fn set_geometry(&mut self, updates: Vec<GeometryUpdate>) -> Result<Commit> {
@@ -1663,6 +1740,7 @@ impl Project {
                 .extensions
                 .get(TEXT_WARP_EXTENSION)
                 .and_then(|value| TextWarp::parse(value)),
+            erased: typography.extensions.contains_key(TEXT_ERASE_EXTENSION),
         }
     }
 
@@ -2014,6 +2092,7 @@ mod tests {
                     fill_image: false,
                     stroke_image: false,
                     warp: None,
+                    erased: false,
                 },
             }])
             .await
@@ -2046,6 +2125,7 @@ mod tests {
                     fill_image: false,
                     stroke_image: false,
                     warp: None,
+                    erased: false,
                 },
             }])
             .await

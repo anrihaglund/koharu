@@ -467,12 +467,20 @@ fn an_erased_layer_cuts_only_its_own_drawing() {
         transform: [1.0, 0.0, 0.0, 1.0, 32.0, 32.0],
         strokes: vec![
             PreparedEraseStroke {
+                restore: false,
                 diameter: 8.0,
                 points: vec![[-30.0, 0.0], [30.0, 0.0]],
             },
             PreparedEraseStroke {
+                restore: false,
                 diameter: 8.0,
                 points: vec![[0.0, -14.0]],
+            },
+            // Brings back part of the line.
+            PreparedEraseStroke {
+                restore: true,
+                diameter: 10.0,
+                points: vec![[14.0, 0.0]],
             },
         ],
     });
@@ -503,6 +511,8 @@ fn an_erased_layer_cuts_only_its_own_drawing() {
         // Under the line and the dot the layer below shows through.
         (20, 32, [255, 0, 0, 255]),
         (32, 18, [255, 0, 0, 255]),
+        // Restored, so the top layer covers again.
+        (46, 32, [255, 255, 255, 255]),
         // Erasing nothing paints nothing.
         (2, 32, [0, 0, 0, 0]),
     ] {

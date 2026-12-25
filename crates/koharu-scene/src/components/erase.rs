@@ -13,6 +13,8 @@ const TOLERANCE: f32 = 0.5;
 /// One round-capped eraser stroke.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EraseStroke {
+    /// Brings erased text back instead of erasing it.
+    pub restore: bool,
     /// Brush diameter in page pixels.
     pub diameter: f32,
     /// Page pixels from the center of the text frame, along the frame's own
@@ -20,33 +22,40 @@ pub struct EraseStroke {
     pub points: Vec<[f32; 2]>,
 }
 
-/// What the eraser has removed from a text layer's glyphs and border. The page
-/// image and every other layer are never touched.
+/// What the eraser has removed from a text layer's glyphs and border, and the
+/// brush has put back. Strokes apply in order. The page image and every other
+/// layer are never touched.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextErasure {
     pub strokes: Vec<EraseStroke>,
 }
 
 impl TextErasure {
-    /// Adds a stroke, dropping the points that do not change its shape.
-    pub fn push(&mut self, stroke: EraseStroke) -> Result<()> {
+    /// Adds a stroke, dropping the points that do not change its shape. Returns
+    /// whether it was kept: restoring where nothing was ever erased is not.
+    pub fn push(&mut self, stroke: EraseStroke) -> Result<bool> {
         if !stroke.is_valid() {
             return Err(Error::invalid("eraser stroke is invalid"));
         }
+        if stroke.restore && self.strokes.is_empty() {
+            return Ok(false);
+        }
         self.strokes.push(EraseStroke {
+            restore: stroke.restore,
             diameter: stroke.diameter,
             points: simplify(&stroke.points),
         });
         if self.encode().len() > MAX_ENCODED_BYTES {
             self.strokes.pop();
             return Err(Error::invalid(
-                "this text box holds too many eraser strokes",
+                "this text box holds too many eraser strokes; reset it to start over",
             ));
         }
-        Ok(())
+        Ok(true)
     }
 
-    /// The extension value: `<diameter>:<x>,<y>;<x>,<y>|<diameter>:…`.
+    /// The extension value: `<diameter>:<x>,<y>;<x>,<y>|<diameter>:…`, with a
+    /// `+` before the diameter of a restoring stroke.
     #[must_use]
     pub fn encode(&self) -> String {
         self.strokes
@@ -58,7 +67,8 @@ impl TextErasure {
                     .map(|&[x, y]| format!("{},{}", tenth(x), tenth(y)))
                     .collect::<Vec<_>>()
                     .join(";");
-                format!("{}:{points}", tenth(stroke.diameter))
+                let sign = if stroke.restore { "+" } else { "" };
+                format!("{sign}{}:{points}", tenth(stroke.diameter))
             })
             .collect::<Vec<_>>()
             .join("|")
@@ -72,6 +82,7 @@ impl TextErasure {
             .split('|')
             .map(|stroke| {
                 let (diameter, points) = stroke.split_once(':')?;
+                let restore = diameter.starts_with('+');
                 let points = points
                     .split(';')
                     .map(|point| {
@@ -80,6 +91,7 @@ impl TextErasure {
                     })
                     .collect::<Option<Vec<[f32; 2]>>>()?;
                 let stroke = EraseStroke {
+                    restore,
                     diameter: diameter.parse().ok()?,
                     points,
                 };
@@ -152,21 +164,36 @@ mod tests {
         let mut erasure = TextErasure::default();
         erasure
             .push(EraseStroke {
+                restore: false,
                 diameter: 12.0,
                 points: vec![[-10.0, 0.0], [0.0, 0.0], [10.0, 0.0], [10.0, 5.25]],
             })
             .unwrap();
         erasure
             .push(EraseStroke {
+                restore: true,
                 diameter: 4.0,
                 points: vec![[1.0, 2.0]],
             })
             .unwrap();
-        assert_eq!(erasure.encode(), "12:-10,0;10,0;10,5.3|4:1,2");
-        assert_eq!(
-            TextErasure::parse(&erasure.encode()).unwrap().strokes.len(),
-            2
-        );
+        assert_eq!(erasure.encode(), "12:-10,0;10,0;10,5.3|+4:1,2");
+        assert_eq!(TextErasure::parse(&erasure.encode()).unwrap(), {
+            let mut rounded = erasure.clone();
+            rounded.strokes[0].points[2][1] = 5.3;
+            rounded
+        });
+    }
+
+    #[test]
+    fn restoring_untouched_text_stores_nothing() {
+        let mut erasure = TextErasure::default();
+        let restore = EraseStroke {
+            restore: true,
+            diameter: 4.0,
+            points: vec![[1.0, 2.0]],
+        };
+        assert!(!erasure.push(restore).unwrap());
+        assert!(erasure.strokes.is_empty());
     }
 
     #[test]

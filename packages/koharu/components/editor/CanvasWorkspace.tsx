@@ -9,7 +9,7 @@ import { CanvasOverlay } from '@/components/editor/CanvasOverlay'
 import { ToolBar } from '@/components/editor/ToolBar'
 import { useCanvas } from '@/components/editor/useCanvas'
 import { call } from '@/lib/backend'
-import { expandLayerSelection, isGroupLayer, isTextLayer } from '@/lib/document'
+import { expandLayerSelection, isGroupLayer, selectedText } from '@/lib/document'
 import {
   controlFrame,
   draftFrame,
@@ -82,8 +82,8 @@ interface StrokeGesture {
   ocr?: boolean
   /** A texture brush stroke: sampling a texture, or painting it. */
   texture?: 'sample' | 'paint'
-  /** An eraser stroke that cuts the selected text box instead of a raster layer. */
-  text?: boolean
+  /** An `erase` stroke on the selected text box: the Eraser cuts it, the Brush restores it. */
+  text?: 'erase' | 'restore'
 }
 
 interface CanvasView {
@@ -144,6 +144,7 @@ export function CanvasWorkspace() {
     selected.length === 1
       ? page?.layers.find((layer) => layer.id === selected[0] && layer.type === 'raster')
       : undefined
+  const textTarget = selectedText(page, selected)
   const cleanupLayer = page?.layers.find(
     (layer) => layer.type === 'raster' && layer.kind === 'cleanup',
   )
@@ -723,6 +724,7 @@ export function CanvasWorkspace() {
                   current.layer!,
                   current.points,
                   current.diameter,
+                  current.text === 'restore',
                 ),
               ).then(() => refresh(projectKey, pagesKey, pageKey))
             : current.kind === 'erase'
@@ -858,6 +860,30 @@ export function CanvasWorkspace() {
                 gesture.current = null
                 receiveError(errorMessage(error))
               }
+            } else if ((tool === 'draw' || tool === 'eraser') && textTarget) {
+              // One selected text box takes the stroke: nothing else on the page changes.
+              const mode = tool === 'draw' ? 'restore' : 'erase'
+              strokeUpdates.clear()
+              gesture.current = {
+                kind: 'erase',
+                text: mode,
+                pointer: event.pointerId,
+                revision: canvasRevision,
+                layer: textTarget.id,
+                points: [point],
+                diameter: brush.diameter,
+              }
+              try {
+                canvas.beginStroke({
+                  kind: mode,
+                  layer: textTarget.id,
+                  point,
+                  diameter: brush.diameter,
+                })
+              } catch (error) {
+                gesture.current = null
+                receiveError(errorMessage(error))
+              }
             } else if (tool === 'draw') {
               if (cleanupLayer && !selected.includes(cleanupLayer.id)) {
                 selectLayers([cleanupLayer.id])
@@ -886,23 +912,17 @@ export function CanvasWorkspace() {
                 receiveError(errorMessage(error))
               }
             } else if (tool === 'eraser') {
-              // With one text box selected, the eraser cuts that box's text and nothing else.
-              const textTarget =
-                selected.length === 1
-                  ? page.layers.find((layer) => layer.id === selected[0] && isTextLayer(layer))
-                  : undefined
-              const eraseTarget = textTarget ?? cleanupLayer ?? activeRaster
+              const eraseTarget = cleanupLayer ?? activeRaster
               if (!eraseTarget) {
                 receiveError('Select a paint or cleanup layer before using the Eraser.')
                 return
               }
-              if (!textTarget && cleanupLayer && !selected.includes(cleanupLayer.id)) {
+              if (cleanupLayer && !selected.includes(cleanupLayer.id)) {
                 selectLayers([cleanupLayer.id])
               }
               strokeUpdates.clear()
               gesture.current = {
                 kind: 'erase',
-                text: textTarget !== undefined,
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: eraseTarget.id,
@@ -1079,7 +1099,7 @@ export function CanvasWorkspace() {
               cursor={cursor}
               brushSize={brush.diameter}
               showBrushCursor={isBrushTool(tool)}
-              erasing={tool === 'eraser'}
+              outlineOnly={tool === 'eraser' || (tool === 'draw' && Boolean(textTarget))}
               warpPreview={warpPreview}
               onTransformStart={beginTransform}
               onTransformFrame={updateTransform}

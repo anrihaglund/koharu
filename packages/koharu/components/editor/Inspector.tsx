@@ -753,15 +753,18 @@ function LayerEditor({ layer }: { layer: Layer }) {
     clearTranslationFocus()
   }, [translationFocus, layer.id, clearTranslationFocus])
 
-  // Reset puts an automatically placed box back to auto fit, and straightens bent text.
-  // A box you drew yourself keeps its place.
+  // Reset undoes what was done to a box by hand: warp, erasing and rotation. An automatically
+  // placed box also goes back to auto fit; a box you drew yourself keeps its place.
   const moved = isTextLayer(layer) && Boolean(layer.automatic_region && layer.geometry)
-  const warped = isTextLayer(layer) && Boolean(layer.typography?.warp)
-  const resetLabel = moved ? t('inspector.resetAutoFit') : t('inspector.resetWarp')
+  const changed =
+    isTextLayer(layer) &&
+    (Boolean(layer.typography?.warp) ||
+      Boolean(layer.typography?.erased) ||
+      Math.abs(layer.angle_degrees ?? 0) > 0.01)
+  const resetLabel = moved ? t('inspector.resetAutoFit') : t('inspector.resetChanges')
   const resetTextFrame = async () => {
     try {
-      if (warped) await call(commands.setTextWarp, [layer.id], null)
-      if (moved) await call(commands.setGeometry, [{ layer: layer.id, points: null }])
+      await call(commands.resetText, layer.id)
     } catch {
       // The failed command has already been reported.
     }
@@ -783,7 +786,7 @@ function LayerEditor({ layer }: { layer: Layer }) {
                   ? t('inspector.autoFit')
                   : t('inspector.unplaced')}
             </span>
-            {(moved || warped) && (
+            {(moved || changed) && (
               <Tooltip>
                 <TooltipTrigger
                   render={

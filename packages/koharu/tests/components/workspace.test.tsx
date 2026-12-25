@@ -696,7 +696,10 @@ describe('canvas interaction adapter', () => {
     expect(commit).toHaveBeenCalledWith(1, 'paint', expect.arrayContaining([{ x: 20, y: 20 }]), 48)
   })
 
-  it('erases only the selected text box and keeps it selected', async () => {
+  it.each([
+    ['eraser', 'erase', false],
+    ['draw', 'restore', true],
+  ] as const)('keeps the %s tool on the selected text box', async (tool, kind, restore) => {
     installProject()
     queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
       ...page,
@@ -723,28 +726,36 @@ describe('canvas interaction adapter', () => {
       ],
     }))
     useKoharuStore.setState({
-      tool: 'eraser',
+      tool,
       selectedLayers: ['element'],
       layerFrames: { element: { x: 10, y: 20, width: 100, height: 50, angle_degrees: 0 } },
     })
     const erase = vi.spyOn(commands, 'eraseText').mockResolvedValue(null)
-    const raster = vi.spyOn(commands, 'commitErase')
+    const raster = vi.spyOn(commands, restore ? 'commitPaint' : 'commitErase')
     const surface = renderWorkspace()
     // Only the outline is left, so no handle catches the brush.
     expect(screen.getByTestId('selection-controls')).toBeInTheDocument()
     expect(document.querySelector('[data-canvas-control]')).not.toBeInTheDocument()
+    // The restoring brush paints no color, so none is offered.
+    expect(screen.queryByRole('button', { name: 'Brush color' })).not.toBeInTheDocument()
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 31, clientX: 30, clientY: 40 })
     fireEvent.pointerUp(surface, { pointerId: 31, clientX: 30, clientY: 40 })
 
     await waitFor(() => expect(erase).toHaveBeenCalledOnce())
     expect(canvas.beginStroke).toHaveBeenCalledWith({
-      kind: 'erase',
+      kind,
       layer: 'element',
       point: { x: 20, y: 20 },
       diameter: 48,
     })
-    expect(erase).toHaveBeenCalledWith(1, 'element', expect.arrayContaining([{ x: 20, y: 20 }]), 48)
+    expect(erase).toHaveBeenCalledWith(
+      1,
+      'element',
+      expect.arrayContaining([{ x: 20, y: 20 }]),
+      48,
+      restore,
+    )
     expect(raster).not.toHaveBeenCalled()
     expect(useKoharuStore.getState().selectedLayers).toEqual(['element'])
   })

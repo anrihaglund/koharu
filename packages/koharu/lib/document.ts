@@ -4,6 +4,12 @@ export function isTextLayer(layer: Layer): layer is Extract<Layer, { type: 'text
   return layer.type === 'text'
 }
 
+/** The one selected text box, which the Brush and Eraser then work on instead of the page. */
+export function selectedText(page: { layers: Layer[] } | null | undefined, selected: string[]) {
+  if (selected.length !== 1) return undefined
+  return page?.layers.filter(isTextLayer).find((layer) => layer.id === selected[0])
+}
+
 export function isGroupLayer(layer: Layer): layer is Extract<Layer, { type: 'group' }> {
   return layer.type === 'group'
 }

@@ -1975,6 +1975,7 @@ mod tests {
         let mut erasure = koharu_scene::TextErasure::default();
         erasure
             .push(koharu_scene::EraseStroke {
+                restore: false,
                 diameter: 10.0,
                 points: vec![[0.0, 0.0]],
             })
