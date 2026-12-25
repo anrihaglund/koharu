@@ -90,9 +90,7 @@ export function ToolBar() {
               </TooltipTrigger>
               <TooltipContent side='right'>
                 {t(`tools.${tool}`)}
-                {tool !== 'texture_brush' && (
-                  <span className='ml-2 opacity-60'>{shortcuts[tool].toUpperCase()}</span>
-                )}
+                <span className='ml-2 opacity-60'>{shortcuts[tool].toUpperCase()}</span>
               </TooltipContent>
             </Tooltip>
           </div>

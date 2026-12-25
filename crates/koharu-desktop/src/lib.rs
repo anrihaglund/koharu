@@ -238,6 +238,40 @@ impl Desktop {
         }
     }
 
+    /// Converts an eraser stroke from page pixels to pixels from the center of
+    /// a text layer's frame, as the prepared frame places it.
+    pub fn text_stroke(
+        &self,
+        expected_revision: Revision,
+        element: EntityId,
+        points: &[(f64, f64)],
+    ) -> Result<Vec<[f32; 2]>> {
+        let presentation = self.presentation.read();
+        let rendered = presentation
+            .frame
+            .as_ref()
+            .context("there is no prepared canvas frame")?;
+        if rendered.revision() != expected_revision {
+            bail!(
+                "eraser stroke expected revision {expected_revision}, but the prepared frame is at {}",
+                rendered.revision()
+            );
+        }
+        let layer = rendered
+            .layer(element)
+            .context("the erased text is not rendered")?;
+        let origin = rendered.origin();
+        points
+            .iter()
+            .map(|&(x, y)| {
+                let (x, y) = layer
+                    .from_text_center(x + f64::from(origin.0), y + f64::from(origin.1))
+                    .context("only text can be erased this way")?;
+                Ok([x as f32, y as f32])
+            })
+            .collect()
+    }
+
     pub fn transform_geometries(
         &self,
         expected_revision: Revision,

@@ -4,9 +4,13 @@ use std::{collections::HashMap, sync::Arc};
 
 use vello::{
     FontEmbolden, Glyph, Scene,
-    kurbo::{Affine, BezPath, Diagonal2, Join, Rect, Shape, expand_path},
+    kurbo::{
+        Affine, BezPath, Cap, Circle, Diagonal2, Join, Point as KurboPoint, Rect, Shape, Stroke,
+        expand_path,
+    },
     peniko::{
-        Blob, Color, Fill, FontData, ImageAlphaType, ImageBrush, ImageData, ImageFormat, Mix,
+        BlendMode, Blob, Color, Compose, Fill, FontData, ImageAlphaType, ImageBrush, ImageData,
+        ImageFormat, Mix,
     },
 };
 
@@ -18,7 +22,7 @@ use skrifa::{
 
 use crate::{
     Bounds, CompositionCommand, Error, FillRule, LayerId, LayerKind, PathElement, PreparedContent,
-    PreparedElementFrame, PreparedFrame, PreparedFrameBundle, PreparedFrameManifest,
+    PreparedElementFrame, PreparedErase, PreparedFrame, PreparedFrameBundle, PreparedFrameManifest,
     PreparedGlyphRun, PreparedPath, PreparedResource, PreparedResourceStore, PreparedScene,
     PreparedSceneCommand, Presentation, RasterDraw, ResourceId, Result, Revision,
     warp::{OutlinePath, glyph_to_layer},
@@ -544,6 +548,20 @@ fn compile_scene_with_warped_bounds(
 ) -> Result<(Scene, Option<Rect>)> {
     let mut warped_bounds: Option<Rect> = None;
     let mut scene = Scene::new();
+    // Erasing needs the layer's own drawing isolated, so it cuts nothing below.
+    let erases = prepared
+        .commands
+        .iter()
+        .any(|command| matches!(command, PreparedSceneCommand::Erase(_)));
+    if erases {
+        scene.push_layer(
+            Fill::NonZero,
+            Mix::Normal,
+            1.0,
+            Affine::IDENTITY,
+            &EVERYWHERE,
+        );
+    }
     for command in &prepared.commands {
         match command {
             PreparedSceneCommand::GlyphRun(prepared) => {
@@ -650,9 +668,61 @@ fn compile_scene_with_warped_bounds(
                     &path,
                 );
             }
+            PreparedSceneCommand::Erase(erase) => draw_erasure(&mut scene, erase),
         }
     }
+    if erases {
+        scene.pop_layer();
+    }
     Ok((scene, warped_bounds))
+}
+
+/// A clip that holds any layer's drawing.
+const EVERYWHERE: Rect = Rect::new(-1.0e5, -1.0e5, 1.0e5, 1.0e5);
+
+/// Removes the strokes from what the current layer of `scene` holds.
+fn draw_erasure(scene: &mut Scene, erase: &PreparedErase) {
+    let transform = Affine::new(erase.transform);
+    scene.push_layer(
+        Fill::NonZero,
+        BlendMode::new(Mix::Normal, Compose::DestOut),
+        1.0,
+        Affine::IDENTITY,
+        &EVERYWHERE,
+    );
+    for stroke in &erase.strokes {
+        let point = |&[x, y]: &[f32; 2]| KurboPoint::new(f64::from(x), f64::from(y));
+        let Some(first) = stroke.points.first().map(point) else {
+            continue;
+        };
+        let black = rgba([0, 0, 0, 255]);
+        let radius = f64::from(stroke.diameter) * 0.5;
+        // The dot covers a click, and a drag that never left its first point.
+        scene.fill(
+            Fill::NonZero,
+            transform,
+            black,
+            None,
+            &Circle::new(first, radius),
+        );
+        if stroke.points.len() > 1 {
+            let mut path = BezPath::new();
+            path.move_to(first);
+            for next in &stroke.points[1..] {
+                path.line_to(point(next));
+            }
+            scene.stroke(
+                &Stroke::new(f64::from(stroke.diameter))
+                    .with_caps(Cap::Round)
+                    .with_join(Join::Round),
+                transform,
+                black,
+                None,
+                &path,
+            );
+        }
+    }
+    scene.pop_layer();
 }
 
 /// Keeps what is needed to bend `scene`'s text again, or `None` when it draws no

@@ -696,6 +696,80 @@ describe('canvas interaction adapter', () => {
     expect(commit).toHaveBeenCalledWith(1, 'paint', expect.arrayContaining([{ x: 20, y: 20 }]), 48)
   })
 
+  it('erases only the selected text box and keeps it selected', async () => {
+    installProject()
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: [
+        {
+          type: 'text',
+          id: 'element',
+          parent: 'page',
+          geometry: layer.geometry,
+          angle_degrees: 0,
+          visibility: { visible: true, opacity: 1 },
+          content: {
+            id: 'content',
+            source: { text: 'Source', language: 'en' },
+            translation: { text: 'Rendered', language: null },
+            role: null,
+            source_region: null,
+          },
+          typography: null,
+          layout: 'paragraph',
+          automatic_region: null,
+        },
+        paintLayer,
+      ],
+    }))
+    useKoharuStore.setState({
+      tool: 'eraser',
+      selectedLayers: ['element'],
+      layerFrames: { element: { x: 10, y: 20, width: 100, height: 50, angle_degrees: 0 } },
+    })
+    const erase = vi.spyOn(commands, 'eraseText').mockResolvedValue(null)
+    const raster = vi.spyOn(commands, 'commitErase')
+    const surface = renderWorkspace()
+    // Only the outline is left, so no handle catches the brush.
+    expect(screen.getByTestId('selection-controls')).toBeInTheDocument()
+    expect(document.querySelector('[data-canvas-control]')).not.toBeInTheDocument()
+
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 31, clientX: 30, clientY: 40 })
+    fireEvent.pointerUp(surface, { pointerId: 31, clientX: 30, clientY: 40 })
+
+    await waitFor(() => expect(erase).toHaveBeenCalledOnce())
+    expect(canvas.beginStroke).toHaveBeenCalledWith({
+      kind: 'erase',
+      layer: 'element',
+      point: { x: 20, y: 20 },
+      diameter: 48,
+    })
+    expect(erase).toHaveBeenCalledWith(1, 'element', expect.arrayContaining([{ x: 20, y: 20 }]), 48)
+    expect(raster).not.toHaveBeenCalled()
+    expect(useKoharuStore.getState().selectedLayers).toEqual(['element'])
+  })
+
+  it('resizes by the pointer travel, not by where the handle was grabbed', async () => {
+    installProject()
+    useKoharuStore.setState({ selectedLayers: ['element'] })
+    const commit = vi.spyOn(commands, 'commitTransform').mockResolvedValue(2)
+    renderWorkspace()
+    Object.defineProperty(screen.getByTestId('canvas-overlay'), 'getBoundingClientRect', {
+      value: () => ({ x: 10, y: 20, width: 800, height: 600 }),
+    })
+    const handle = document.querySelector<HTMLElement>('[data-resize-handle="e"]')!
+
+    // Pressed 12 pixels outside the right edge, then dragged 20 pixels further.
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 32, clientX: 132, clientY: 70 })
+    fireEvent.pointerMove(handle, { pointerId: 32, clientX: 152, clientY: 70 })
+    fireEvent.pointerUp(handle, { pointerId: 32, clientX: 152, clientY: 70 })
+
+    await waitFor(() => expect(commit).toHaveBeenCalledOnce())
+    expect(commit).toHaveBeenCalledWith(1, [
+      { element: 'element', frame: { x: 10, y: 20, width: 120, height: 50, angle_degrees: 0 } },
+    ])
+  })
+
   it('maps the Remove tool to an inpainting mask gesture', async () => {
     installProject()
     useKoharuStore.setState({ tool: 'remove' })

@@ -9,7 +9,7 @@ import { CanvasOverlay } from '@/components/editor/CanvasOverlay'
 import { ToolBar } from '@/components/editor/ToolBar'
 import { useCanvas } from '@/components/editor/useCanvas'
 import { call } from '@/lib/backend'
-import { expandLayerSelection, isGroupLayer } from '@/lib/document'
+import { expandLayerSelection, isGroupLayer, isTextLayer } from '@/lib/document'
 import {
   controlFrame,
   draftFrame,
@@ -82,6 +82,8 @@ interface StrokeGesture {
   ocr?: boolean
   /** A texture brush stroke: sampling a texture, or painting it. */
   texture?: 'sample' | 'paint'
+  /** An eraser stroke that cuts the selected text box instead of a raster layer. */
+  text?: boolean
 }
 
 interface CanvasView {
@@ -543,7 +545,17 @@ export function CanvasWorkspace() {
         return
       }
       const next = (
-        ['select', 'text', 'ocr_brush', 'draw', 'eraser', 'color_picker', 'remove', 'pan'] as const
+        [
+          'select',
+          'text',
+          'ocr_brush',
+          'draw',
+          'eraser',
+          'color_picker',
+          'remove',
+          'texture_brush',
+          'pan',
+        ] as const
       ).find(
         (action) => shortcutEnabled[action] && state.shortcuts[action] === event.key.toLowerCase(),
       )
@@ -702,35 +714,51 @@ export function CanvasWorkspace() {
               selectLayers([result.layer])
               return refresh(projectKey, pagesKey, pageKey)
             })
-          : current.kind === 'erase'
-            ? enqueue(() =>
+          : current.kind === 'erase' && current.text
+            ? // The text box stays selected, so the next stroke erases it too.
+              enqueue(() =>
                 call(
-                  commands.commitErase,
+                  commands.eraseText,
                   current.revision,
                   current.layer!,
                   current.points,
                   current.diameter,
                 ),
-              ).then((result) => {
-                selectLayers([result.layer])
-                return refresh(projectKey, pagesKey, pageKey)
-              })
-            : current.texture === 'paint'
+              ).then(() => refresh(projectKey, pagesKey, pageKey))
+            : current.kind === 'erase'
               ? enqueue(() =>
-                  call(commands.paintTexture, current.revision, current.points, current.diameter),
-                ).then(() => refresh(projectKey, pagesKey, pageKey))
-              : current.ocr
+                  call(
+                    commands.commitErase,
+                    current.revision,
+                    current.layer!,
+                    current.points,
+                    current.diameter,
+                  ),
+                ).then((result) => {
+                  selectLayers([result.layer])
+                  return refresh(projectKey, pagesKey, pageKey)
+                })
+              : current.texture === 'paint'
                 ? enqueue(() =>
-                    call(commands.addOcrBrush, current.revision, current.points, current.diameter),
+                    call(commands.paintTexture, current.revision, current.points, current.diameter),
                   ).then(() => refresh(projectKey, pagesKey, pageKey))
-                : enqueue(() =>
-                    call(
-                      commands.commitInpaint,
-                      current.revision,
-                      current.points,
-                      current.diameter,
-                    ),
-                  )
+                : current.ocr
+                  ? enqueue(() =>
+                      call(
+                        commands.addOcrBrush,
+                        current.revision,
+                        current.points,
+                        current.diameter,
+                      ),
+                    ).then(() => refresh(projectKey, pagesKey, pageKey))
+                  : enqueue(() =>
+                      call(
+                        commands.commitInpaint,
+                        current.revision,
+                        current.points,
+                        current.diameter,
+                      ),
+                    )
       commitPending.current = true
       void operation
         .catch(() => canvas?.cancelStroke())
@@ -858,17 +886,23 @@ export function CanvasWorkspace() {
                 receiveError(errorMessage(error))
               }
             } else if (tool === 'eraser') {
-              const eraseTarget = cleanupLayer ?? activeRaster
+              // With one text box selected, the eraser cuts that box's text and nothing else.
+              const textTarget =
+                selected.length === 1
+                  ? page.layers.find((layer) => layer.id === selected[0] && isTextLayer(layer))
+                  : undefined
+              const eraseTarget = textTarget ?? cleanupLayer ?? activeRaster
               if (!eraseTarget) {
                 receiveError('Select a paint or cleanup layer before using the Eraser.')
                 return
               }
-              if (cleanupLayer && !selected.includes(cleanupLayer.id)) {
+              if (!textTarget && cleanupLayer && !selected.includes(cleanupLayer.id)) {
                 selectLayers([cleanupLayer.id])
               }
               strokeUpdates.clear()
               gesture.current = {
                 kind: 'erase',
+                text: textTarget !== undefined,
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: eraseTarget.id,
@@ -1045,6 +1079,7 @@ export function CanvasWorkspace() {
               cursor={cursor}
               brushSize={brush.diameter}
               showBrushCursor={isBrushTool(tool)}
+              erasing={tool === 'eraser'}
               warpPreview={warpPreview}
               onTransformStart={beginTransform}
               onTransformFrame={updateTransform}

@@ -50,8 +50,8 @@ const MAX_SURFACE_PIXELS: u64 = 268_435_456;
 const DEFAULT_RETAINED_NODES: usize = 2_048;
 const MAX_RESOURCE_READS: usize = 8;
 use koharu_scene::{
-    TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE,
-    TEXT_WARP_EXTENSION, TextWarp,
+    TEXT_ERASE_EXTENSION, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION,
+    TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextErasure, TextWarp,
 };
 
 const ASSETS_KIND: &str = "dev.koharu.assets";
@@ -825,6 +825,10 @@ impl Traversal<'_> {
             .and_then(|value| value.extensions.get(TEXT_WARP_EXTENSION))
             .and_then(|value| TextWarp::parse(value))
             .filter(|warp| !warp.is_identity());
+        let erasure = typography
+            .as_ref()
+            .and_then(|value| value.extensions.get(TEXT_ERASE_EXTENSION))
+            .and_then(|value| TextErasure::parse(value));
         let is_bubble = balloon_contour.is_some();
         let descriptor = TextNodeDescriptor {
             entity,
@@ -858,6 +862,7 @@ impl Traversal<'_> {
             text_inset: [4.0; 4],
             point_text: !is_bubble && layout.kind == TextLayoutKind::Point,
             warp,
+            erasure,
         };
         Ok(Some(LayerDraft {
             entity,
@@ -1962,6 +1967,39 @@ mod tests {
         let preview = flat_raster.layer(id).unwrap().with_warp(&warp).unwrap();
         let repeated = saved_raster.layer(id).unwrap().with_warp(&warp).unwrap();
         assert_eq!(preview.bounds(), repeated.bounds());
+
+        // Erasing keeps the box and ends the layer's scene with the cut, placed
+        // from the center of the layout frame.
+        let (dx, dy) = layer.from_text_center(280.0, 240.0).unwrap();
+        assert!(dx.abs() < 0.01 && dy.abs() < 0.01, "{dx} {dy}");
+        let mut erasure = koharu_scene::TextErasure::default();
+        erasure
+            .push(koharu_scene::EraseStroke {
+                diameter: 10.0,
+                points: vec![[0.0, 0.0]],
+            })
+            .unwrap();
+        typography.extensions.insert(
+            koharu_scene::TEXT_ERASE_EXTENSION.to_owned(),
+            erasure.encode(),
+        );
+        let erase = bent.patch(|edit| edit.set(text, &typography)).unwrap();
+        let erased = session.commit(erase).await.unwrap().snapshot;
+        let cut = renderer.render(&erased, page).await.unwrap();
+        assert_eq!(cut.layer(text).unwrap().element_frame().unwrap(), shown);
+        let PreparedContent::Vector(scene) = &cut.prepared().frame.layers[0].content else {
+            panic!("text is vector content");
+        };
+        let Some(PreparedSceneCommand::Erase(erase)) = scene.commands.last() else {
+            panic!("the cut follows the glyphs");
+        };
+        // That frame is turned by 30 degrees, so it spans the rotated rectangle.
+        let [.., x, y] = erase.transform;
+        assert!(
+            (x - 225.885).abs() < 0.01 && (y - 211.244).abs() < 0.01,
+            "{x} {y}"
+        );
+        cut.prepared().validate().unwrap();
     }
 
     #[tokio::test]

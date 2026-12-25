@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use koharu_rasterizer::{
-    PREPARED_IMAGE_FILL_MAX_SIDE, PreparedGlyph, PreparedGlyphRun, PreparedImageFill,
-    PreparedResource, PreparedScene, PreparedSceneCommand, PreparedWarp, ResourceId,
+    PREPARED_IMAGE_FILL_MAX_SIDE, PreparedErase, PreparedEraseStroke, PreparedGlyph,
+    PreparedGlyphRun, PreparedImageFill, PreparedResource, PreparedScene, PreparedSceneCommand,
+    PreparedWarp, ResourceId,
 };
 use vello::kurbo::{Affine, Rect};
 
@@ -48,6 +49,8 @@ pub(crate) struct TextNodeDescriptor {
     pub(crate) point_text: bool,
     /// Bends the text and its border by a mesh over the frame.
     pub(crate) warp: Option<koharu_scene::TextWarp>,
+    /// Strokes cut out of the text and its border, from the frame's center.
+    pub(crate) erasure: Option<koharu_scene::TextErasure>,
 }
 
 pub(crate) struct RenderedTextNode {
@@ -308,6 +311,15 @@ impl TextRenderer {
             &options,
             transform,
         );
+        if let Some(erasure) = &descriptor.erasure {
+            scene
+                .commands
+                .push(PreparedSceneCommand::Erase(prepared_erase(
+                    erasure,
+                    descriptor.width,
+                    descriptor.height,
+                )));
+        }
         let mut diagnostics = Vec::new();
         if layout.font_size + f32::EPSILON < descriptor.minimum_font_size {
             diagnostics.push(RenderDiagnostic::TextBelowReadableSize {
@@ -420,6 +432,20 @@ fn placement(rect: LayoutBox, width: f32, height: f32) -> (f32, f32) {
 }
 
 /// The mesh over `over`, a rectangle of the text frame's local space, in layer pixels.
+fn prepared_erase(erasure: &koharu_scene::TextErasure, width: f32, height: f32) -> PreparedErase {
+    PreparedErase {
+        transform: Affine::translate((f64::from(width) * 0.5, f64::from(height) * 0.5)).as_coeffs(),
+        strokes: erasure
+            .strokes
+            .iter()
+            .map(|stroke| PreparedEraseStroke {
+                diameter: stroke.diameter,
+                points: stroke.points.clone(),
+            })
+            .collect(),
+    }
+}
+
 fn prepared_warp(warp: &koharu_scene::TextWarp, over: RenderBounds) -> PreparedWarp {
     let (left, top) = (f64::from(over.x), f64::from(over.y));
     let (width, height) = (f64::from(over.width), f64::from(over.height));
@@ -602,6 +628,7 @@ mod tests {
             text_inset: [0.0; 4],
             point_text: false,
             warp: None,
+            erasure: None,
         };
         let bounds = LayoutBox {
             x: 0.0,

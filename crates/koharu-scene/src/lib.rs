@@ -25,12 +25,12 @@ pub use change::{
 pub use component::{Component, ValidationContext};
 pub use components::{
     Asset, AssetInput, AssetMetadata, AssetRole, Authored, DetectionAnalysis, DetectionLabel,
-    EntityOrigin, FontStyle, Generation, Geometry, Group, LanguageTag, OcrAnalysis, Origin, Page,
-    PageDraft, Point, Project, RasterLayer, RasterLayerKind, Region, RegionKind, Relation,
-    RelationKind, SourceText, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION,
-    TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextAlignment, TextContent, TextDirection,
-    TextGroup, TextLayout, TextLayoutKind, TextRole, TextWarp, Translation, Typography, Visibility,
-    WritingMode,
+    EntityOrigin, EraseStroke, FontStyle, Generation, Geometry, Group, LanguageTag, OcrAnalysis,
+    Origin, Page, PageDraft, Point, Project, RasterLayer, RasterLayerKind, Region, RegionKind,
+    Relation, RelationKind, SourceText, TEXT_ERASE_EXTENSION, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE,
+    TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextAlignment,
+    TextContent, TextDirection, TextErasure, TextGroup, TextLayout, TextLayoutKind, TextRole,
+    TextWarp, Translation, Typography, Visibility, WritingMode,
 };
 pub use document::{AnalysisRegionRef, GroupRef, TextContentRef, TextLayerRef};
 pub use edit::{At, Edit, RemovePolicy};
