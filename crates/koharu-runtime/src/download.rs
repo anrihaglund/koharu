@@ -4,7 +4,7 @@ use std::{
     future::Future,
     path::Path,
     sync::{
-        Arc, LazyLock, OnceLock,
+        Arc, LazyLock, Mutex, OnceLock, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -35,6 +35,39 @@ static EVENTS: LazyLock<broadcast::Sender<Event>> =
 type DownloadClient = Arc<reqwest_middleware::ClientWithMiddleware>;
 
 static CLIENT: OnceLock<DownloadClient> = OnceLock::new();
+
+/// Bytes of a transfer in ranges, reported as they arrive.
+struct RangeProgress<'a> {
+    activity: &'a Activity,
+    total: u64,
+    completed: AtomicU64,
+    reported: Mutex<Instant>,
+}
+
+impl<'a> RangeProgress<'a> {
+    fn new(activity: &'a Activity, total: u64) -> Self {
+        Self {
+            activity,
+            total,
+            completed: AtomicU64::new(0),
+            reported: Mutex::new(Instant::now()),
+        }
+    }
+
+    fn arrived(&self, bytes: u64) {
+        let completed = self.completed.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        let mut reported = self.reported.lock().unwrap_or_else(PoisonError::into_inner);
+        if completed == self.total || reported.elapsed() >= PROGRESS_INTERVAL {
+            *reported = Instant::now();
+            self.activity.progress(completed, self.total);
+        }
+    }
+
+    /// Takes back the `bytes` of a range that starts over.
+    fn lost(&self, bytes: u64) {
+        self.completed.fetch_sub(bytes, Ordering::Relaxed);
+    }
+}
 
 struct Activity {
     id: u64,
@@ -287,26 +320,20 @@ async fn fetch_ranges(
         .await?
         .set_len(total)
         .await?;
-    let completed = Arc::new(AtomicU64::new(0));
+    let progress = RangeProgress::new(activity, total);
+    let progress = &progress;
     let chunks = (0..total).step_by(CHUNK_SIZE as usize).map(|start| Chunk {
         start,
         end: (start + CHUNK_SIZE).min(total) - 1,
     });
     stream::iter(chunks)
         .map(|chunk| {
-            let completed = Arc::clone(&completed);
-            async move {
-                (|| fetch_range(client, url, destination, total, chunk, read_timeout))
-                    .retry(backoff(max_retries))
-                    .when(retryable)
-                    .notify(|error, delay| {
-                        tracing::warn!(start = chunk.start, end = chunk.end, ?delay, %error, "retrying download range");
-                    })
-                    .await?;
-                let progress = completed.fetch_add(chunk.len(), Ordering::Relaxed) + chunk.len();
-                activity.progress(progress, total);
-                Ok::<(), anyhow::Error>(())
-            }
+            (move || fetch_range(progress, client, url, destination, total, chunk, read_timeout))
+                .retry(backoff(max_retries))
+                .when(retryable)
+                .notify(move |error, delay| {
+                    tracing::warn!(start = chunk.start, end = chunk.end, ?delay, %error, "retrying download range");
+                })
         })
         .buffer_unordered(connection_count())
         .try_collect::<()>()
@@ -315,6 +342,7 @@ async fn fetch_ranges(
 }
 
 async fn fetch_range(
+    progress: &RangeProgress<'_>,
     client: &reqwest_middleware::ClientWithMiddleware,
     url: &str,
     destination: &Path,
@@ -354,20 +382,28 @@ async fn fetch_range(
     let mut file = BufWriter::with_capacity(WRITE_BUFFER_SIZE, file);
     let mut body = response.bytes_stream();
     let mut received = 0;
-    while let Some(bytes) = tokio::time::timeout(read_timeout, body.next())
-        .await
-        .context("download range read timed out")?
-    {
-        let bytes = bytes?;
-        received += bytes.len() as u64;
-        file.write_all(&bytes).await?;
+    let fetched: Result<()> = async {
+        while let Some(bytes) = tokio::time::timeout(read_timeout, body.next())
+            .await
+            .context("download range read timed out")?
+        {
+            let bytes = bytes?;
+            file.write_all(&bytes).await?;
+            received += bytes.len() as u64;
+            progress.arrived(bytes.len() as u64);
+        }
+        file.flush().await?;
+        ensure!(
+            received == chunk.len(),
+            "download range ended after {received} bytes"
+        );
+        Ok(())
     }
-    file.flush().await?;
-    ensure!(
-        received == chunk.len(),
-        "download range ended after {received} bytes"
-    );
-    Ok(())
+    .await;
+    if fetched.is_err() {
+        progress.lost(received);
+    }
+    fetched
 }
 
 async fn write_stream<S, B, E>(
@@ -440,4 +476,19 @@ pub(crate) fn retryable(error: &anyhow::Error) -> bool {
         .find_map(|cause| cause.downcast_ref::<reqwest::Error>())
         .map(|error| error.is_body() || error.is_decode())
         .unwrap_or(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_retried_range_is_not_counted_twice() {
+        let activity = Activity::start("ranges".to_owned());
+        let progress = RangeProgress::new(&activity, 10);
+        progress.arrived(4);
+        progress.lost(4);
+        progress.arrived(10);
+        assert_eq!(progress.completed.load(Ordering::Relaxed), 10);
+    }
 }
