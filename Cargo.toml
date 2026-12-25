@@ -102,13 +102,13 @@ windows = { version = "0.101.0", features = [
     "Win32_System_Console",
     "Win32_UI_WindowsAndMessaging",
 ] }
-skrifa = "0.47.0"
-harfrust = "0.13.3"
+skrifa = "0.50.0"
+harfrust = "0.16.2"
 hypher = { version = "0.1.8", default-features = false, features = ["alloc", "english"] }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_properties = "2.4.0"
 icu_segmenter = "2.4.0"
-fontique = "0.11.1"
+fontique = "0.14.0"
 pollster = "1.0.3"
 vello = "0.12.1"
 tauri = { version = "=3.0.0-alpha.7", default-features = false, features = [
