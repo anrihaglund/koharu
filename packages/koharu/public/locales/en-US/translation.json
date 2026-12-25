@@ -145,7 +145,7 @@
     "removeBorderImage": "Remove border texture",
     "removeFillImage": "Remove texture fill",
     "resetAutoFit": "Reset to auto fit",
-    "resetWarp": "Reset warp",
+    "resetChanges": "Reset changes",
     "selectPage": "Select a page to inspect its layers.",
     "size": "Size",
     "source": "Source text",

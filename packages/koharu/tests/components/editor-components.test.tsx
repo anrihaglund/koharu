@@ -1126,13 +1126,13 @@ describe('greenfield editor', () => {
         layer.type === 'text' ? { ...layer, automatic_region: 'bubble' } : layer,
       ),
     }))
-    const reset = vi.spyOn(commands, 'setGeometry').mockResolvedValue(null)
+    const reset = vi.spyOn(commands, 'resetText').mockResolvedValue(null)
     render(<Inspector />)
 
     expect(screen.getByText('Custom frame')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reset to auto fit' }))
 
-    await waitFor(() => expect(reset).toHaveBeenCalledWith([{ layer: 'element', points: null }]))
+    await waitFor(() => expect(reset).toHaveBeenCalledWith('element'))
   })
 
   it('starts the texture brush to fill text instead of opening a file', () => {
@@ -1172,30 +1172,34 @@ describe('greenfield editor', () => {
       ),
     }))
 
-  it('only straightens a bent text box the user placed', async () => {
+  it.each([
+    [null, 'Reset changes'],
+    ['bubble', 'Reset to auto fit'],
+  ])('resets a bent text box (region %s) with one command', async (region, label) => {
     installProject()
-    bendText(null)
-    const warp = vi.spyOn(commands, 'setTextWarp').mockResolvedValue(null)
-    const geometry = vi.spyOn(commands, 'setGeometry').mockResolvedValue(null)
+    bendText(region)
+    const reset = vi.spyOn(commands, 'resetText').mockResolvedValue(null)
     render(<Inspector />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset warp' }))
+    fireEvent.click(screen.getByRole('button', { name: label }))
 
-    await waitFor(() => expect(warp).toHaveBeenCalledWith(['element'], null))
-    expect(geometry).not.toHaveBeenCalled()
+    await waitFor(() => expect(reset).toHaveBeenCalledWith('element'))
   })
 
-  it('straightens and refits a bent, moved automatic text box', async () => {
+  it.each([
+    ['erased', { typography: { auto_fit: true, erased: true } }],
+    ['rotated', { angle_degrees: 15 }],
+  ])('offers Reset changes on a user box that was %s', (_, change) => {
     installProject()
-    bendText('bubble')
-    const warp = vi.spyOn(commands, 'setTextWarp').mockResolvedValue(null)
-    const geometry = vi.spyOn(commands, 'setGeometry').mockResolvedValue(null)
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: page.layers.map((layer) =>
+        layer.type === 'text' ? { ...layer, automatic_region: null, ...change } : layer,
+      ),
+    }))
     render(<Inspector />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to auto fit' }))
-
-    await waitFor(() => expect(geometry).toHaveBeenCalledOnce())
-    expect(warp).toHaveBeenCalledWith(['element'], null)
+    expect(screen.getByRole('button', { name: 'Reset changes' })).toBeInTheDocument()
   })
 
   it('changes the pipeline scope and selected stages from the runtime selector', async () => {

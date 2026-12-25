@@ -439,7 +439,8 @@ pub(crate) async fn commit_erase(
     .await
 }
 
-/// Erases from one text layer only; the raster layers under it stay as they are.
+/// Erases from one text layer only, or with `restore` brings its erased text back.
+/// The raster layers under it stay as they are.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn erase_text(
@@ -447,6 +448,7 @@ pub(crate) async fn erase_text(
     layer: EntityId,
     points: Vec<Point>,
     diameter: f32,
+    restore: bool,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
@@ -461,10 +463,13 @@ pub(crate) async fn erase_text(
         let project = project.as_mut().context("no project is open")?;
         ensure_revision(project.snapshot().revision(), expected_revision)?;
         let stroke = EraseStroke {
+            restore,
             diameter,
             points: desktop.text_stroke(expected_revision, layer, &points)?,
         };
-        let commit = project.erase_text(layer, stroke).await?;
+        let Some(commit) = project.erase_text(layer, stroke).await? else {
+            return Ok(());
+        };
         project.record_commit(&commit);
         (commit, project.active_page())
     };

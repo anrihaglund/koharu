@@ -22,9 +22,9 @@ use skrifa::{
 
 use crate::{
     Bounds, CompositionCommand, Error, FillRule, LayerId, LayerKind, PathElement, PreparedContent,
-    PreparedElementFrame, PreparedErase, PreparedFrame, PreparedFrameBundle, PreparedFrameManifest,
-    PreparedGlyphRun, PreparedPath, PreparedResource, PreparedResourceStore, PreparedScene,
-    PreparedSceneCommand, Presentation, RasterDraw, ResourceId, Result, Revision,
+    PreparedElementFrame, PreparedErase, PreparedEraseStroke, PreparedFrame, PreparedFrameBundle,
+    PreparedFrameManifest, PreparedGlyphRun, PreparedPath, PreparedResource, PreparedResourceStore,
+    PreparedScene, PreparedSceneCommand, Presentation, RasterDraw, ResourceId, Result, Revision,
     warp::{OutlinePath, glyph_to_layer},
 };
 
@@ -216,6 +216,57 @@ impl Layer {
     #[must_use]
     pub fn is_warpable(&self) -> bool {
         self.0.warp_source.is_some()
+    }
+
+    /// This erased text layer with part of its cut taken back along `points`, in
+    /// layout coordinates. Previews the restoring brush without a new frame.
+    /// `None` when nothing is erased from the layer.
+    pub fn with_restored(&self, points: &[(f64, f64)], diameter: f32) -> Result<Option<Layer>> {
+        let Some(source) = self.0.warp_source.as_ref() else {
+            return Ok(None);
+        };
+        let mut prepared = source.scene.clone();
+        let Some(erase) = prepared
+            .commands
+            .iter_mut()
+            .find_map(|command| match command {
+                PreparedSceneCommand::Erase(erase) => Some(erase),
+                _ => None,
+            })
+        else {
+            return Ok(None);
+        };
+        let to_stroke = (self.0.placement * Affine::new(erase.transform)).inverse();
+        erase.strokes.push(PreparedEraseStroke {
+            restore: true,
+            diameter,
+            points: points
+                .iter()
+                .map(|&(x, y)| {
+                    let point = to_stroke * KurboPoint::new(x, y);
+                    [point.x as f32, point.y as f32]
+                })
+                .collect(),
+        });
+        let resources = source
+            .fonts
+            .iter()
+            .map(|(id, font)| (*id, font))
+            .collect::<HashMap<_, _>>();
+        let scene = compile_scene(&prepared, &resources, &mut HashMap::new())?;
+        Ok(Some(Layer(Arc::new(LayerData {
+            id: self.0.id,
+            geometry: Arc::clone(&self.0.geometry),
+            bounds: self.0.bounds,
+            local_bounds: self.0.local_bounds,
+            presentation: self.0.presentation,
+            kind: self.0.kind,
+            placement: self.0.placement,
+            scene: Arc::new(scene),
+            image: None,
+            element_frame: self.0.element_frame,
+            warp_source: self.0.warp_source.clone(),
+        }))))
     }
 
     /// This text layer drawn with every glyph run bent by `warp` instead of the
@@ -691,38 +742,55 @@ fn draw_erasure(scene: &mut Scene, erase: &PreparedErase) {
         &EVERYWHERE,
     );
     for stroke in &erase.strokes {
-        let point = |&[x, y]: &[f32; 2]| KurboPoint::new(f64::from(x), f64::from(y));
-        let Some(first) = stroke.points.first().map(point) else {
-            continue;
-        };
-        let black = rgba([0, 0, 0, 255]);
-        let radius = f64::from(stroke.diameter) * 0.5;
-        // The dot covers a click, and a drag that never left its first point.
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            black,
-            None,
-            &Circle::new(first, radius),
-        );
-        if stroke.points.len() > 1 {
-            let mut path = BezPath::new();
-            path.move_to(first);
-            for next in &stroke.points[1..] {
-                path.line_to(point(next));
-            }
-            scene.stroke(
-                &Stroke::new(f64::from(stroke.diameter))
-                    .with_caps(Cap::Round)
-                    .with_join(Join::Round),
-                transform,
-                black,
-                None,
-                &path,
+        // A restoring stroke removes its area from the cut made so far.
+        if stroke.restore {
+            scene.push_layer(
+                Fill::NonZero,
+                BlendMode::new(Mix::Normal, Compose::DestOut),
+                1.0,
+                Affine::IDENTITY,
+                &EVERYWHERE,
             );
+        }
+        draw_erase_stroke(scene, transform, stroke);
+        if stroke.restore {
+            scene.pop_layer();
         }
     }
     scene.pop_layer();
+}
+
+fn draw_erase_stroke(scene: &mut Scene, transform: Affine, stroke: &PreparedEraseStroke) {
+    let point = |&[x, y]: &[f32; 2]| KurboPoint::new(f64::from(x), f64::from(y));
+    let Some(first) = stroke.points.first().map(point) else {
+        return;
+    };
+    let black = rgba([0, 0, 0, 255]);
+    let radius = f64::from(stroke.diameter) * 0.5;
+    // The dot covers a click, and a drag that never left its first point.
+    scene.fill(
+        Fill::NonZero,
+        transform,
+        black,
+        None,
+        &Circle::new(first, radius),
+    );
+    if stroke.points.len() > 1 {
+        let mut path = BezPath::new();
+        path.move_to(first);
+        for next in &stroke.points[1..] {
+            path.line_to(point(next));
+        }
+        scene.stroke(
+            &Stroke::new(f64::from(stroke.diameter))
+                .with_caps(Cap::Round)
+                .with_join(Join::Round),
+            transform,
+            black,
+            None,
+            &path,
+        );
+    }
 }
 
 /// Keeps what is needed to bend `scene`'s text again, or `None` when it draws no
@@ -991,6 +1059,8 @@ mod tests {
             .unwrap();
         let layer = frame.layer(layer_id).unwrap();
         assert!(layer.is_warpable());
+        // Nothing is erased, so the restoring brush has nothing to preview.
+        assert!(layer.with_restored(&[(60.0, 70.0)], 8.0).unwrap().is_none());
         // Lift the middle of the top edge 80px: the text now reaches above y = 0.
         let bent = layer
             .with_warp(&mesh(|column, row| {
@@ -1011,6 +1081,59 @@ mod tests {
         assert_eq!(layer.bounds(), bounds);
         // A bent layer can be bent again, for the next step of a drag.
         assert!(bent.with_warp(&mesh(|_, _| (0.0, 0.0))).is_ok());
+    }
+
+    #[test]
+    fn an_erased_text_layer_previews_a_restoring_stroke() {
+        let Some(font) = test_font() else {
+            return;
+        };
+        let resource = PreparedResource::font(&font);
+        let scene = PreparedScene {
+            commands: vec![
+                PreparedSceneCommand::GlyphRun(Box::new(glyph_run(&font, 'H', None))),
+                PreparedSceneCommand::Erase(PreparedErase {
+                    transform: [1.0, 0.0, 0.0, 1.0, 100.0, 100.0],
+                    strokes: vec![PreparedEraseStroke {
+                        restore: false,
+                        diameter: 40.0,
+                        points: vec![[0.0, 0.0]],
+                    }],
+                }),
+            ],
+        };
+        let resources = HashMap::from([(resource.id(), &resource)]);
+        let data = LayerData {
+            id: LayerId::from_bytes([5; 16]),
+            geometry: Arc::from([]),
+            bounds: Bounds {
+                x: 0.0,
+                y: 0.0,
+                width: 200.0,
+                height: 200.0,
+            },
+            local_bounds: Bounds {
+                x: 0.0,
+                y: 0.0,
+                width: 200.0,
+                height: 200.0,
+            },
+            presentation: Presentation {
+                visible: true,
+                opacity: 1.0,
+            },
+            kind: LayerKind::Text,
+            placement: Affine::translate((50.0, 60.0)),
+            scene: Arc::new(compile_scene(&scene, &resources, &mut HashMap::new()).unwrap()),
+            image: None,
+            element_frame: None,
+            warp_source: warp_source(&scene, &resources),
+        };
+        let restored = Layer(Arc::new(data))
+            .with_restored(&[(150.0, 160.0)], 20.0)
+            .unwrap()
+            .expect("the layer is erased");
+        assert_eq!(restored.id(), LayerId::from_bytes([5; 16]));
     }
 
     #[test]

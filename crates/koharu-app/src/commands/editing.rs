@@ -176,6 +176,30 @@ pub(crate) async fn set_geometry(
     Ok(())
 }
 
+/// Takes back the warp, erasing and rotation of one text box, and returns an
+/// automatically placed one to auto fit.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn reset_text(
+    layer: EntityId,
+    desktop: State<'_, Desktop>,
+    project: State<'_, CurrentProject>,
+    canvas_channel: State<'_, CanvasChannel>,
+) -> Result<(), Error> {
+    let (commit, page) = {
+        let mut project = project.project.lock().await;
+        let project = project.as_mut().context("no project is open")?;
+        let Some(commit) = project.reset_text(layer).await? else {
+            return Ok(());
+        };
+        project.record_commit(&commit);
+        (commit, project.active_page())
+    };
+    let canvas = synchronize_canvas(&desktop, &commit, page).await?;
+    canvas_channel.channel.publish(canvas);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn set_visibility(

@@ -9,7 +9,7 @@ import {
 } from './protocol'
 
 export type CanvasColor = [number, number, number, number]
-export type CanvasStrokeKind = 'paint' | 'erase' | 'inpaint'
+export type CanvasStrokeKind = 'paint' | 'erase' | 'inpaint' | 'restore'
 export type WorkspaceColor = [number, number, number]
 
 export interface CanvasStroke {

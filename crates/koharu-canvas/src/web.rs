@@ -252,6 +252,8 @@ fn prepared_warp(mesh: &WarpMeshDto, layer: &Layer) -> Result<PreparedWarp, JsVa
 
 #[derive(Clone, Copy, PartialEq)]
 enum StrokeKind {
+    /// The brush taking erased text back; `restored` is the layer as it will look.
+    Restore,
     Paint,
     Erase,
     Inpaint,
@@ -266,6 +268,7 @@ struct StrokeEdit {
     color: [u8; 4],
     points: Vec<Point>,
     preview: Scene,
+    restored: Option<Layer>,
     pending: bool,
 }
 
@@ -887,6 +890,12 @@ impl CanvasState {
                 .as_ref()
                 .filter(|edit| edit.layer == layer.id())
                 .map_or(layer, |edit| &edit.preview);
+            let layer = self
+                .stroke
+                .as_ref()
+                .and_then(|stroke| stroke.restored.as_ref())
+                .filter(|restored| restored.id() == layer.id())
+                .unwrap_or(layer);
             let transform = normalize
                 * self
                     .transform
@@ -953,12 +962,12 @@ impl CanvasState {
         if let Some(stroke) = self
             .stroke
             .as_ref()
-            .filter(|stroke| stroke.kind != StrokeKind::Erase)
+            .filter(|stroke| !matches!(stroke.kind, StrokeKind::Erase | StrokeKind::Restore))
         {
             let opacity = match stroke.kind {
                 StrokeKind::Paint => f32::from(stroke.color[3]) / 255.0,
                 StrokeKind::Inpaint => 116.0 / 255.0,
-                StrokeKind::Erase => 1.0,
+                StrokeKind::Erase | StrokeKind::Restore => 1.0,
             };
             if opacity < 1.0 {
                 vectors.push_layer(
@@ -1769,6 +1778,7 @@ impl WebCanvas {
             "paint" => StrokeKind::Paint,
             "erase" => StrokeKind::Erase,
             "inpaint" => StrokeKind::Inpaint,
+            "restore" => StrokeKind::Restore,
             _ => return Err(js_message("unknown canvas stroke kind")),
         };
         let layer = layer.as_deref().map(parse_layer_id).transpose()?;
@@ -1776,6 +1786,10 @@ impl WebCanvas {
             let layer = layer.ok_or_else(|| js_message("erase requires a raster layer"))?;
             if frame.layer(layer).is_none() {
                 return Err(js_message("erase target is not in the prepared frame"));
+            }
+        } else if kind == StrokeKind::Restore {
+            if layer.and_then(|layer| frame.layer(layer)).is_none() {
+                return Err(js_message("restore target is not in the prepared frame"));
             }
         } else if kind == StrokeKind::Paint {
             if let Some(layer) = layer {
@@ -1789,8 +1803,14 @@ impl WebCanvas {
         } else if layer.is_some() {
             return Err(js_message("inpaint preview does not accept a layer target"));
         }
+        let restored = match layer.and_then(|layer| frame.layer(layer)) {
+            Some(target) if kind == StrokeKind::Restore => target
+                .with_restored(&restore_points(frame, &[point]), diameter)
+                .map_err(js_error)?,
+            _ => None,
+        };
         let preview_color = match kind {
-            StrokeKind::Erase => [0, 0, 0, 255],
+            StrokeKind::Erase | StrokeKind::Restore => [0, 0, 0, 255],
             StrokeKind::Inpaint => [168, 85, 247, 255],
             StrokeKind::Paint => [color[0], color[1], color[2], 255],
         };
@@ -1805,6 +1825,7 @@ impl WebCanvas {
             color,
             points: vec![point],
             preview,
+            restored,
             pending: false,
         });
         browser.canvas.dirty = true;
@@ -1845,7 +1866,7 @@ impl WebCanvas {
                 continue;
             }
             let preview_color = match stroke.kind {
-                StrokeKind::Erase => [0, 0, 0, 255],
+                StrokeKind::Erase | StrokeKind::Restore => [0, 0, 0, 255],
                 StrokeKind::Inpaint => [168, 85, 247, 255],
                 StrokeKind::Paint => [stroke.color[0], stroke.color[1], stroke.color[2], 255],
             };
@@ -1858,6 +1879,17 @@ impl WebCanvas {
             );
             stroke.points.push(point);
             changed = true;
+        }
+        if changed && stroke.kind == StrokeKind::Restore {
+            // Redrawn from the untouched layer with the whole stroke so far.
+            let canvas = &mut browser.canvas;
+            if let (Some(frame), Some(stroke)) = (canvas.frame.as_ref(), canvas.stroke.as_mut())
+                && let Some(target) = stroke.layer.and_then(|layer| frame.layer(layer))
+            {
+                stroke.restored = target
+                    .with_restored(&restore_points(frame, &stroke.points), stroke.diameter)
+                    .map_err(js_error)?;
+            }
         }
         browser.canvas.dirty |= changed;
         drop(browser);
@@ -1887,7 +1919,7 @@ impl WebCanvas {
                 color: stroke.color,
                 points: stroke.points.clone(),
             },
-            StrokeKind::Erase => StrokeCommitDto::Erase {
+            StrokeKind::Erase | StrokeKind::Restore => StrokeCommitDto::Erase {
                 page,
                 revision,
                 layer: format_layer_id(stroke.layer.expect("erase target validated")),
@@ -2034,6 +2066,15 @@ fn page_clip(camera: Camera, page: (u32, u32), viewport: PhysicalSize) -> [u32; 
         right.saturating_sub(left),
         bottom.saturating_sub(top),
     ]
+}
+
+/// Page points as the layout coordinates that layers are placed in.
+fn restore_points(frame: &PreparedFrame, points: &[Point]) -> Vec<(f64, f64)> {
+    let origin = frame.origin();
+    points
+        .iter()
+        .map(|point| (point.x + f64::from(origin.0), point.y + f64::from(origin.1)))
+        .collect()
 }
 
 fn draw_dot(scene: &mut Scene, point: Point, diameter: f32, color: [u8; 4]) {

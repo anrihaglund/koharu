@@ -14,6 +14,8 @@ Use **Select** to pick editable layers; hold `Shift`, `Ctrl`, or `Command` to ad
 
 A selected text layer also shows a grid of points. Drag any point to bend the text and its box into a curve; the text is redrawn live as you drag, and releasing saves the whole bend as a single undo step. The page image underneath is never touched, and dragging the points back to an even grid straightens the text again. The corner points sit on the bent box and the others pull it toward them. **Reset** in the Inspector also straightens the text.
 
+On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rotation but keeps the box where it is. On a moved automatic box it also returns the box to auto fit.
+
 ## Choose an editing tool
 
 <Tabs>
@@ -27,10 +29,12 @@ A selected text layer also shows a grid of points. Drag any point to bend the te
     layer per stroke. Painting on the layer inpainting produced makes it yours. Hold `Shift` and
     scroll to change the diameter.
 
-    With one text box selected, **Eraser** instead erases parts of that box's text and border.
-    Nothing else on the page changes, and the box stays selected; its handles are hidden while the
-    eraser is active. The erased areas move and rotate with the box but do not scale when it is
-    resized. Each stroke is one undo step. Press `Escape` to go back to erasing paint.
+    With one text box selected, **Eraser** instead erases parts of that box's text and border, and
+    **Brush** paints those erased parts back (it has no color there). Nothing else on the page
+    changes, and the box stays selected; its handles are hidden while either tool is active. The
+    erased areas move and rotate with the box but do not scale when it is resized. Each stroke is
+    one undo step, and **Reset** in the Inspector brings all erased text back. Press `Escape` to go
+    back to painting and erasing the page.
   </Tab>
   <Tab title='OCR Brush'>
     Paint over text with **OCR Brush** (`O`). Releasing the stroke creates a text box around the

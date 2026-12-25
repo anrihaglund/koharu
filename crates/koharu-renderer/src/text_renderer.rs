@@ -439,6 +439,7 @@ fn prepared_erase(erasure: &koharu_scene::TextErasure, width: f32, height: f32) 
             .strokes
             .iter()
             .map(|stroke| PreparedEraseStroke {
+                restore: stroke.restore,
                 diameter: stroke.diameter,
                 points: stroke.points.clone(),
             })

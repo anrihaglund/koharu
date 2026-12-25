@@ -639,7 +639,7 @@ impl PreparedScene {
 pub enum PreparedSceneCommand {
     GlyphRun(Box<PreparedGlyphRun>),
     FillPath(PreparedPath),
-    /// Cuts round-capped strokes out of everything the scene draws.
+    /// Cuts round-capped strokes, applied in order, out of everything the scene draws.
     Erase(PreparedErase),
 }
 
@@ -652,6 +652,8 @@ pub struct PreparedErase {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PreparedEraseStroke {
+    /// Takes its area back out of the strokes before it.
+    pub restore: bool,
     pub diameter: f32,
     pub points: Vec<[f32; 2]>,
 }

@@ -16,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { ColorWell } from '@/components/controls/ColorWell'
+import { selectedText } from '@/lib/document'
 import { usePage } from '@/lib/queries'
 import {
   isBrushTool,
@@ -62,6 +63,9 @@ export function ToolBar() {
   const setBrush = useKoharuStore((state) => state.setBrush)
   const shortcuts = useKoharuStore((state) => state.shortcuts)
   const hasBrush = isBrushTool(active)
+  // On a text box the Brush only restores erased text, so it has no color.
+  const selected = useKoharuStore((state) => state.selectedLayers)
+  const restoring = Boolean(selectedText(page, selected))
   const textureReady = useKoharuStore((state) => state.textureReady)
   const setTextureReady = useKoharuStore((state) => state.setTextureReady)
 
@@ -99,7 +103,7 @@ export function ToolBar() {
 
       {hasBrush && (
         <div className='flex flex-col items-center gap-1 border-t border-border/80 py-1.5'>
-          {active === 'draw' && (
+          {active === 'draw' && !restoring && (
             <ColorWell value={brush.color} onChange={(color) => setBrush({ ...brush, color })} />
           )}
           {active === 'texture_brush' && textureReady && (
