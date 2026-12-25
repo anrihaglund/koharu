@@ -13,7 +13,7 @@ use crate::{
     source::extract,
 };
 
-pub(crate) const VERSION: &str = "10.0.0";
+pub(crate) const VERSION: &str = "10.2.0";
 pub(crate) const INDEX: &str = "https://stable.repo.amd.com/rocm/core/whl-next";
 
 #[derive(Clone, Copy, strum::Display, strum::EnumIter)]
@@ -26,9 +26,9 @@ enum Library {
     OpenBlas,
     #[strum(serialize = "_rocm_sdk_core/bin/amdhip64_7.dll")]
     Hip,
-    #[strum(serialize = "_rocm_sdk_core/bin/hiprtc-builtins0715.dll")]
+    #[strum(serialize = "_rocm_sdk_core/bin/hiprtc-builtins0717.dll")]
     HipRtcBuiltins,
-    #[strum(serialize = "_rocm_sdk_core/bin/hiprtc0715.dll")]
+    #[strum(serialize = "_rocm_sdk_core/bin/hiprtc0717.dll")]
     HipRtc,
     #[strum(serialize = "_rocm_sdk_libraries/bin/rocrand.dll")]
     RocRand,
@@ -36,6 +36,8 @@ enum Library {
     HipRand,
     #[strum(serialize = "_rocm_sdk_libraries/bin/origami.dll")]
     Origami,
+    #[strum(serialize = "_rocm_sdk_libraries/bin/libtensilelite-host.dll")]
+    TensileLiteHost,
     #[strum(serialize = "_rocm_sdk_libraries/bin/libhipblaslt.dll")]
     HipBlasLt,
     #[strum(serialize = "_rocm_sdk_libraries/bin/rocblas.dll")]
