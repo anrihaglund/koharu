@@ -55,7 +55,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 specta = { version = "=2.0.0-rc.25", features = ["derive", "url", "uuid"] }
 specta-typescript = "=0.0.12"
-tokio = { version = "1.54.2", features = ["full"] }
+tokio = { version = "1.55.0", features = ["full"] }
 tokio-rayon = "2.1.0"
 log = "0.4.35"
 tracing = "0.1.45"
@@ -63,9 +63,9 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt", "reg
 console = "0.16.8"
 open = "5.4.5"
 rfd = "0.18.0"
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 memmap2 = "0.9.12"
-fs-err = { version = "3.3.2", features = ["tokio"] }
+fs-err = { version = "3.3.3", features = ["tokio"] }
 blake3 = "1.8.9"
 dunce = "1.0.5"
 rayon = "1.12.0"
@@ -73,8 +73,8 @@ rayon = "1.12.0"
 tokenizers = { version = "1.0.0", features = ["regex"] }
 strum = { version = "0.28.0", features = ["derive"] }
 sysinfo = { version = "0.40.5", features = ["system"] }
-rars = "0.13.5"
-zip = { version = "9.10.0", features = ["deflate"] }
+rars = "0.13.6"
+zip = { version = "9.10.1", features = ["deflate"] }
 dirs = "7.0.0"
 futures = "0.3.34"
 futures-channel = "0.3.34"
@@ -96,7 +96,7 @@ tempfile = "3.27.0"
 libloading = "0.9.1"
 nvml-wrapper = "0.13.0"
 indoc = "2.0.9"
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
     "Win32",
     "Win32_System",
     "Win32_System_Console",
@@ -123,7 +123,7 @@ tauri-plugin-opener = "=3.0.0-alpha.3"
 tauri-plugin-single-instance = "=3.0.0-alpha.3"
 tauri-plugin-window-state = "=3.0.0-alpha.2"
 tauri-specta = { git = "https://github.com/koharu-rs/tauri-specta", tag = "v2.0.0-rc.25-koharu.1", features = ["derive", "typescript"] }
-uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
+uuid = { version = "1.30.0", features = ["v4", "v7", "serde"] }
 atomicwrites = "0.4.4"
 fs4 = "1.1.1"
 parking_lot = "0.13.0"
@@ -133,17 +133,17 @@ base64 = "0.23.1"
 unicode-bidi = "0.3.18"
 criterion = { version = "0.8.2", features = ["html_reports"] }
 keyring = "4.2.0"
-keyring-core = "1.1.0"
+keyring-core = "1.1.1"
 fast-glob = "1.1.2"
 tar = "0.4.47"
 bytes = "1.12.2"
 half = "2.7.1"
-js-sys = "0.3.107"
+js-sys = "0.3.108"
 safetensors = "0.8.0"
 serde-wasm-bindgen = "0.6.5"
-wasm-bindgen = "0.2.130"
-wasm-bindgen-futures = "0.4.80"
-web-sys = "0.3.107"
+wasm-bindgen = "0.2.131"
+wasm-bindgen-futures = "0.4.81"
+web-sys = "0.3.108"
 bindgen = "0.73.2"
 prettyplease = "0.3.0"
 proc-macro2 = "1.0.107"
