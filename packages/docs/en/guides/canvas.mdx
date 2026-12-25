@@ -26,6 +26,11 @@ A selected text layer also shows a grid of points. Drag any point to bend the te
     **Eraser** removes paint from it; strokes merge into that one layer rather than creating a
     layer per stroke. Painting on the layer inpainting produced makes it yours. Hold `Shift` and
     scroll to change the diameter.
+
+    With one text box selected, **Eraser** instead erases parts of that box's text and border.
+    Nothing else on the page changes, and the box stays selected; its handles are hidden while the
+    eraser is active. The erased areas move and rotate with the box but do not scale when it is
+    resized. Each stroke is one undo step. Press `Escape` to go back to erasing paint.
   </Tab>
   <Tab title='OCR Brush'>
     Paint over text with **OCR Brush** (`O`). Releasing the stroke creates a text box around the

@@ -20,6 +20,8 @@ import type {
 interface CanvasOverlayProps {
   page: Page
   selected: EntityId[]
+  /** The eraser is in hand: selections are outlined only, so strokes pass through. */
+  erasing?: boolean
   hovered: EntityId | null
   frames: Readonly<Record<EntityId, Frame>>
   previews: Readonly<Record<EntityId, Frame>>
@@ -40,6 +42,7 @@ interface CanvasOverlayProps {
 export function CanvasOverlay({
   page,
   selected,
+  erasing = false,
   hovered,
   frames,
   previews,
@@ -150,6 +153,7 @@ export function CanvasOverlay({
           camera={camera}
           edgesOnly={Boolean(selectedTextLayer)}
           warp={warp}
+          outlineOnly={erasing}
           onTransformStart={onTransformStart}
           onTransformFrame={onTransformFrame}
           onTransformEnd={onTransformEnd}

@@ -6,6 +6,7 @@
 
 mod analysis;
 mod assets;
+mod erase;
 mod groups;
 mod layers;
 mod provenance;
@@ -19,6 +20,7 @@ pub use analysis::{
 };
 pub(crate) use assets::Assets;
 pub use assets::{Asset, AssetInput, AssetMetadata, AssetRole};
+pub use erase::{EraseStroke, TEXT_ERASE_EXTENSION, TextErasure};
 pub use groups::{Group, TextGroup};
 pub use layers::{
     FontStyle, RasterLayer, RasterLayerKind, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE,

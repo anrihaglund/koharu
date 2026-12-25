@@ -4,7 +4,7 @@ use anyhow::{Context as _, bail};
 use image::{GrayImage, ImageEncoder as _, codecs::png::PngEncoder};
 use koharu_desktop::{CanvasState, Desktop, Frame, TransformFrame};
 use koharu_rasterizer::ResourceId;
-use koharu_scene::{EntityId, Revision};
+use koharu_scene::{EntityId, EraseStroke, Revision};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -437,6 +437,40 @@ pub(crate) async fn commit_erase(
         &canvas_channel,
     )
     .await
+}
+
+/// Erases from one text layer only; the raster layers under it stay as they are.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn erase_text(
+    expected_revision: Revision,
+    layer: EntityId,
+    points: Vec<Point>,
+    diameter: f32,
+    desktop: State<'_, Desktop>,
+    project: State<'_, CurrentProject>,
+    canvas_channel: State<'_, CanvasChannel>,
+) -> Result<(), Error> {
+    check_stroke(&points, diameter, "an eraser stroke")?;
+    let points = points
+        .iter()
+        .map(|point| (point.x, point.y))
+        .collect::<Vec<_>>();
+    let (commit, page) = {
+        let mut project = project.project.lock().await;
+        let project = project.as_mut().context("no project is open")?;
+        ensure_revision(project.snapshot().revision(), expected_revision)?;
+        let stroke = EraseStroke {
+            diameter,
+            points: desktop.text_stroke(expected_revision, layer, &points)?,
+        };
+        let commit = project.erase_text(layer, stroke).await?;
+        project.record_commit(&commit);
+        (commit, project.active_page())
+    };
+    desktop.synchronize(&commit.snapshot, page, &commit).await?;
+    canvas_channel.channel.publish(desktop.canvas_state());
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

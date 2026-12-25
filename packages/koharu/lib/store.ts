@@ -45,11 +45,7 @@ export interface CanvasBrush {
   color: string
 }
 export type InspectorSection = 'copy' | 'type' | 'layers'
-export type ShortcutAction =
-  | Exclude<CanvasTool, 'texture_brush'>
-  | 'fit'
-  | 'toggle_text'
-  | 'toggle_cleanup'
+export type ShortcutAction = CanvasTool | 'fit' | 'toggle_text' | 'toggle_cleanup'
 export type Shortcuts = Record<ShortcutAction, string>
 export type ShortcutModifier = 'ctrl' | 'alt' | 'shift'
 export type ModifierBinding = { modifier: ShortcutModifier; enabled: boolean }
@@ -101,6 +97,7 @@ export const defaultShortcutEnabled: Record<ShortcutAction, boolean> = {
   eraser: true,
   color_picker: true,
   remove: true,
+  texture_brush: true,
   pan: true,
   fit: true,
   toggle_text: true,
@@ -195,6 +192,7 @@ export const defaultShortcuts: Shortcuts = {
   eraser: 'e',
   color_picker: 'i',
   remove: 'j',
+  texture_brush: 'y',
   pan: 'h',
   fit: '0',
   toggle_text: 'q',
@@ -314,6 +312,7 @@ export function hydrateShortcuts(config?: ShortcutsConfig): void {
     'eraser',
     'color_picker',
     'remove',
+    'texture_brush',
     'pan',
     'fit',
     'toggle_text',

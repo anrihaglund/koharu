@@ -56,6 +56,7 @@ export function ShortcutPreferences({
         ['eraser', t('settings.shortcuts.eraser')],
         ['color_picker', t('settings.shortcuts.colorPicker')],
         ['remove', t('settings.shortcuts.remove')],
+        ['texture_brush', t('settings.shortcuts.textureBrush')],
         ['pan', t('settings.shortcuts.panTool')],
       ],
     ],

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use vello::{
     AaSupport, RendererOptions, Scene,
     kurbo::{Affine, BezPath, Circle, Rect, Stroke},
-    peniko::{Color, Fill, Mix},
+    peniko::{BlendMode, Color, Compose, Fill, Mix},
     wgpu,
 };
 use wasm_bindgen::{JsCast as _, prelude::*};
@@ -921,7 +921,30 @@ impl CanvasState {
                     }));
                 }
             } else {
+                // A text layer being erased is isolated, so the stroke cuts only it.
+                let erasing = erase.filter(|edit| edit.layer == Some(layer.id()));
+                if erasing.is_some() {
+                    vectors.push_layer(
+                        Fill::NonZero,
+                        Mix::Normal,
+                        1.0,
+                        Affine::IDENTITY,
+                        &page_rect,
+                    );
+                }
                 layer.append_vector_with_presentation(&mut vectors, Some(transform), presentation);
+                if let Some(edit) = erasing {
+                    vectors.push_layer(
+                        Fill::NonZero,
+                        BlendMode::new(Mix::Normal, Compose::DestOut),
+                        1.0,
+                        Affine::IDENTITY,
+                        &page_rect,
+                    );
+                    vectors.append(&edit.preview, None);
+                    vectors.pop_layer();
+                    vectors.pop_layer();
+                }
                 vectors_pending |= presentation.visible
                     && presentation.opacity.is_finite()
                     && presentation.opacity > 0.0;
@@ -962,7 +985,14 @@ impl CanvasState {
         );
         Composition {
             commands,
+            // Raster erasing masks the tiles; text is already cut in its own layer above.
             erase_mask: erase
+                .filter(|stroke| {
+                    stroke
+                        .layer
+                        .and_then(|layer| frame.layer(layer))
+                        .is_some_and(|layer| layer.raster_image().is_some())
+                })
                 .map(|stroke| viewport_scene(&stroke.preview, camera, page_rect, viewport_rect)),
             clip: page_clip(self.camera, page_size, self.size),
         }
@@ -1744,11 +1774,8 @@ impl WebCanvas {
         let layer = layer.as_deref().map(parse_layer_id).transpose()?;
         if kind == StrokeKind::Erase {
             let layer = layer.ok_or_else(|| js_message("erase requires a raster layer"))?;
-            let target = frame
-                .layer(layer)
-                .ok_or_else(|| js_message("erase target is not in the prepared frame"))?;
-            if target.kind() != LayerKind::Raster {
-                return Err(js_message("erase target is not a raster layer"));
+            if frame.layer(layer).is_none() {
+                return Err(js_message("erase target is not in the prepared frame"));
             }
         } else if kind == StrokeKind::Paint {
             if let Some(layer) = layer {

@@ -429,3 +429,83 @@ fn native_readback_preserves_straight_alpha_for_transparent_layers() {
         }
     }
 }
+
+#[test]
+fn an_erased_layer_cuts_only_its_own_drawing() {
+    use koharu_rasterizer::{
+        FillRule, PathElement, PreparedErase, PreparedEraseStroke, PreparedPath, PreparedScene,
+        PreparedSceneCommand,
+    };
+    let square = |color| {
+        PreparedSceneCommand::FillPath(PreparedPath {
+            fill: FillRule::NonZero,
+            transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            color,
+            elements: vec![
+                PathElement::MoveTo([8.0, 8.0]),
+                PathElement::LineTo([56.0, 8.0]),
+                PathElement::LineTo([56.0, 56.0]),
+                PathElement::LineTo([8.0, 56.0]),
+                PathElement::Close,
+            ],
+        })
+    };
+    let text = |id, commands| PreparedLayer {
+        kind: LayerKind::Text,
+        content: PreparedContent::Vector(PreparedScene { commands }),
+        ..tiled_layer(
+            id,
+            PreparedResource::encoded_raster(64, 64, "image/png", Arc::from(&b"none"[..]))
+                .unwrap()
+                .id(),
+            64,
+            64,
+        )
+    };
+    // Strokes are placed from the middle of the layer, as the renderer places them.
+    let erase = PreparedSceneCommand::Erase(PreparedErase {
+        transform: [1.0, 0.0, 0.0, 1.0, 32.0, 32.0],
+        strokes: vec![
+            PreparedEraseStroke {
+                diameter: 8.0,
+                points: vec![[-30.0, 0.0], [30.0, 0.0]],
+            },
+            PreparedEraseStroke {
+                diameter: 8.0,
+                points: vec![[0.0, -14.0]],
+            },
+        ],
+    });
+    let frame = PreparedFrameBundle {
+        frame: PreparedFrame {
+            revision: Revision::new(1),
+            page: LayerId::from_bytes([1; 16]),
+            width: 64,
+            height: 64,
+            origin: (0, 0),
+            normalization: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            layers: vec![
+                text(2, vec![square([255, 0, 0, 255])]),
+                text(3, vec![square([255, 255, 255, 255]), erase]),
+            ],
+        },
+        resources: vec![],
+    }
+    .into_frame_with_raster_sources(&HashMap::new())
+    .unwrap();
+    let image = Rasterizer::new()
+        .unwrap()
+        .rasterize(&frame, RasterOptions::default())
+        .unwrap()
+        .image;
+    for (x, y, expected) in [
+        (20, 20, [255u8, 255, 255, 255]),
+        // Under the line and the dot the layer below shows through.
+        (20, 32, [255, 0, 0, 255]),
+        (32, 18, [255, 0, 0, 255]),
+        // Erasing nothing paints nothing.
+        (2, 32, [0, 0, 0, 0]),
+    ] {
+        assert_eq!(image.get_pixel(x, y).0, expected, "at ({x}, {y})");
+    }
+}

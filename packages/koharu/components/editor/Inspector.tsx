@@ -73,6 +73,9 @@ const defaultFont: FontFamily = {
   ],
 }
 
+// The width a border gets when a color is picked for a text that has none.
+const DEFAULT_BORDER_WIDTH = 0.5
+
 const defaultTypography: Typography = {
   preferred_font: null,
   font_weight: 400,
@@ -241,7 +244,6 @@ function TypeInspector() {
   const strokeWidth = typography.stroke_width ?? 0
   const strokeColor = typography.stroke_color ?? defaultTypography.stroke_color!
   const strokeEnabled = strokeWidth > 0 && strokeColor[3] > 0
-  const displayedStrokeWidth = strokeWidth > 0 ? strokeWidth : 1.5
   const writingMode = typography.writing_mode ?? 'Horizontal'
   const writingModeChoice = typography.writing_mode ?? 'Auto'
   // No highlight without a selection, like Bold and Italic.
@@ -281,7 +283,6 @@ function TypeInspector() {
               label={t('inspector.borderColor')}
               size='sm'
               disabled={disabled}
-              allowTransparent
               image={{
                 active: strokeImage,
                 label: strokeImage
@@ -290,14 +291,15 @@ function TypeInspector() {
                 onToggle: () => toggleImage(true),
               }}
               width={{
-                value: displayedStrokeWidth,
-                min: 0.5,
+                value: strokeWidth,
+                min: 0,
                 max: 32,
                 step: 0.5,
                 label: t('inspector.width'),
                 decreaseLabel: t('inspector.decreaseBorderWidth'),
                 increaseLabel: t('inspector.increaseBorderWidth'),
-                // Changing the width ends "transparent": the border shows again.
+                // A width of 0 is how the border is turned off; a colour saved as fully
+                // transparent becomes opaque again.
                 onChange: (next) =>
                   apply((value) => {
                     const [red, green, blue, alpha] =
@@ -310,24 +312,16 @@ function TypeInspector() {
                   }),
               }}
               value={strokeEnabled ? rgbaToHex(strokeColor) : null}
-              onChange={(stroke_color) => {
+              onChange={(stroke_color) =>
                 apply((value) => {
                   const width = value.stroke_width ?? 0
-                  if (stroke_color !== null) {
-                    return {
-                      ...value,
-                      stroke_color: hexToRgba(stroke_color),
-                      stroke_width: width > 0 ? width : 1.5,
-                    }
-                  }
-                  const [red, green, blue] = value.stroke_color ?? defaultTypography.stroke_color!
                   return {
                     ...value,
-                    stroke_color: [red, green, blue, 0],
-                    stroke_width: width > 0 ? width : 1.5,
+                    stroke_color: hexToRgba(stroke_color),
+                    stroke_width: width > 0 ? width : DEFAULT_BORDER_WIDTH,
                   }
                 })
-              }}
+              }
             />
           </InspectorField>
           <InspectorField label={t('inspector.color')} centered>

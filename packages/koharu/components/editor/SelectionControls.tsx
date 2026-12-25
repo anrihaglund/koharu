@@ -4,6 +4,7 @@ import { useRef, type PointerEvent as ReactPointerEvent, type RefObject } from '
 
 import {
   cssFrame,
+  handlePoint,
   pagePoint,
   resizeFrame,
   rotateFrame,
@@ -21,6 +22,8 @@ interface SelectionControlsProps {
   edgesOnly: boolean
   /** The mesh bending a text layer, drawn with a point to drag at every node. */
   warp: TextWarp | null
+  /** Draws the box without handles, which would otherwise catch a brush over the text. */
+  outlineOnly?: boolean
   onTransformStart: (elements: TransformFrame[]) => void
   onTransformFrame: (elements: TransformFrame[]) => void
   onTransformEnd: () => void
@@ -33,7 +36,9 @@ interface SelectionControlsProps {
 const WARP_LIMIT = 3
 
 type ControlGesture =
-  | { kind: 'resize'; pointer: number; original: Frame; handle: ResizeHandle }
+  // `grab` is how far the press landed from the handle: the ring is wide, so the pointer
+  // rarely starts on the edge itself, and only its travel from there resizes the box.
+  | { kind: 'resize'; pointer: number; original: Frame; handle: ResizeHandle; grab: Point }
   | { kind: 'rotate'; pointer: number; original: Frame; start: Point }
   | {
       kind: 'warp'
@@ -82,6 +87,7 @@ export function SelectionControls({
   camera,
   edgesOnly,
   warp,
+  outlineOnly = false,
   onTransformStart,
   onTransformFrame,
   onTransformEnd,
@@ -105,8 +111,12 @@ export function SelectionControls({
 
   const startResize = (handle: ResizeHandle) => (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || gesture.current) return
+    const start = eventPoint(event)
+    if (!start) return
     capture(event)
-    gesture.current = { kind: 'resize', pointer: event.pointerId, original: frame, handle }
+    const edge = handlePoint(frame, handle)
+    const grab = { x: start.x - edge.x, y: start.y - edge.y }
+    gesture.current = { kind: 'resize', pointer: event.pointerId, original: frame, handle, grab }
     onTransformStart([{ element, frame }])
   }
 
@@ -151,7 +161,7 @@ export function SelectionControls({
         ? resizeFrame(
             current.original,
             current.handle,
-            point,
+            { x: point.x - current.grab.x, y: point.y - current.grab.y },
             window.devicePixelRatio / camera.zoom,
           )
         : rotateFrame(current.original, current.start, point)
@@ -222,70 +232,74 @@ export function SelectionControls({
           : undefined),
       }}
     >
-      {warp && <WarpGrid warp={warp} showNet={side >= 48} />}
-      {handles.map(({ handle, left, top, cursor }) => (
-        <div
-          key={handle}
-          data-canvas-control
-          data-resize-handle={handle}
-          className={
-            edgesOnly
-              ? 'pointer-events-auto absolute touch-none'
-              : 'pointer-events-auto absolute grid size-3.5 -translate-x-1/2 -translate-y-1/2 touch-none place-items-center'
-          }
-          style={
-            edgesOnly
-              ? {
-                  left: ringSpan(left).start,
-                  top: ringSpan(top).start,
-                  width: ringSpan(left).size,
-                  height: ringSpan(top).size,
-                  cursor,
-                }
-              : { left, top, cursor }
-          }
-          onPointerDown={startResize(handle)}
-          {...pointerEvents}
-        >
-          {!edgesOnly && (
-            <span className='size-1.5 rounded-[1px] border border-primary-foreground bg-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.12)]' />
-          )}
-        </div>
-      ))}
-
-      <span
-        className='pointer-events-none absolute top-0 left-1/2 w-px -translate-x-1/2 -translate-y-full bg-[var(--canvas-selection)]'
-        style={{ height: rotateRise - 8 }}
-      />
-      <div
-        data-canvas-control
-        data-rotate-handle
-        className='pointer-events-auto absolute left-1/2 grid size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-alias touch-none place-items-center'
-        style={{ top: -rotateRise }}
-        onPointerDown={startRotate}
-        {...pointerEvents}
-      >
-        <span className={`size-1.5 rounded-[1px] ${MARK}`} />
-      </div>
-
-      {warp &&
-        warp.points.map(([x, y], index) => {
-          const column = index % warp.columns
-          const row = Math.floor(index / warp.columns)
-          return (
+      {outlineOnly ? null : (
+        <>
+          {warp && <WarpGrid warp={warp} showNet={side >= 48} />}
+          {handles.map(({ handle, left, top, cursor }) => (
             <div
-              key={index}
+              key={handle}
               data-canvas-control
-              data-warp-point={`${column},${row}`}
-              className='pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 cursor-move touch-none place-items-center'
-              style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: hit, height: hit }}
-              onPointerDown={startWarp(column, row)}
+              data-resize-handle={handle}
+              className={
+                edgesOnly
+                  ? 'pointer-events-auto absolute touch-none'
+                  : 'pointer-events-auto absolute grid size-3.5 -translate-x-1/2 -translate-y-1/2 touch-none place-items-center'
+              }
+              style={
+                edgesOnly
+                  ? {
+                      left: ringSpan(left).start,
+                      top: ringSpan(top).start,
+                      width: ringSpan(left).size,
+                      height: ringSpan(top).size,
+                      cursor,
+                    }
+                  : { left, top, cursor }
+              }
+              onPointerDown={startResize(handle)}
               {...pointerEvents}
             >
-              <span className={`rounded-full ${MARK}`} style={{ width: dot, height: dot }} />
+              {!edgesOnly && (
+                <span className='size-1.5 rounded-[1px] border border-primary-foreground bg-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.12)]' />
+              )}
             </div>
-          )
-        })}
+          ))}
+
+          <span
+            className='pointer-events-none absolute top-0 left-1/2 w-px -translate-x-1/2 -translate-y-full bg-[var(--canvas-selection)]'
+            style={{ height: rotateRise - 8 }}
+          />
+          <div
+            data-canvas-control
+            data-rotate-handle
+            className='pointer-events-auto absolute left-1/2 grid size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-alias touch-none place-items-center'
+            style={{ top: -rotateRise }}
+            onPointerDown={startRotate}
+            {...pointerEvents}
+          >
+            <span className={`size-1.5 rounded-[1px] ${MARK}`} />
+          </div>
+
+          {warp &&
+            warp.points.map(([x, y], index) => {
+              const column = index % warp.columns
+              const row = Math.floor(index / warp.columns)
+              return (
+                <div
+                  key={index}
+                  data-canvas-control
+                  data-warp-point={`${column},${row}`}
+                  className='pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 cursor-move touch-none place-items-center'
+                  style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: hit, height: hit }}
+                  onPointerDown={startWarp(column, row)}
+                  {...pointerEvents}
+                >
+                  <span className={`rounded-full ${MARK}`} style={{ width: dot, height: dot }} />
+                </div>
+              )
+            })}
+        </>
+      )}
     </div>
   )
 }

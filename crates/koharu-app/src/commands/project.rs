@@ -4,14 +4,15 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use koharu_desktop::Frame;
 use koharu_scene::{
-    AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin, FitsTo,
-    Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft, Point as ScenePoint,
-    Presents, RasterLayer as SceneRasterLayer, RasterLayerKind, RecognizedFrom,
-    Region as SceneRegion, RegionSpec, RemovePolicy, Revision, Session, Snapshot,
-    SourceText as SceneSourceText, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE, TEXT_STROKE_FILL_EXTENSION,
-    TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextGroup as SceneTextGroup,
-    TextLayout as SceneTextLayout, TextLayoutKind, TextRegion, TextWarp,
-    Translation as SceneTranslation, Typography as SceneTypography, Visibility as SceneVisibility,
+    AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin,
+    EraseStroke, FitsTo, Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft,
+    Point as ScenePoint, Presents, RasterLayer as SceneRasterLayer, RasterLayerKind,
+    RecognizedFrom, Region as SceneRegion, RegionSpec, RemovePolicy, Revision, Session, Snapshot,
+    SourceText as SceneSourceText, TEXT_ERASE_EXTENSION, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE,
+    TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextErasure,
+    TextGroup as SceneTextGroup, TextLayout as SceneTextLayout, TextLayoutKind, TextRegion,
+    TextWarp, Translation as SceneTranslation, Typography as SceneTypography,
+    Visibility as SceneVisibility,
 };
 use serde::Serialize;
 use specta::Type;
@@ -863,9 +864,14 @@ impl Project {
                 match &image {
                     Some((bytes, width, height)) => {
                         // A fresh value every time, so the layer redraws even for the same file.
-                        if stroke && typography.stroke_width.is_none_or(|width| width <= 0.0) {
-                            // A border with no width draws nothing.
-                            typography.stroke_width = Some(1.5);
+                        if stroke {
+                            // A border with no width or a transparent color draws nothing.
+                            if typography.stroke_width.is_none_or(|width| width <= 0.0) {
+                                typography.stroke_width = Some(0.5);
+                            }
+                            if let Some(color) = &mut typography.stroke_color {
+                                color[3] = u8::MAX;
+                            }
                         }
                         typography
                             .extensions
@@ -968,6 +974,53 @@ impl Project {
                 }
                 edit.set(layer, &typography)?;
             }
+            Ok(())
+        })?;
+        self.commit(patch).await
+    }
+
+    /// Cuts an eraser stroke out of one text layer's glyphs and border, leaving
+    /// the page image and every other layer alone. One commit, so one undo step.
+    pub(crate) async fn erase_text(
+        &mut self,
+        layer: EntityId,
+        stroke: EraseStroke,
+    ) -> Result<Commit> {
+        let snapshot = self.snapshot();
+        Self::text_content(&snapshot, layer)?;
+        let mut typography = snapshot
+            .component::<SceneTypography>(layer)?
+            .unwrap_or_else(|| SceneTypography {
+                origin: Origin::User,
+                preferred_font: None,
+                font_weight: None,
+                font_style: None,
+                size: None,
+                auto_fit: true,
+                color: None,
+                stroke_color: None,
+                stroke_width: None,
+                alignment: None,
+                writing_mode: None,
+                extensions: Default::default(),
+            });
+        let mut erasure = typography
+            .extensions
+            .get(TEXT_ERASE_EXTENSION)
+            .and_then(|value| TextErasure::parse(value))
+            .unwrap_or_default();
+        erasure.push(stroke)?;
+        // A pipeline's writing direction is only a hint; see `set_text_warp`.
+        if !matches!(typography.origin, Origin::User) {
+            typography.writing_mode = None;
+        }
+        typography.origin = Origin::User;
+        typography
+            .extensions
+            .insert(TEXT_ERASE_EXTENSION.to_owned(), erasure.encode());
+        let patch = snapshot.patch(|edit| {
+            edit.promote_entity_to_user(layer)?;
+            edit.set(layer, &typography)?;
             Ok(())
         })?;
         self.commit(patch).await

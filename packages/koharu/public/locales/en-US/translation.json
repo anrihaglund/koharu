@@ -20,8 +20,7 @@
   "colorPicker": {
     "brushColor": "Brush color",
     "hexCode": "Hex color code",
-    "sampleCanvas": "Pick color from canvas",
-    "transparent": "Transparent"
+    "sampleCanvas": "Pick color from canvas"
   },
   "common": {
     "back": "Back",
@@ -307,6 +306,7 @@
       "selectAll": "Select All (+ A)",
       "spacePan": "Pan (Space + Drag)",
       "textVisibility": "Text",
+      "textureBrush": "Texture brush",
       "title": "Shortcuts",
       "toggles": "Toggles",
       "toolText": "Text",

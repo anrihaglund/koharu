@@ -80,6 +80,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri_runtime_cef::CefRuntime> {
             texture::paint_texture,
             texture::fill_text_with_texture,
             editing::clear_text_fill_image,
+            canvas::erase_text,
             editing::set_text_warp,
             editing::get_recent_colors,
             editing::remember_recent_color,

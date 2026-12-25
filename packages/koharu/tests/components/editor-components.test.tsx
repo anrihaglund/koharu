@@ -774,31 +774,15 @@ describe('greenfield editor', () => {
     expect(useKoharuStore.getState().brush.diameter).toBe(49)
   })
 
-  it('uses the border color well to enable and disable the border', async () => {
+  it('gives a borderless text a 0.5 border when its color is picked', async () => {
     const user = userEvent.setup()
     installProject()
     const setTypography = vi.spyOn(commands, 'setTypography').mockResolvedValue(null)
     render(<Inspector />)
 
-    expect(screen.queryByRole('button', { name: 'Enable text border' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Border color' }))
-    // No border yet, so Transparent starts highlighted; toggling it off shows the border.
-    const transparent = screen.getByRole('button', { name: 'Transparent' })
-    expect(transparent).toHaveAttribute('aria-pressed', 'true')
-    await user.click(transparent)
-    await waitFor(() =>
-      expect(setTypography).toHaveBeenCalledWith([
-        expect.objectContaining({
-          layer: 'element',
-          typography: expect.objectContaining({
-            stroke_color: [0, 0, 0, 255],
-            stroke_width: 1.5,
-          }),
-        }),
-      ]),
-    )
-
-    setTypography.mockClear()
+    expect(screen.queryByRole('button', { name: 'Transparent' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Width' })).toHaveValue('0')
     fireEvent.change(screen.getByRole('textbox', { name: 'Hex color code' }), {
       target: { value: '#FF0000' },
     })
@@ -808,7 +792,7 @@ describe('greenfield editor', () => {
           layer: 'element',
           typography: expect.objectContaining({
             stroke_color: [255, 0, 0, 255],
-            stroke_width: 1.5,
+            stroke_width: 0.5,
           }),
         }),
       ]),
@@ -833,10 +817,6 @@ describe('greenfield editor', () => {
     render(<Inspector />)
 
     await user.click(screen.getByRole('button', { name: 'Border color' }))
-    expect(screen.getByRole('button', { name: 'Transparent' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
     await user.click(screen.getByRole('button', { name: 'Increase border width' }))
     await waitFor(() =>
       expect(setTypography).toHaveBeenCalledWith([

@@ -183,6 +183,18 @@ export function cssFrame(frame: Frame, camera: Camera): CssFrame {
   }
 }
 
+/** Where a resize handle sits on the (rotated) frame, in page coordinates. */
+export function handlePoint(frame: Frame, handle: ResizeHandle): Point {
+  const direction = resizeDirections[handle]
+  const angle = (frame.angle_degrees * Math.PI) / 180
+  const x = direction.x * frame.width * 0.5
+  const y = direction.y * frame.height * 0.5
+  return {
+    x: frame.x + frame.width * 0.5 + Math.cos(angle) * x - Math.sin(angle) * y,
+    y: frame.y + frame.height * 0.5 + Math.sin(angle) * x + Math.cos(angle) * y,
+  }
+}
+
 export function resizeFrame(
   frame: Frame,
   handle: ResizeHandle,

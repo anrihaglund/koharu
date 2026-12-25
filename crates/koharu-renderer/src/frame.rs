@@ -316,6 +316,20 @@ impl Layer {
         self.0.placement
     }
 
+    /// Where the layout-space point `(x, y)` lies from the center of this text
+    /// layer's frame, along the frame's unrotated axes. `None` for other layers.
+    #[must_use]
+    pub fn from_text_center(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        let NodeDescriptor::Text(text) = &self.0.node.descriptor else {
+            return None;
+        };
+        let local = self.0.placement.inverse() * vello::kurbo::Point::new(x, y);
+        Some((
+            local.x - f64::from(text.width) * 0.5,
+            local.y - f64::from(text.height) * 0.5,
+        ))
+    }
+
     #[must_use]
     pub fn element_frame(&self) -> Option<PreparedElementFrame> {
         element_frame(self)

@@ -54,6 +54,8 @@ export const commands = {
 	 *  content, so a wrong extension still opens).
 	 */
 	clearTextFillImage: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("clear_text_fill_image", { layers, stroke }),
+	/**  Erases from one text layer only; the raster layers under it stay as they are. */
+	eraseText: (expectedRevision: Revision, layer: EntityId, points: Point[], diameter: number) => __TAURI_INVOKE<null>("erase_text", { expectedRevision, layer, points: points.map(i=>i), diameter }),
 	/**
 	 *  Bends the text of the given layers by a mesh over each layer's frame, or
 	 *  straightens it with `None`. Only the text is reshaped; the page image is untouched.
@@ -172,6 +174,7 @@ export type EnabledBindings = {
 	eraser?: boolean,
 	color_picker?: boolean,
 	remove?: boolean,
+	texture_brush?: boolean,
 	pan?: boolean,
 	fit?: boolean,
 	toggle_text?: boolean,
@@ -268,6 +271,7 @@ export type KeyBindings = {
 	eraser?: string,
 	color_picker?: string,
 	remove?: string,
+	texture_brush?: string,
 	pan?: string,
 	fit?: string,
 	toggle_text?: string,

@@ -1,6 +1,6 @@
 'use client'
 
-import { Image as ImageIcon, Minus, Pipette, Plus, SquareSlash } from 'lucide-react'
+import { Minus, Pipette, Plus, SquareSlash, Stamp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { useTranslation } from 'react-i18next'
@@ -22,9 +22,12 @@ type ColorWellProps = {
   label?: string
   size?: 'default' | 'sm'
   disabled?: boolean
-  /** Adds a button that paints with an image instead of this color. */
+  /** `null` shows the "none" mark: nothing is drawn until a color is picked. */
+  value: string | null
+  onChange: (color: string) => void
+  /** Adds a button that paints with a texture instead of this color. */
   image?: { active: boolean; label: string; onToggle: () => void }
-  /** Adds a number field beside the transparent toggle (used for border width). */
+  /** Adds a number field below the picker (used for border width). */
   width?: {
     value: number
     min: number
@@ -35,66 +38,28 @@ type ColorWellProps = {
     increaseLabel: string
     onChange: (width: number) => void
   }
-} & (
-  | {
-      value: string
-      allowTransparent?: false
-      onChange: (color: string) => void
-    }
-  | {
-      value: string | null
-      allowTransparent: true
-      onChange: (color: string | null) => void
-    }
-)
+}
 
 export function ColorWell(props: ColorWellProps) {
   const { t } = useTranslation()
-  const {
-    value,
-    label,
-    size = 'default',
-    disabled = false,
-    allowTransparent = false,
-    image,
-    width,
-  } = props
+  const { value, onChange, label, size = 'default', disabled = false, image, width } = props
   const [draft, setDraft] = useState(value ?? '#000000')
-  const [transparent, setTransparent] = useState(value === null)
   const [open, setOpen] = useState(false)
   const sampling = useColorSampling()
   const accessibleLabel = label ?? t('colorPicker.brushColor')
   const { colors: recentColors, remember: rememberRecentColor } = useRecentColors()
 
   useEffect(() => {
-    if (value === null) {
-      setTransparent(true)
-    } else {
-      setDraft(value)
-      setTransparent(false)
-    }
+    if (value !== null) setDraft(value)
   }, [value])
 
   const set = (color: string) => {
     const normalized = normalize(color)
     setDraft(normalized)
-    setTransparent(false)
     // A complete colour is recalled by every well of the open project; partial
     // codes are ignored by the backend.
     rememberRecentColor(normalized)
-    if (props.allowTransparent) props.onChange(normalized)
-    else props.onChange(normalized)
-  }
-
-  const toggleTransparent = () => {
-    if (!props.allowTransparent) return
-    if (transparent) {
-      setTransparent(false)
-      props.onChange(normalize(draft))
-    } else {
-      setTransparent(true)
-      props.onChange(null)
-    }
+    onChange(normalized)
   }
 
   return (
@@ -108,11 +73,11 @@ export function ColorWell(props: ColorWellProps) {
         )}
       >
         {image?.active ? (
-          <ImageIcon
+          <Stamp
             aria-hidden='true'
             className={cn('text-muted-foreground', size === 'sm' ? 'size-3.5' : 'size-4')}
           />
-        ) : transparent ? (
+        ) : value === null ? (
           <SquareSlash
             aria-hidden='true'
             className={cn('text-muted-foreground', size === 'sm' ? 'size-3.5' : 'size-4')}
@@ -183,52 +148,36 @@ export function ColorWell(props: ColorWellProps) {
               aria-pressed={image.active}
               onClick={image.onToggle}
             >
-              <ImageIcon />
+              <Stamp />
             </Button>
           )}
         </div>
-        {allowTransparent && (
-          <div className='mt-3 flex items-end gap-2'>
-            {width && (
-              <div className='grid min-w-0 flex-1 gap-0.5'>
-                <span className='text-[8px] font-medium tracking-[0.06em] text-muted-foreground uppercase'>
-                  {width.label}
-                </span>
-                <NumberField
-                  name='border-width'
-                  className='min-w-0'
-                  value={width.value}
-                  min={width.min}
-                  max={width.max}
-                  step={width.step}
-                  onValueChange={(next) => {
-                    if (next !== null && next >= width.min && next <= width.max)
-                      width.onChange(next)
-                  }}
-                >
-                  <NumberFieldGroup>
-                    <NumberFieldDecrement aria-label={width.decreaseLabel}>
-                      <Minus />
-                    </NumberFieldDecrement>
-                    <NumberFieldInput aria-label={width.label} />
-                    <NumberFieldIncrement aria-label={width.increaseLabel}>
-                      <Plus />
-                    </NumberFieldIncrement>
-                  </NumberFieldGroup>
-                </NumberField>
-              </div>
-            )}
-            <Button
-              type='button'
-              size='icon'
-              variant={transparent ? 'default' : 'outline'}
-              aria-label={t('colorPicker.transparent')}
-              title={t('colorPicker.transparent')}
-              aria-pressed={transparent}
-              onClick={toggleTransparent}
+        {width && (
+          <div className='mt-3 grid min-w-0 gap-0.5'>
+            <span className='text-[8px] font-medium tracking-[0.06em] text-muted-foreground uppercase'>
+              {width.label}
+            </span>
+            <NumberField
+              name='border-width'
+              className='min-w-0'
+              value={width.value}
+              min={width.min}
+              max={width.max}
+              step={width.step}
+              onValueChange={(next) => {
+                if (next !== null && next >= width.min && next <= width.max) width.onChange(next)
+              }}
             >
-              <SquareSlash />
-            </Button>
+              <NumberFieldGroup>
+                <NumberFieldDecrement aria-label={width.decreaseLabel}>
+                  <Minus />
+                </NumberFieldDecrement>
+                <NumberFieldInput aria-label={width.label} />
+                <NumberFieldIncrement aria-label={width.increaseLabel}>
+                  <Plus />
+                </NumberFieldIncrement>
+              </NumberFieldGroup>
+            </NumberField>
           </div>
         )}
       </PopoverContent>
