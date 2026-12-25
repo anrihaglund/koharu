@@ -66,7 +66,7 @@ impl Translator {
         // A reply that holds no answer the page can take is asked for once
         // more, and fails the page alone if that one doesn't either (upstream
         // d06891e6/3cf6b964).
-        let translated = match self.translate_once(selection, &generation, &request).await {
+        let mut translated = match self.translate_once(selection, &generation, &request).await {
             Ok(translated) => translated,
             Err(error) if error.root_cause().is::<Misfit>() => {
                 tracing::warn!(
@@ -78,6 +78,18 @@ impl Translator {
             }
             Err(error) => return Err(error),
         };
+        if has_blank(&request.segments, &translated) {
+            tracing::warn!(
+                provider = provider_id,
+                "the answer left a text blank; asking once more"
+            );
+            let again = self
+                .translate_once(selection, &generation, &request)
+                .await
+                .inspect_err(|error| tracing::warn!(%error, "asking again failed"))
+                .ok();
+            fill_blanks(&mut translated, again.as_deref(), &request.segments);
+        }
         if translated.len() != expected {
             return Err(Error::SegmentCount {
                 provider: provider_id,
@@ -114,5 +126,42 @@ impl Translator {
             })
             .await?;
         Ok(remote::models(client, &providers).await)
+    }
+}
+fn blank(source: &str, translation: &str) -> bool {
+    translation.trim().is_empty() && !source.trim().is_empty()
+}
+
+fn has_blank(sources: &[String], translations: &[String]) -> bool {
+    sources
+        .iter()
+        .zip(translations)
+        .any(|(source, translation)| blank(source, translation))
+}
+
+/// Takes each blank translation from the second answer, or keeps the source
+/// where that is blank too (upstream efbb1842 asks again the same way).
+fn fill_blanks(translations: &mut [String], again: Option<&[String]>, sources: &[String]) {
+    for (index, (translation, source)) in translations.iter_mut().zip(sources).enumerate() {
+        if blank(source, translation) {
+            *translation = again
+                .and_then(|again| again.get(index))
+                .filter(|again| !blank(source, again))
+                .unwrap_or(source)
+                .clone();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn blank_translations_come_from_the_second_answer_or_keep_the_source() {
+        let sources = ["a", "b", "c"].map(str::to_owned);
+        let mut translated = ["A", " ", ""].map(str::to_owned);
+        assert!(super::has_blank(&sources, &translated));
+        let again = ["x", "B", " "].map(str::to_owned);
+        super::fill_blanks(&mut translated, Some(&again), &sources);
+        assert_eq!(translated, ["A", "B", "c"]);
     }
 }
