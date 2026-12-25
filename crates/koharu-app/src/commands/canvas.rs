@@ -443,6 +443,7 @@ pub(crate) async fn commit_erase(
 /// The raster layers under it stay as they are.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn erase_text(
     expected_revision: Revision,
     layer: EntityId,
