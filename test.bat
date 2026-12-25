@@ -2,10 +2,10 @@
 setlocal enabledelayedexpansion
 rem Keep this file in the repo root.
 rem
-rem Usage: test.bat [full] [nopause]
-rem   (no argument)  every check that is quick enough to run before a push
-rem   full           also runs the slow ones: dependency audits and the release
-rem                  build that CI's Build workflow runs (bun run build)
+rem Usage: test.bat [quick] [nopause]
+rem   (no argument)  every check, including the slow ones: dependency audits and
+rem                  the release build that CI's Build workflow runs (bun run build)
+rem   quick          skips the slow ones
 rem   nopause        do not wait for a key at the end
 rem
 rem Every step runs even if an earlier one fails; a summary is printed at the end.
@@ -23,10 +23,10 @@ cd /d "%~dp0"
 set "FAILED="
 set "SKIPPED="
 set "PROTOCOL_CHANGED="
-set "FULL="
+set "FULL=1"
 set "NOPAUSE="
 for %%A in (%*) do (
-    if /i "%%A"=="full" set "FULL=1"
+    if /i "%%A"=="quick" set "FULL="
     if /i "%%A"=="nopause" set "NOPAUSE=1"
 )
 
@@ -45,8 +45,9 @@ if errorlevel 1 set "PROTOCOL_CHANGED=1"
 
 rem ---- 3. dependency pins (HANDOFF.md, Dependencies) ------------------------
 rem All Tauri crates must come from one alpha set (tauri 3.0.0-alpha.7 and its
-rem runtime alpha.6) so they share the workspace's windows 0.62.2; a half-moved
-rem set puts a second windows crate in the tree and the Windows build fails.
+rem runtime alpha.6) so they share windows 0.62.2; a half-moved set mixes two
+rem versions of the window types and the Windows build fails. The workspace's
+rem own code is on a newer windows, which is fine.
 cargo tree --locked --target x86_64-pc-windows-msvc -p tauri --depth 1 > "%TEMP%\koharu-tauri-tree.txt" 2>&1
 findstr /c:"tauri-runtime v3.0.0-alpha.6" "%TEMP%\koharu-tauri-tree.txt" >nul
 if errorlevel 1 (
@@ -99,7 +100,7 @@ call :run web-tsc bun x tsc --noEmit
 call :run web-test bun run test
 popd
 
-rem ---- 6. slow checks (only with "full") ------------------------------------
+rem ---- 6. slow checks (skipped with "quick") --------------------------------
 rem bun run build is cargo tauri build --no-bundle: it builds the wasm canvas
 rem bridge, the static frontend and the release exe, as the Build workflow does.
 if defined FULL (
