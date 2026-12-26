@@ -137,3 +137,13 @@ cargo build --bin koharu
 ```
 
 `test.bat` (Windows, repo root) is the full local check and rewrites files: `cargo fmt --all`, `oxfmt` on `packages/koharu` and `packages/bridge` (never `packages/ui`) and the regenerated `protocol.ts`. It then checks the Tauri/`windows` and `bindgen` pins, runs clippy `-D warnings`, `cargo test --workspace --tests --locked`, the wasm32 canvas build and `cargo machete` (the last two skipped when the target/tool is missing), the frontend lint, typechecks, `tsc` and `bun run test`, then `bun audit --prod`, `cargo audit` and `bun run build` (skipped when the tool is missing). `test.bat quick` leaves those last three out; `nopause` skips the final pause. It never commits.
+
+### Pruning `target` (`test.bat prune`, `test.bat quick prune`)
+
+Instead of `cargo clean` (which also deletes the app in `target\release`), `prune` has `scripts/prune-target.ts` delete, after a run in which no step failed, what that run did not use.
+
+- The `:cargo` steps run through `prune-target.ts record`, which turns on Cargo's fingerprint log, notes every `fingerprint at:` path (up-to-date units are logged too) in `target\used-units.txt` and filters the log out of the output. A new step that compiles must use `call :cargo`, or a prune deletes what it built.
+- Only profile folders built in that run are pruned (`quick prune` leaves `target\release` alone), and files at the top of a profile folder (the app and what sits beside it) are never deleted. Units used only by other commands (`cargo tauri dev`, a focused `cargo build` with other features) are removed and rebuilt when next needed.
+- It handles the old layout (`.fingerprint`, `deps`) and the `build/<package>/<hash>` one that is the only layout from Cargo 1.100; after a toolchain upgrade it removes the old layout's leftovers (DLLs in `deps` are kept). Incremental folders untouched for 7 days go too.
+- Preview after a `prune` run: `bun scripts/prune-target.ts prune --dry-run` (the notes stay until the next `prune` run). `node_modules` and `.next` are not touched.
+- The script was tested on Linux with sample projects on Cargo 1.97 and 1.100; `test.bat prune` has not been run on Windows or on this workspace.
