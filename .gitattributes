@@ -4,3 +4,8 @@
 # Copied verbatim from the koharu-rs/torch shim release and libtorch; bindgen
 # reads them at build time. Vendored, so GitHub leaves them out of the language bar.
 crates/koharu-torch-sys/include/** linguist-vendored
+
+# Helpers and docs rather than the app itself; keep them out of the language bar.
+*.mdx linguist-detectable=false
+*.ps1 linguist-detectable=false
+*.bat linguist-detectable=false
