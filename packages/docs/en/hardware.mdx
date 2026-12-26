@@ -12,8 +12,8 @@ Startup chooses a shared ML device from the available backends: CUDA, ROCm/HIP, 
 
 <Tabs>
   <Tab title='NVIDIA'>
-    CUDA 13 support is available on Windows. Koharu selects a CUDA device only when the
-    driver reports CUDA 13.0 or newer and the GPU has compute capability 7.5 or newer, which means a
+    CUDA 13 support is available on Windows. Koharu selects a CUDA device only when the driver
+    reports CUDA 13.0 or newer and the GPU has compute capability 7.5 or newer, which means a
     Turing-class or newer GPU with an R580-series or newer driver. See NVIDIA's [driver and
     architecture
     matrix](https://docs.nvidia.com/datacenter/tesla/drivers/cuda-toolkit-driver-and-architecture-matrix.html)
@@ -27,10 +27,9 @@ Startup chooses a shared ML device from the available backends: CUDA, ROCm/HIP, 
     platform requirements.
   </Tab>
   <Tab title='Vulkan and CPU'>
-    Torch has no Vulkan build, so detection, OCR, and LaMa run on CPU on a
-    Vulkan-only machine. If no
-    complete accelerator path initializes, Koharu falls back to CPU. CPU inference requires no GPU
-    SDK and is slower.
+    Torch has no Vulkan build, so detection, OCR, and LaMa run on CPU on a Vulkan-only machine. If
+    no complete accelerator path initializes, Koharu falls back to CPU. CPU inference requires no
+    GPU SDK and is slower.
   </Tab>
 </Tabs>
 
@@ -41,10 +40,10 @@ Startup chooses a shared ML device from the available backends: CUDA, ROCm/HIP, 
 
 ## Downloads and caches
 
-| Data                                                      | When it is needed                       |
-| --------------------------------------------------------- | --------------------------------------- |
-| Torch and backend runtime packages                        | When their runtime is initialized       |
-| Pinned or versioned model weights                         | On first use of the selected processor  |
+| Data                               | When it is needed                      |
+| ---------------------------------- | -------------------------------------- |
+| Torch and backend runtime packages | When their runtime is initialized      |
+| Pinned or versioned model weights  | On first use of the selected processor |
 
 Packages live in the `store` directory inside Koharu's installation directory. Projects live under `Documents/Koharu`; settings live in `~/.koharu/config.toml`. See [data locations](/en/reference/data).
 

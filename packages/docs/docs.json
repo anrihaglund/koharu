@@ -89,12 +89,7 @@
         "pages": [
           {
             "group": "Start here",
-            "pages": [
-              "en/index",
-              "en/installation",
-              "en/quickstart",
-              "en/hardware"
-            ]
+            "pages": ["en/index", "en/installation", "en/quickstart", "en/hardware"]
           },
           {
             "group": "Translate a project",
@@ -110,11 +105,7 @@
           },
           {
             "group": "Models and providers",
-            "pages": [
-              "en/models/vision",
-              "en/models/providers",
-              "en/models/translation"
-            ]
+            "pages": ["en/models/vision", "en/models/providers", "en/models/translation"]
           },
           {
             "group": "Development",
@@ -141,10 +132,7 @@
     ]
   },
   "contextual": {
-    "options": [
-      "copy",
-      "view"
-    ]
+    "options": ["copy", "view"]
   },
   "footer": {
     "socials": {
