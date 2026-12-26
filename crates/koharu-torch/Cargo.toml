@@ -5,7 +5,6 @@ edition.workspace = true
 description = "Rust bindings for LibTorch over a dynamically loaded C shim."
 license = "MIT OR Apache-2.0"
 authors.workspace = true
-readme.workspace = true
 repository.workspace = true
 keywords = ["pytorch", "libtorch", "tensor", "deep-learning", "machine-learning"]
 categories = ["api-bindings", "science"]

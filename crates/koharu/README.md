@@ -24,8 +24,8 @@ its id and current revision directly. The frontend serializes those mutations
 and uses the returned revision for the next call.
 
 Native updates do not share an event envelope. `connect` binds independent
-typed channels for project snapshots, canvas state, jobs, downloads,
-preferences, resource telemetry, and cleanup reports. Tauri state is the only
+typed channels for the open project, canvas state, jobs, downloads, and
+resource telemetry. Tauri state is the only
 application state container.
 
 Thumbnails are read with `get_thumbnail`; the frontend creates a temporary

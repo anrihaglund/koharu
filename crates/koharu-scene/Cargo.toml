@@ -5,7 +5,6 @@ edition.workspace = true
 description = "Performance-first typed scene model for Koharu."
 license.workspace = true
 authors.workspace = true
-readme.workspace = true
 repository.workspace = true
 keywords.workspace = true
 publish.workspace = true

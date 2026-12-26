@@ -51,17 +51,17 @@ The public pipeline constructor accepts provider configuration rather than a
 prebuilt translator. Processor construction is a pipeline responsibility;
 translation does not require a separate application-owned runtime path.
 
-Translation is a normal pipeline processor. Its model selection, target
-language, instructions, and generation options live under
+Translation is a normal pipeline processor. Its model selection,
+instructions, and generation options live under
 `[pipeline.translation]` and are captured in the same immutable runner
 generation as detection, OCR, and inpainting. Provider connection settings are
 owned by `koharu-translator` under `[providers]`.
 
-The translation processor delegates provider execution and local-model
-residency to `koharu_translator::Translator`, but the translator does not load
-or watch workflow configuration. Each result replaces the `Translation`
-component of a semantic `TextContent` entity; the selected target language is
-stored as metadata on that value. The related analysis region and presentation
+The translation processor delegates provider execution to
+`koharu_translator::Translator`, which does not load or watch workflow
+configuration. Each result replaces the `Translation` component of a semantic
+`TextContent` entity; the target language (always English) is stored as
+metadata on that value. The related analysis region and presentation
 layer remain independently editable entities.
 
 ## Fixed workflow
@@ -77,9 +77,9 @@ There is no runtime graph or graph library. `Operation` selects a subset of
 this workflow:
 
 - `Full`
-- `Through(Stage)`
-- `Only(Stage)`
-- `Stages(Vec<Stage>)`
+- `Through { stage }`
+- `Only { stage }`
+- `Stages { stages }`
 
 `Scope` selects the whole project, a set of pages, one region of a page, or a
 set of entities. A `Request` may also carry an `InpaintingMask` and an `OcrMask`
@@ -183,6 +183,7 @@ isolated from panics and cannot crash execution.
 ```text
 src/
   accelerator.rs  serialized accelerator execution and OOM recovery
+  cache.rs        when libtorch's cached device memory is released
   config.rs       model selection and serialized settings
   error.rs        typed execution failures
   execution.rs    one request's scheduling, commits, progress, and report
