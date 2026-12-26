@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import { ThemeProvider } from 'next-themes'
 import localFont from 'next/font/local'
 
 import './globals.css'
@@ -21,14 +20,12 @@ function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang='en-US' suppressHydrationWarning style={{ backgroundColor: 'transparent' }}>
+    <html lang='en-US' className='dark' style={{ backgroundColor: 'transparent' }}>
       <body
         className={`${notoSansCJK.variable} antialiased`}
         style={{ backgroundColor: 'transparent' }}
       >
-        <ThemeProvider attribute='class' defaultTheme='system' enableSystem>
-          <Providers>{children}</Providers>
-        </ThemeProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   )

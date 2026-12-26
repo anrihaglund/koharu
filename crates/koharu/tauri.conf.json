@@ -21,6 +21,7 @@
         "minHeight": 600,
         "center": true,
         "title": "Koharu",
+        "theme": "Dark",
         "decorations": false,
         "transparent": false,
         "visible": false

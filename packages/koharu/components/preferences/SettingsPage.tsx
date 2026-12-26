@@ -1,16 +1,10 @@
 'use client'
 
-import { ArrowLeft, Cpu, Keyboard, Monitor, Moon, Palette, Sun, Type } from 'lucide-react'
-import { useTheme } from 'next-themes'
+import { ArrowLeft, Cpu, Keyboard, Type } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PipelinePreferences } from '@/components/preferences/PipelinePreferences'
-import {
-  PreferencePage,
-  PreferenceRow,
-  PreferenceSection,
-} from '@/components/preferences/PreferenceFields'
 import { ShortcutPreferences } from '@/components/preferences/ShortcutPreferences'
 import { TypesettingPreferences } from '@/components/preferences/TypesettingPreferences'
 import { refreshPreferences, refreshTranslationModels, savePreferences } from '@/lib/backend'
@@ -31,7 +25,6 @@ import { Button } from '@koharu/ui/components/button'
 import { ScrollArea } from '@koharu/ui/components/scroll-area'
 
 const tabs = [
-  ['appearance', Palette],
   ['pipeline', Cpu],
   ['typesetting', Type],
   ['shortcuts', Keyboard],
@@ -44,7 +37,7 @@ export function SettingsPage() {
   const setOpen = useKoharuStore((state) => state.setSettingsOpen)
   const preferences = useKoharuStore((state) => state.preferences)
   const translationModels = useKoharuStore((state) => state.translationModels)
-  const [tab, setTab] = useState<Tab>('appearance')
+  const [tab, setTab] = useState<Tab>('pipeline')
   const [pipeline, setPipeline] = useState<PipelineConfig | null>(preferences?.pipeline ?? null)
   const [providers, setProviders] = useState<ProviderSettings | null>(
     preferences?.providers ?? null,
@@ -189,7 +182,6 @@ export function SettingsPage() {
         </header>
         <ScrollArea className='min-h-0 flex-1'>
           <div className='mx-auto w-full max-w-4xl px-10 py-10'>
-            {tab === 'appearance' && <AppearancePreferences />}
             {tab === 'pipeline' &&
               (pipeline && providers ? (
                 <PipelinePreferences
@@ -224,54 +216,6 @@ export function SettingsPage() {
         </ScrollArea>
       </main>
     </section>
-  )
-}
-
-function AppearancePreferences() {
-  const { theme, setTheme } = useTheme()
-  const { t } = useTranslation()
-  const themes = [
-    ['light', Sun],
-    ['dark', Moon],
-    ['system', Monitor],
-  ] as const
-
-  return (
-    <PreferencePage
-      title={t('settings.appearance.title')}
-      description={t('settings.appearance.description')}
-    >
-      <PreferenceSection title={t('settings.appearance.interface')}>
-        <PreferenceRow
-          title={t('settings.appearance.theme')}
-          description={t('settings.appearance.themeDescription')}
-        >
-          <div className='grid grid-cols-3 rounded-xl border border-input bg-background p-0.5'>
-            {themes.map(([value, Icon]) => {
-              // The ghost variant's dark hover outranks any active override, so the
-              // chosen theme is a default button instead.
-              const active = theme === value
-              return (
-                <Button
-                  key={value}
-                  type='button'
-                  variant={active ? 'default' : 'ghost'}
-                  size='sm'
-                  className={
-                    active
-                      ? 'h-9 gap-1.5 text-[10px]'
-                      : 'h-9 gap-1.5 text-[10px] text-muted-foreground'
-                  }
-                  onClick={() => setTheme(value)}
-                >
-                  <Icon className='size-3.5' /> {t(`settings.appearance.themes.${value}`)}
-                </Button>
-              )
-            })}
-          </div>
-        </PreferenceRow>
-      </PreferenceSection>
-    </PreferencePage>
   )
 }
 

@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
+/* The app is dark only: `<html>` always carries `dark`, which turns these variants on. */
 @custom-variant dark (&:is(.dark *));
 /* Plain :hover, not Tailwind's `(hover: hover)` media query: Chromium answers that query from the
    system's input devices and reports no hover on some Windows machines with a mouse, such as a
@@ -39,46 +40,26 @@
 }
 
 :root {
+  color-scheme: dark;
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.645 0.246 16.439); /* rose-500 */
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.941 0.03 12.58); /* rose-100 */
-  --accent-foreground: oklch(0.514 0.222 16.935); /* rose-700 */
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.712 0.194 13.428); /* rose-400 */
-}
-
-.dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.712 0.194 13.428); /* rose-400 */
+  --primary: oklch(0.645 0.246 16.439); /* rose-500 */
   --primary-foreground: oklch(0.145 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.271 0.105 12.094); /* rose-950 */
-  --accent-foreground: oklch(0.941 0.03 12.58); /* rose-100 */
+  --accent: oklch(0.941 0.03 12.58); /* rose-100 */
+  --accent-foreground: oklch(0.514 0.222 16.935); /* rose-700 */
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.645 0.246 16.439); /* rose-500 */
+  --ring: oklch(0.712 0.194 13.428); /* rose-400 */
 }
 
 @layer base {

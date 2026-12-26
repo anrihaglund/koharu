@@ -239,18 +239,6 @@
     "translation": "Convert source text to the target language."
   },
   "settings": {
-    "appearance": {
-      "description": "Match your workspace to the room without changing how artwork is rendered.",
-      "interface": "Interface",
-      "theme": "Theme",
-      "themeDescription": "System follows the operating-system setting.",
-      "themes": {
-        "dark": "Dark",
-        "light": "Light",
-        "system": "System"
-      },
-      "title": "Appearance"
-    },
     "backToEditor": "Back to editor",
     "loading": "Loading preferences…",
     "pipeline": {
@@ -315,7 +303,6 @@
       "zoomWheel": "Zoom (+ Scroll)"
     },
     "tabs": {
-      "appearance": "Appearance",
       "pipeline": "Pipeline",
       "shortcuts": "Shortcuts",
       "typesetting": "Typesetting"

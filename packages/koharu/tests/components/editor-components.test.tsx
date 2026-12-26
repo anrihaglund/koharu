@@ -9,7 +9,6 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ThemeProvider } from 'next-themes'
 import { StrictMode, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -222,16 +221,6 @@ function render(ui: ReactNode) {
 function SettingsNavigationHarness() {
   const settingsOpen = useKoharuStore((state) => state.settingsOpen)
   return settingsOpen ? <SettingsPage /> : <CanvasCommandBar />
-}
-
-/** React warns when next-themes renders its inline script on the client, which only tests do; a
- * data block is not a script. */
-function TestThemeProvider({ children }: { children: ReactNode }) {
-  return (
-    <ThemeProvider attribute='class' scriptProps={{ type: 'application/json' }}>
-      {children}
-    </ThemeProvider>
-  )
 }
 
 describe('greenfield editor', () => {
@@ -1343,11 +1332,7 @@ describe('greenfield editor', () => {
         providers,
         typesetting,
       }))
-    render(
-      <TestThemeProvider>
-        <SettingsNavigationHarness />
-      </TestThemeProvider>,
-    )
+    render(<SettingsNavigationHarness />)
 
     await user.click(screen.getByRole('button', { name: 'Processing settings' }))
     await user.click(screen.getByRole('button', { name: /Scope Project/ }))
@@ -1532,13 +1517,9 @@ describe('greenfield editor', () => {
     const user = userEvent.setup()
     useKoharuStore.setState({ settingsOpen: true })
     const save = vi.spyOn(commands, 'savePreferences').mockResolvedValue(preferences)
-    render(
-      <TestThemeProvider>
-        <SettingsPage />
-      </TestThemeProvider>,
-    )
+    render(<SettingsPage />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
+    expect(screen.queryByRole('button', { name: 'Appearance' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Pipeline' })).toBeInTheDocument()
     expect(screen.getAllByRole('combobox')).toHaveLength(3)
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Text threshold' }), {
@@ -1652,11 +1633,7 @@ describe('greenfield editor', () => {
       ],
     })
     const save = vi.spyOn(commands, 'savePreferences').mockResolvedValue(configured)
-    render(
-      <TestThemeProvider>
-        <SettingsPage />
-      </TestThemeProvider>,
-    )
+    render(<SettingsPage />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
     const reasoning = screen.getByRole('switch', { name: 'Enable reasoning' })
@@ -1750,11 +1727,7 @@ describe('greenfield editor', () => {
         },
         typesetting,
       }))
-    render(
-      <TestThemeProvider>
-        <SettingsPage />
-      </TestThemeProvider>,
-    )
+    render(<SettingsPage />)
 
     await user.click(screen.getByRole('button', { name: 'Pipeline' }))
     const input = screen.getByLabelText('OpenAI-compatible API key')
@@ -1772,11 +1745,7 @@ describe('greenfield editor', () => {
     installProject()
     useKoharuStore.setState({ settingsOpen: true })
     const save = vi.spyOn(commands, 'savePreferences').mockResolvedValue(preferences)
-    render(
-      <TestThemeProvider>
-        <SettingsPage />
-      </TestThemeProvider>,
-    )
+    render(<SettingsPage />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Text threshold' }), {
@@ -1830,11 +1799,7 @@ describe('greenfield editor', () => {
         }
         return saved
       })
-    render(
-      <TestThemeProvider>
-        <SettingsPage />
-      </TestThemeProvider>,
-    )
+    render(<SettingsPage />)
 
     await user.click(screen.getByRole('button', { name: 'Pipeline' }))
     await user.type(screen.getByLabelText('OpenAI-compatible API key'), 'secret')
@@ -1912,11 +1877,7 @@ describe('greenfield editor', () => {
         providers,
         typesetting,
       }))
-    render(
-      <TestThemeProvider>
-        <SettingsPage />
-      </TestThemeProvider>,
-    )
+    render(<SettingsPage />)
 
     await user.click(screen.getByRole('button', { name: 'Typesetting' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Typesetting' })).toBeInTheDocument()

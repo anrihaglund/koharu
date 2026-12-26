@@ -45,6 +45,7 @@ Record only durable, repository-specific constraints and decision rules: no file
 
 ## Desktop
 
+- The interface is dark mode only; never add a light palette, theme switching or an appearance setting.
 - Rendering: canvas pixels are presented through the `koharu-canvas` WASM module and WebGPU inside the standard Tauri webview. Keep durable scene preparation and export native, keep transient canvas interaction in the browser, and validate WebGPU presentation through the final desktop window.
 - On the web target, dropping wgpu devices, textures and buffers frees nothing; destroy what must be released at a known time (a canvas destroys its device on disposal).
 - Debugging: debug builds must expose the CEF remote debugging endpoint at `http://127.0.0.1:4000` through CEF's command-line arguments. Inspect and automate the WebView with `chrome-devtools-mcp --browser-url=http://127.0.0.1:4000`, using semantic targets and observable conditions instead of coordinates or fixed delays. Fall back to a lower-level CDP client only when `chrome-devtools-mcp` lacks a needed protocol operation, and to native window capture when CDP cannot observe the final WebGPU output.

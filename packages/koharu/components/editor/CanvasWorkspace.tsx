@@ -361,14 +361,11 @@ export function CanvasWorkspace() {
     if (!element) return
     report()
     const resize = new ResizeObserver(report)
-    const theme = new MutationObserver(report)
     resize.observe(element)
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     window.addEventListener('resize', report)
     window.visualViewport?.addEventListener('resize', report)
     return () => {
       resize.disconnect()
-      theme.disconnect()
       window.removeEventListener('resize', report)
       window.visualViewport?.removeEventListener('resize', report)
     }
