@@ -42,6 +42,8 @@ import {
 } from '@koharu/bridge/protocol'
 import { TooltipProvider } from '@koharu/ui/components/tooltip'
 
+import { settle } from '../settle'
+
 const nativeWindow = vi.hoisted(() => ({
   close: vi.fn(async () => undefined),
   isMaximized: vi.fn(async () => false),
@@ -220,6 +222,16 @@ function render(ui: ReactNode) {
 function SettingsNavigationHarness() {
   const settingsOpen = useKoharuStore((state) => state.settingsOpen)
   return settingsOpen ? <SettingsPage /> : <CanvasCommandBar />
+}
+
+/** React warns when next-themes renders its inline script on the client, which only tests do; a
+ * data block is not a script. */
+function TestThemeProvider({ children }: { children: ReactNode }) {
+  return (
+    <ThemeProvider attribute='class' scriptProps={{ type: 'application/json' }}>
+      {children}
+    </ThemeProvider>
+  )
 }
 
 describe('greenfield editor', () => {
@@ -926,13 +938,14 @@ describe('greenfield editor', () => {
     expect(useKoharuStore.getState().translationFocus).toBeNull()
   })
 
-  it('clears an uncommitted size draft when the selection switches to another auto layer', () => {
+  it('clears an uncommitted size draft when the selection switches to another auto layer', async () => {
     installProject()
     queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
       ...page,
       layers: [...page.layers, secondLayer],
     }))
     render(<Inspector />)
+    await settle()
 
     // Both layers are on auto, so switching between them changes no size
     // props — the draft must still not leak from one layer to the other
@@ -948,7 +961,7 @@ describe('greenfield editor', () => {
     expect(screen.getByTestId('type-size')).toHaveAttribute('placeholder', 'Auto')
   })
 
-  it('shows actual layers with only the useful text-role distinction', () => {
+  it('shows actual layers with only the useful text-role distinction', async () => {
     installProject()
     queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
       ...page,
@@ -981,6 +994,7 @@ describe('greenfield editor', () => {
       ],
     }))
     render(<Inspector />)
+    await settle()
 
     expect(screen.queryByRole('button', { name: /Filter layers by type/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit Hello' })).toHaveTextContent('Text')
@@ -1019,9 +1033,10 @@ describe('greenfield editor', () => {
     })
   }
 
-  it('keeps the Text group and Cleanup rows static when selected', () => {
+  it('keeps the Text group and Cleanup rows static when selected', async () => {
     installGroupFixture()
     render(<Inspector />)
+    await settle()
 
     for (const name of ['Edit Text', 'Edit Cleanup']) {
       const row = screen.getByRole('button', { name })
@@ -1055,9 +1070,10 @@ describe('greenfield editor', () => {
     }))
   }
 
-  it('toggles layers in the selection with ctrl-click', () => {
+  it('toggles layers in the selection with ctrl-click', async () => {
     installLayerSelectionFixture()
     render(<Inspector />)
+    await settle()
 
     expect(useKoharuStore.getState().selectedLayers).toEqual(['element'])
     fireEvent.click(screen.getByRole('button', { name: 'Edit Second' }), { ctrlKey: true })
@@ -1068,9 +1084,10 @@ describe('greenfield editor', () => {
     expect(useKoharuStore.getState().selectedLayers).toEqual([])
   })
 
-  it('toggles layers in the selection with meta-click', () => {
+  it('toggles layers in the selection with meta-click', async () => {
     installLayerSelectionFixture()
     render(<Inspector />)
+    await settle()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Second' }), { metaKey: true })
     expect(useKoharuStore.getState().selectedLayers).toEqual(['element', 'second'])
@@ -1078,9 +1095,10 @@ describe('greenfield editor', () => {
     expect(useKoharuStore.getState().selectedLayers).toEqual(['element'])
   })
 
-  it('selects a display range with shift-click, skipping locked layers', () => {
+  it('selects a display range with shift-click, skipping locked layers', async () => {
     installLayerSelectionFixture()
     render(<Inspector />)
+    await settle()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Third' }))
     expect(useKoharuStore.getState().selectedLayers).toEqual(['third'])
@@ -1088,9 +1106,10 @@ describe('greenfield editor', () => {
     expect(useKoharuStore.getState().selectedLayers).toEqual(['third', 'second', 'element'])
   })
 
-  it('unions a shift range with the existing selection when ctrl is held', () => {
+  it('unions a shift range with the existing selection when ctrl is held', async () => {
     installLayerSelectionFixture()
     render(<Inspector />)
+    await settle()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Second' }))
     fireEvent.click(screen.getByRole('button', { name: 'Edit Third' }), {
@@ -1100,17 +1119,19 @@ describe('greenfield editor', () => {
     expect(useKoharuStore.getState().selectedLayers).toEqual(['second', 'third'])
   })
 
-  it('falls back to single selection when shift-clicking without an anchor', () => {
+  it('falls back to single selection when shift-clicking without an anchor', async () => {
     installLayerSelectionFixture()
     render(<Inspector />)
+    await settle()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Third' }), { shiftKey: true })
     expect(useKoharuStore.getState().selectedLayers).toEqual(['third'])
   })
 
-  it('collapses a multi-selection back to a single layer on plain click', () => {
+  it('collapses a multi-selection back to a single layer on plain click', async () => {
     installLayerSelectionFixture()
     render(<Inspector />)
+    await settle()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Second' }), { ctrlKey: true })
     expect(useKoharuStore.getState().selectedLayers).toEqual(['element', 'second'])
@@ -1135,9 +1156,10 @@ describe('greenfield editor', () => {
     await waitFor(() => expect(reset).toHaveBeenCalledWith('element'))
   })
 
-  it('starts the texture brush to fill text instead of opening a file', () => {
+  it('starts the texture brush to fill text instead of opening a file', async () => {
     installProject()
     render(<Inspector />)
+    await settle()
 
     fireEvent.click(screen.getByRole('button', { name: 'Text color' }))
     fireEvent.click(screen.getByRole('button', { name: 'Fill with texture' }))
@@ -1189,7 +1211,7 @@ describe('greenfield editor', () => {
   it.each([
     ['erased', { typography: { auto_fit: true, erased: true } }],
     ['rotated', { angle_degrees: 15 }],
-  ])('offers Reset changes on a user box that was %s', (_, change) => {
+  ])('offers Reset changes on a user box that was %s', async (_, change) => {
     installProject()
     queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
       ...page,
@@ -1198,6 +1220,7 @@ describe('greenfield editor', () => {
       ),
     }))
     render(<Inspector />)
+    await settle()
 
     expect(screen.getByRole('button', { name: 'Reset changes' })).toBeInTheDocument()
   })
@@ -1321,9 +1344,9 @@ describe('greenfield editor', () => {
         typesetting,
       }))
     render(
-      <ThemeProvider attribute='class'>
+      <TestThemeProvider>
         <SettingsNavigationHarness />
-      </ThemeProvider>,
+      </TestThemeProvider>,
     )
 
     await user.click(screen.getByRole('button', { name: 'Processing settings' }))
@@ -1510,9 +1533,9 @@ describe('greenfield editor', () => {
     useKoharuStore.setState({ settingsOpen: true })
     const save = vi.spyOn(commands, 'savePreferences').mockResolvedValue(preferences)
     render(
-      <ThemeProvider attribute='class'>
+      <TestThemeProvider>
         <SettingsPage />
-      </ThemeProvider>,
+      </TestThemeProvider>,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
@@ -1630,9 +1653,9 @@ describe('greenfield editor', () => {
     })
     const save = vi.spyOn(commands, 'savePreferences').mockResolvedValue(configured)
     render(
-      <ThemeProvider attribute='class'>
+      <TestThemeProvider>
         <SettingsPage />
-      </ThemeProvider>,
+      </TestThemeProvider>,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
@@ -1728,9 +1751,9 @@ describe('greenfield editor', () => {
         typesetting,
       }))
     render(
-      <ThemeProvider attribute='class'>
+      <TestThemeProvider>
         <SettingsPage />
-      </ThemeProvider>,
+      </TestThemeProvider>,
     )
 
     await user.click(screen.getByRole('button', { name: 'Pipeline' }))
@@ -1750,9 +1773,9 @@ describe('greenfield editor', () => {
     useKoharuStore.setState({ settingsOpen: true })
     const save = vi.spyOn(commands, 'savePreferences').mockResolvedValue(preferences)
     render(
-      <ThemeProvider attribute='class'>
+      <TestThemeProvider>
         <SettingsPage />
-      </ThemeProvider>,
+      </TestThemeProvider>,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
@@ -1808,9 +1831,9 @@ describe('greenfield editor', () => {
         return saved
       })
     render(
-      <ThemeProvider attribute='class'>
+      <TestThemeProvider>
         <SettingsPage />
-      </ThemeProvider>,
+      </TestThemeProvider>,
     )
 
     await user.click(screen.getByRole('button', { name: 'Pipeline' }))
@@ -1890,9 +1913,9 @@ describe('greenfield editor', () => {
         typesetting,
       }))
     render(
-      <ThemeProvider attribute='class'>
+      <TestThemeProvider>
         <SettingsPage />
-      </ThemeProvider>,
+      </TestThemeProvider>,
     )
 
     await user.click(screen.getByRole('button', { name: 'Typesetting' }))
