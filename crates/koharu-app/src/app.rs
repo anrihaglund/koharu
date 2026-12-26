@@ -1,6 +1,8 @@
 use anyhow::{Context as _, Result};
 use tauri::{AppHandle, Manager as _, WindowEvent};
-use tauri_runtime_cef::{Cef, CefRuntime};
+use tauri_runtime_cef::{
+    Cef, CefRuntime, ConsoleMessage, ConsoleMessageLevel, WebviewWindowBuilderCefExt as _,
+};
 use tokio::sync::Mutex;
 
 use crate::commands::{
@@ -52,6 +54,26 @@ pub(crate) async fn initialize(handle: AppHandle<CefRuntime>) -> Result<()> {
     Ok(())
 }
 
+/// Copies the frontend's warnings, errors and `canvas:` lines into `koharu.log`,
+/// which otherwise holds nothing from the webview.
+fn log_console_message(console: ConsoleMessage) {
+    let ConsoleMessage {
+        level,
+        message,
+        source,
+        line,
+        ..
+    } = console;
+    match level {
+        ConsoleMessageLevel::Error | ConsoleMessageLevel::Fatal => {
+            tracing::error!(%source, line, "{message}");
+        }
+        ConsoleMessageLevel::Warning => tracing::warn!(%source, line, "{message}"),
+        _ if message.starts_with("canvas: ") => tracing::info!("{message}"),
+        _ => {}
+    }
+}
+
 pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
     let cef = Cef::default();
     #[cfg(debug_assertions)]
@@ -70,7 +92,7 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(tauri_plugin_log::log::LevelFilter::Info)
-                .max_file_size(1_000_000)
+                .max_file_size(5_000_000)
                 .clear_targets()
                 .target(tauri_plugin_log::Target::new(
                     tauri_plugin_log::TargetKind::LogDir { file_name: None },
@@ -130,6 +152,7 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
                 .find(|window| window.label == "main")
                 .context("the main Tauri window configuration is unavailable")?;
             let window = tauri::WebviewWindowBuilder::from_config(application, window_config)?
+                .on_console_message(log_console_message)
                 .build()
                 .context("failed to create the main window")?;
             window.show().context("failed to show the main window")?;

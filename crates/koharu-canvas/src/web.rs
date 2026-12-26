@@ -1193,6 +1193,9 @@ impl Shared {
                 .canvas
                 .gpu
                 .cancel_sample("color sample was cancelled by dispose");
+            // Dropping WebGPU handles frees nothing until the JavaScript garbage
+            // collector gets to them, and every project opened makes a new device.
+            browser.device.destroy();
         }
         self.device_lost_callback.borrow_mut().take();
     }

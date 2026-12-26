@@ -102,20 +102,29 @@ interface CanvasModule {
 let modulePromise: Promise<CanvasModule> | null = null
 let activeCanvas: Canvas | null = null
 let prefetchGeneration = 0
+let canvasCount = 0
 
 export async function createCanvas(
   element: HTMLCanvasElement,
   onDeviceLost: (reason: string) => void,
 ): Promise<Canvas> {
+  // `canvas:` lines reach koharu.log: a creation that never finishes shows as a
+  // "creating" line without a "created" one.
+  const id = ++canvasCount
+  console.info(`canvas: creating #${id}`)
   const module = await loadCanvasModule()
   const canvas = await module.createCanvas(element)
+  console.info(`canvas: created #${id}`)
   let transformSequence = 0
   let warpSequence = 0
   let disposed = false
   let stagedManifest: { token: number; bytes: Uint8Array } | null = null
   let activeManifest: Uint8Array | null = null
   const cachedManifests = new Map<string, Uint8Array>()
-  canvas.setDeviceLostCallback(onDeviceLost)
+  canvas.setDeviceLostCallback((reason) => {
+    console.warn(`canvas: device lost #${id}: ${reason}`)
+    onDeviceLost(reason)
+  })
 
   return {
     resize: (width, height, dpr, background) =>
@@ -191,6 +200,7 @@ export async function createCanvas(
     dispose: () => {
       if (disposed) return
       disposed = true
+      console.info(`canvas: disposing #${id}`)
       try {
         canvas.setDeviceLostCallback(null)
       } finally {
