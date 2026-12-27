@@ -132,7 +132,10 @@ impl StageProcessor for Processor {
 
     async fn load(&self) -> Result<()> {
         self.model
-            .ensure(|| Model::load(self.device.clone(), &self.config))
+            .ensure(|| async {
+                let cpu = self.device.backend == koharu_ml::Backend::Cpu;
+                Model::load(koharu_ml::ready(cpu).await?, &self.config).await
+            })
             .await
     }
 

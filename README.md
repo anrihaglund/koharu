@@ -32,7 +32,7 @@ cargo tauri build --bundles nsis
 
 ## Use
 
-- The first launch and the first use of each model download runtime packages and model weights.
+- Runtime packages download in the background on first launch, and model weights on first use of each model. The activity card shows the progress.
 - Translation needs an OpenAI-compatible server. The default address is `http://127.0.0.1:1337/v1`; change it in **Settings → Pipeline**, then pick a model in the processing selector above the canvas.
 - NVIDIA (CUDA) and AMD (ROCm) GPUs are used when supported; otherwise models run on the CPU. See [hardware and runtimes](packages/docs/en/hardware.mdx).
 

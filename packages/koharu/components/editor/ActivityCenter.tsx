@@ -14,6 +14,7 @@ export function ActivityCenter() {
   const { t } = useTranslation()
   const jobs = useKoharuStore((state) => state.jobs)
   const downloads = useKoharuStore((state) => state.downloads)
+  const dismissDownload = useKoharuStore((state) => state.dismissDownload)
   const activities = useMutationState({
     filters: { status: 'pending' },
     select: (mutation) => ({
@@ -57,13 +58,13 @@ export function ActivityCenter() {
           <span className='truncate text-[12px] font-medium'>{t(activity.label)}</span>
         </div>
       ))}
-      {runningDownloads.length > 1 ? (
-        <DownloadGroup downloads={runningDownloads} />
-      ) : (
-        runningDownloads.map((download) => <DownloadItem key={download.id} download={download} />)
-      )}
+      {runningDownloads.length > 0 && <Downloads downloads={runningDownloads} />}
       {failedDownloads.map((download) => (
-        <DownloadItem key={download.id} download={download} />
+        <Failure
+          key={download.id}
+          message={download.error || t('activity.downloadFailed')}
+          onDismiss={() => dismissDownload(download.id)}
+        />
       ))}
       {visibleJobs.map((job) => (
         <JobItem key={job.id} job={job} />
@@ -72,22 +73,23 @@ export function ActivityCenter() {
   )
 }
 
-function DownloadGroup({ downloads }: { downloads: DownloadState[] }) {
+/** The downloads under way, as one row: how much has arrived, of how much. */
+function Downloads({ downloads }: { downloads: DownloadState[] }) {
   const { t } = useTranslation()
-  const hasKnownTotal = downloads.every((download) => download.total > 0)
-  const percent = hasKnownTotal
-    ? progress(
-        downloads.reduce((sum, download) => sum + download.completed, 0),
-        downloads.reduce((sum, download) => sum + download.total, 0),
-      )
-    : null
+  const completed = downloads.reduce((sum, download) => sum + download.completed, 0)
+  const total = downloads.reduce((sum, download) => sum + download.total, 0)
+  const known = downloads.every((download) => download.total > 0)
+  // Rounded down, so it reads 100% only once every byte is here.
+  const percent = known ? Math.min(100, Math.floor((completed / total) * 100)) : null
 
   return (
     <div className='border-b p-3 last:border-b-0'>
       <div className='grid grid-cols-[1rem_minmax(0,1fr)_2.25rem_1.5rem] items-start gap-x-2.5'>
         <Download className='mt-0.5 size-3.5 justify-self-center text-primary' />
         <span className='truncate text-[11px]'>
-          {t('activity.downloadingFiles', { count: downloads.length })}
+          {downloads.length > 1
+            ? t('activity.downloadingFiles', { count: downloads.length })
+            : downloads[0]!.name || t('activity.modelDownload')}
         </span>
         <span className='text-right text-[10px] tabular-nums'>
           {percent !== null ? `${percent}%` : null}
@@ -95,6 +97,14 @@ function DownloadGroup({ downloads }: { downloads: DownloadState[] }) {
         <span aria-hidden='true' />
         <div className='col-start-2 col-end-4'>
           <Progress value={percent} />
+          <p className='mt-1 text-[10px] text-muted-foreground tabular-nums'>
+            {known
+              ? t('activity.downloaded', {
+                  completed: megabytes(completed),
+                  total: megabytes(total),
+                })
+              : megabytes(completed)}
+          </p>
         </div>
       </div>
     </div>
@@ -164,35 +174,6 @@ function JobItem({ job }: { job: Job }) {
   )
 }
 
-function DownloadItem({ download }: { download: DownloadState }) {
-  const { t } = useTranslation()
-  const dismiss = useKoharuStore((state) => state.dismissDownload)
-  if (download.state === 'failed') {
-    return (
-      <Failure
-        message={download.error || t('activity.downloadFailed')}
-        onDismiss={() => dismiss(download.id)}
-      />
-    )
-  }
-  const percent = progress(download.completed, download.total)
-  return (
-    <div className='border-b p-3 last:border-b-0'>
-      <div className='grid grid-cols-[1rem_minmax(0,1fr)_2.25rem_1.5rem] items-start gap-x-2.5'>
-        <Download className='mt-0.5 size-3.5 justify-self-center text-primary' />
-        <span className='truncate text-[11px]'>{download.name || t('activity.modelDownload')}</span>
-        <span className='text-right text-[10px] tabular-nums'>
-          {percent !== null ? `${percent}%` : null}
-        </span>
-        <span aria-hidden='true' />
-        <div className='col-start-2 col-end-4'>
-          <Progress value={percent} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function Failure({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   const { t } = useTranslation()
   return (
@@ -233,4 +214,8 @@ function Progress({ value }: { value: number | null }) {
 
 function progress(completed: number, total: number): number | null {
   return total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : null
+}
+
+function megabytes(bytes: number): string {
+  return `${(bytes / 1e6).toFixed(1)} MB`
 }

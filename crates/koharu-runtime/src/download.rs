@@ -72,6 +72,8 @@ impl<'a> RangeProgress<'a> {
 struct Activity {
     id: u64,
     name: String,
+    /// Whether it reported how it ended.
+    ended: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -93,7 +95,11 @@ impl Activity {
             id,
             name: name.clone(),
         });
-        Self { id, name }
+        Self {
+            id,
+            name,
+            ended: false,
+        }
     }
 
     fn progress(&self, completed: u64, total: u64) {
@@ -105,21 +111,32 @@ impl Activity {
         });
     }
 
-    async fn finish(self, destination: &Path, result: Result<()>) -> Result<()> {
+    async fn finish(mut self, destination: &Path, result: Result<()>) -> Result<()> {
         match result {
             Ok(()) => {
+                self.ended = true;
                 let _ = EVENTS.send(Event::Finished { id: self.id });
                 Ok(())
             }
             Err(error) => {
                 let _ = tokio::fs::remove_file(destination).await;
+                self.ended = true;
                 let _ = EVENTS.send(Event::Failed {
                     id: self.id,
-                    name: self.name,
+                    name: self.name.clone(),
                     error: error.to_string(),
                 });
                 Err(error)
             }
+        }
+    }
+}
+
+impl Drop for Activity {
+    /// A transfer dropped under way was cancelled, and is over.
+    fn drop(&mut self) {
+        if !self.ended {
+            let _ = EVENTS.send(Event::Finished { id: self.id });
         }
     }
 }
@@ -490,5 +507,14 @@ mod tests {
         progress.lost(4);
         progress.arrived(10);
         assert_eq!(progress.completed.load(Ordering::Relaxed), 10);
+    }
+
+    #[test]
+    fn a_cancelled_transfer_is_over() {
+        let mut events = subscribe();
+        let id = Activity::start("cancelled".to_owned()).id;
+        let finished = std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| event == Event::Finished { id });
+        assert!(finished);
     }
 }

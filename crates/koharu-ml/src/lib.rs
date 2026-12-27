@@ -37,6 +37,14 @@ pub async fn init() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The device a model loads on, once the runtime is downloaded and loaded. Ask
+/// here rather than keeping an earlier [`device`]: ROCm's device index is only
+/// known after the runtime has started.
+pub async fn ready(cpu: bool) -> anyhow::Result<Device> {
+    init().await?;
+    Ok(device(cpu))
+}
+
 /// Returns the runtime-owned device selected for every model backend.
 #[must_use]
 pub fn device(cpu: bool) -> Device {

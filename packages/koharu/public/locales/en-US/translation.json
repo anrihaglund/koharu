@@ -2,6 +2,7 @@
   "activity": {
     "dismiss": "Dismiss",
     "downloadFailed": "Download failed.",
+    "downloaded": "{{completed}} of {{total}}",
     "downloadingFiles": "Downloading {{count}} files",
     "downloadingFiles_one": "Downloading {{count}} file",
     "downloadingFiles_other": "Downloading {{count}} files",
@@ -366,9 +367,9 @@
     "yourProjects": "Your projects"
   },
   "startup": {
-    "description": "Loading local AI runtimes and preparing the workspace. First launch can take a moment.",
+    "description": "Preparing the workspace.",
     "opening": "Opening Koharu…",
-    "status": "Initializing local runtimes",
+    "status": "Starting Koharu",
     "title": "Preparing Koharu"
   },
   "tools": {

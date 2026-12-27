@@ -15,10 +15,9 @@ use crate::commands::{
     project::{CurrentProject, ProjectLibrary},
 };
 
-pub(crate) async fn initialize(handle: AppHandle<CefRuntime>) -> Result<()> {
-    koharu_ml::init()
-        .await
-        .context("failed to initialize the ML runtime")?;
+/// Prepares what the interface needs. The ML runtime is not part of it: it is a
+/// large download on first launch, which [`start_runtime`] does afterwards.
+async fn initialize(handle: AppHandle<CefRuntime>) -> Result<()> {
     let device = koharu_ml::device(false);
     let pipeline = koharu_pipeline::Pipeline::load(device)?;
     handle.manage(pipeline.clone());
@@ -52,6 +51,14 @@ pub(crate) async fn initialize(handle: AppHandle<CefRuntime>) -> Result<()> {
         desktop.clear().await;
     }
     Ok(())
+}
+
+/// Downloads and loads the ML runtime in the background. A model that needs it
+/// earlier waits for this attempt, and tries again if it failed.
+async fn start_runtime() {
+    if let Err(error) = koharu_ml::init().await {
+        tracing::warn!("the ML runtime did not start: {error:#}");
+    }
 }
 
 /// Copies the frontend's warnings, errors and `canvas:` lines into `koharu.log`,
@@ -165,6 +172,7 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
                     .await
                     .expect("failed to initialize the desktop runtime");
                 initialization_handle.state::<Initialization>().ready();
+                start_runtime().await;
             }));
 
             let mut downloads = koharu_runtime::download::subscribe();
