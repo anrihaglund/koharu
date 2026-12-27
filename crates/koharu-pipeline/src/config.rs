@@ -304,8 +304,8 @@ mod tests {
                 [processor."koharu-layout-highres"]
                 text_threshold = 0.25
                 onomatopoeia_threshold = 0.35
-                bubble_threshold = 0.45
-                panel_threshold = 0.55
+                onomatopoeia = true
+                dilation = 4
             "#,
         )
         .unwrap();
@@ -315,8 +315,8 @@ mod tests {
             DetectionModel::KoharuLayoutHighres(config)
                 if config.text_threshold == Some(0.25)
                     && config.onomatopoeia_threshold == Some(0.35)
-                    && config.bubble_threshold == Some(0.45)
-                    && config.panel_threshold == Some(0.55)
+                    && config.onomatopoeia
+                    && config.dilation == Some(4)
         ));
     }
 
@@ -328,13 +328,13 @@ mod tests {
                 model = "koharu-layout-highres"
 
                 [processor."koharu-layout-highres"]
-                bubble_threshold = 0.6
+                text_threshold = 0.6
             "#,
         )
         .unwrap();
 
         let DetectionModel::KoharuLayoutHighres(profile) = config.detection().unwrap();
-        assert_eq!(profile.bubble_threshold, Some(0.6));
+        assert_eq!(profile.text_threshold, Some(0.6));
     }
 
     #[test]

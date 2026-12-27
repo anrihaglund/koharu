@@ -51,10 +51,13 @@ const DIALOGUE_MASK_CONTAINMENT_THRESHOLD: f32 = 0.9;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default)]
 pub struct KoharuLayoutHighresConfig {
+    /// Whether onomatopoeia get text layers, as dialogue does. A drawn region
+    /// takes them either way.
+    pub onomatopoeia: bool,
+    /// How far the text mask is grown past the detected glyphs, in pixels.
+    pub dilation: Option<u8>,
     pub text_threshold: Option<f32>,
     pub onomatopoeia_threshold: Option<f32>,
-    pub bubble_threshold: Option<f32>,
-    pub panel_threshold: Option<f32>,
 }
 
 pub(super) struct Processor {
@@ -83,8 +86,6 @@ impl Processor {
         for (name, value) in [
             ("text", &mut settings.text_threshold),
             ("onomatopoeia", &mut settings.onomatopoeia_threshold),
-            ("bubble", &mut settings.bubble_threshold),
-            ("panel", &mut settings.panel_threshold),
         ] {
             validate(name, value);
         }
@@ -153,6 +154,8 @@ impl StageProcessor for Processor {
 struct Model {
     network: Arc<Mutex<KoharuLayoutHighres>>,
     options: HighresThresholdOverrides,
+    onomatopoeia: bool,
+    dilation: Option<u8>,
     /// Kept for `make_current`: libtorch picks its attention kernel by the
     /// calling thread's current device, not by the tensors'.
     device: koharu_ml::Device,
@@ -178,9 +181,10 @@ impl Model {
             options: HighresThresholdOverrides {
                 text: config.text_threshold,
                 onomatopoeia: config.onomatopoeia_threshold,
-                bubble: config.bubble_threshold,
-                panel: config.panel_threshold,
+                ..Default::default()
             },
+            onomatopoeia: config.onomatopoeia,
+            dilation: config.dilation,
             device,
         })
     }
@@ -222,10 +226,12 @@ impl Model {
             output.detections.push(detection);
             output.bubbles.push(None);
         }
+        apply_onomatopoeia(&mut output, self.onomatopoeia || input.region.is_some());
         build_patch(
             &input,
             &image,
             output,
+            self.dilation,
             &generation(PRODUCER, HIGHRES_MODEL_ID)?,
         )
         .await
@@ -372,6 +378,23 @@ fn page_detections_from_layout(layout: Layout) -> PageDetections {
     }
 }
 
+/// Makes the found onomatopoeia ordinary text, or drops it.
+fn apply_onomatopoeia(output: &mut PageDetections, keep: bool) {
+    let (detections, bubbles) = std::mem::take(&mut output.detections)
+        .into_iter()
+        .zip(std::mem::take(&mut output.bubbles))
+        .filter(|(detection, _)| keep || detection.label != "onomatopoeia")
+        .map(|(mut detection, bubble)| {
+            if detection.label == "onomatopoeia" {
+                detection.label = "text".to_owned();
+            }
+            (detection, bubble)
+        })
+        .unzip();
+    output.detections = detections;
+    output.bubbles = bubbles;
+}
+
 /// One object the detector found on a page, in a detector-agnostic shape.
 #[derive(Clone, Debug)]
 struct Detection {
@@ -450,6 +473,7 @@ async fn build_patch(
     input: &StageInput,
     image: &DynamicImage,
     output: PageDetections,
+    dilation: Option<u8>,
     generation: &Generation,
 ) -> Result<koharu_scene::Patch> {
     let page = input.page;
@@ -457,7 +481,7 @@ async fn build_patch(
     edit.observe_subtree(page)?;
     remove_previous_regions(input, &mut edit, generation)
         .context("failed to replace the previous detection regions")?;
-    write_page(input, &mut edit, page, image, output, generation)
+    write_page(input, &mut edit, page, image, output, dilation, generation)
         .await
         .context("failed to write detection output")?;
     finish(edit)
@@ -498,6 +522,7 @@ async fn write_page(
     page: EntityId,
     image: &DynamicImage,
     output: PageDetections,
+    dilation: Option<u8>,
     generation: &Generation,
 ) -> Result<()> {
     let PageDetections {
@@ -526,7 +551,7 @@ async fn write_page(
     .context("failed to write detected regions")?;
     link_dialogue_regions(edit, &regions, generation)
         .context("failed to associate detected text with dialogue regions")?;
-    write_masks(input, edit, page, &detections, size)
+    write_masks(input, edit, page, &detections, size, dilation)
         .await
         .context("failed to write detection masks")
 }
@@ -1665,8 +1690,9 @@ async fn write_masks(
     page: EntityId,
     detections: &[Detection],
     size: ImageSize,
+    dilation: Option<u8>,
 ) -> Result<()> {
-    write_mask(input, edit, page, detections, size).await?;
+    write_mask(input, edit, page, detections, size, dilation).await?;
     edit.remove_asset(page, &AssetRole::new("bubble-mask")?)?;
     Ok(())
 }
@@ -1677,6 +1703,7 @@ async fn write_mask(
     page: EntityId,
     detections: &[Detection],
     size: ImageSize,
+    dilation: Option<u8>,
 ) -> Result<()> {
     let mut mask = if size.width > 0 && size.height > 0 {
         let radius = ((size.width.max(size.height) as f32 / 1024.0) * 6.0)
@@ -1686,6 +1713,9 @@ async fn write_mask(
     } else {
         mask_for(detections, "text", size)
     };
+    if let Some(pixels) = dilation.filter(|&pixels| pixels > 0) {
+        mask = dilate(&mask, Norm::LInf, pixels);
+    }
     if let Some(bounds) = input.region {
         preserve_mask_outside_region(input, page, "text-mask", bounds, &mut mask).await?;
     }
@@ -1989,10 +2019,10 @@ mod tests {
     use super::{
         DIALOGUE_MASK_CONTAINMENT_THRESHOLD, DetectedRegion, DetectedText, Detection,
         DetectionModel, HighresThresholdOverrides, ImageSize, Mask, MaskPixel, PageDetections,
-        PageRegions, Processor, RegionOutput, StageInput, StageProcessor, closed_mask_for,
-        color_palette, crop_to_region, generation, has_lettering_in, infer_typography,
-        link_dialogue_regions, mask_containment, mask_for, mask_geometry, normalize_text_color,
-        region_detection, relaxed_options, write_region,
+        PageRegions, Processor, RegionOutput, StageInput, StageProcessor, apply_onomatopoeia,
+        closed_mask_for, color_palette, crop_to_region, generation, has_lettering_in,
+        infer_typography, link_dialogue_regions, mask_containment, mask_for, mask_geometry,
+        normalize_text_color, region_detection, relaxed_options, write_region,
     };
     use crate::stages::KoharuLayoutHighresConfig;
 
@@ -2001,8 +2031,7 @@ mod tests {
         let processor = Processor::new(
             DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig {
                 text_threshold: Some(15.0),
-                bubble_threshold: Some(f32::NAN),
-                panel_threshold: Some(0.55),
+                onomatopoeia_threshold: Some(f32::NAN),
                 ..Default::default()
             }),
             koharu_ml::Device::cpu(),
@@ -2010,8 +2039,7 @@ mod tests {
 
         let DetectionModel::KoharuLayoutHighres(settings) = &processor.config;
         assert_eq!(settings.text_threshold, None);
-        assert_eq!(settings.bubble_threshold, None);
-        assert_eq!(settings.panel_threshold, Some(0.55));
+        assert_eq!(settings.onomatopoeia_threshold, None);
     }
 
     async fn page_with_detected_text() -> (Session, EntityId, EntityId, EntityId) {
@@ -2378,6 +2406,26 @@ mod tests {
             height: 20.0,
         };
         assert!(region_detection(outside, 100, 200).is_none());
+    }
+
+    #[test]
+    fn onomatopoeia_become_text_or_are_dropped() {
+        let found = || PageDetections {
+            detections: vec![
+                detection_at("text", [0.0, 0.0, 10.0, 10.0]),
+                detection_at("onomatopoeia", [20.0, 0.0, 30.0, 10.0]),
+            ],
+            bubbles: vec![None, None],
+            image_width: 40,
+            image_height: 10,
+        };
+        for (keep, expected) in [(true, vec!["text", "text"]), (false, vec!["text"])] {
+            let mut output = found();
+            apply_onomatopoeia(&mut output, keep);
+            let labels: Vec<_> = output.detections.iter().map(|d| d.label.as_str()).collect();
+            assert_eq!(labels, expected);
+            assert_eq!(output.bubbles.len(), expected.len());
+        }
     }
 
     #[test]

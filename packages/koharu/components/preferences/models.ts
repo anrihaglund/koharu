@@ -27,10 +27,10 @@ export function defaultModel(model: ModelName): PipelineModel {
     case 'koharu-layout-highres':
       return {
         model,
+        onomatopoeia: false,
+        dilation: null,
         text_threshold: null,
         onomatopoeia_threshold: null,
-        bubble_threshold: null,
-        panel_threshold: null,
       }
     case 'hayai-ocr':
     case 'lama':
@@ -63,10 +63,10 @@ export function replaceStage(
           'koharu-layout-highres':
             model.model === 'koharu-layout-highres'
               ? {
+                  onomatopoeia: model.onomatopoeia ?? false,
+                  dilation: model.dilation ?? null,
                   text_threshold: model.text_threshold ?? null,
                   onomatopoeia_threshold: model.onomatopoeia_threshold ?? null,
-                  bubble_threshold: model.bubble_threshold ?? null,
-                  panel_threshold: model.panel_threshold ?? null,
                 }
               : (config.processor?.['koharu-layout-highres'] ?? null),
         },

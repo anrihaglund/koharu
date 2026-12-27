@@ -1765,6 +1765,54 @@ describe('greenfield editor', () => {
     )
   })
 
+  it('shows every detector option and saves them', async () => {
+    installProject()
+    useKoharuStore.setState({ settingsOpen: true })
+    const save = vi.spyOn(commands, 'savePreferences').mockResolvedValue(preferences)
+    render(<SettingsPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }))
+    for (const name of ['Text threshold', 'Onomatopoeia threshold', 'Pixels']) {
+      expect(screen.getByRole('spinbutton', { name })).toBeVisible()
+    }
+    expect(screen.queryByRole('spinbutton', { name: 'Bubble threshold' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('switch', { name: 'Onomatopoeia' }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Pixels' }), {
+      target: { value: '4' },
+    })
+    await waitFor(() =>
+      expect(save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          processor: expect.objectContaining({
+            'koharu-layout-highres': expect.objectContaining({ onomatopoeia: true, dilation: 4 }),
+          }),
+        }),
+        preferences.providers,
+        preferences.typesetting,
+        normalizeShortcuts(preferences.shortcuts),
+      ),
+    )
+  })
+
+  it('shows how many megabytes of a download have arrived', () => {
+    useKoharuStore.setState({
+      downloads: {
+        '1': {
+          id: 1,
+          state: 'running',
+          name: 'torch.tar.gz',
+          completed: 12_340_000,
+          total: 50_000_000,
+          error: null,
+        },
+      },
+    })
+    render(<ActivityCenter />)
+
+    expect(screen.getByText('12.3 MB of 50.0 MB')).toBeInTheDocument()
+    expect(screen.getByText('24%')).toBeInTheDocument()
+  })
+
   it('saves a newer model selection after an in-flight provider save', async () => {
     installProject()
     const user = userEvent.setup()

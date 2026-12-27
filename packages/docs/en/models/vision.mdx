@@ -8,9 +8,9 @@ Open **Settings → Pipeline** to see the model for each stage. This build ships
 
 ## Detection
 
-**Koharu Layout HighRes**, an RF-DETR Seg 2XL model, detects text, speech bubbles, and panels, and produces segmentation data for later stages.
+**Koharu Layout HighRes**, an RF-DETR Seg 2XL model, detects text, sound effects, speech bubbles, and panels, and produces segmentation data for later stages.
 
-Text, bubble, and panel thresholds control how much evidence each class needs. Lower thresholds retain more uncertain regions and may increase false positives. Compare several representative pages before changing thresholds. Detection skips a page that already has text regions, so delete them to detect the page again with new thresholds.
+**Onomatopoeia** (off by default) gives sound effects text blocks, so they are read, translated, and cleaned like dialogue. A region you draw takes them either way. **Mask dilation** grows the text mask by that many pixels before cleaning. The text and onomatopoeia thresholds control how much evidence each class needs. Lower thresholds retain more uncertain regions and may increase false positives. Compare several representative pages before changing thresholds. Detection skips a page that already has text regions, so delete them to detect the page again with new thresholds.
 
 ## OCR
 

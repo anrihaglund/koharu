@@ -244,18 +244,22 @@
     "loading": "Loading preferences…",
     "pipeline": {
       "description": "Choose the models used to process each page, and the server that translates Japanese into English.",
+      "model": "Model",
       "modelLabel": "{{stage}} model",
       "options": {
-        "bubbleThreshold": "Bubble threshold",
+        "dilation": "Mask dilation",
+        "dilationDescription": "Grow each mask past its glyphs.",
+        "dilationPixels": "Pixels",
+        "onomatopoeia": "Onomatopoeia",
+        "onomatopoeiaDescription": "Detect sound effects and add text blocks for them.",
         "onomatopoeiaThreshold": "Onomatopoeia threshold",
-        "panelThreshold": "Panel threshold",
         "textThreshold": "Text threshold"
       },
       "processing": "Processing",
       "stages": {
         "detection": {
           "description": "Find text, speech bubbles, and panels.",
-          "title": "Detection"
+          "title": "Detector"
         },
         "inpainting": {
           "description": "Rebuild artwork beneath removed text.",
@@ -266,6 +270,7 @@
           "title": "OCR"
         }
       },
+      "thresholds": "Thresholds",
       "title": "Pipeline"
     },
     "shortcuts": {

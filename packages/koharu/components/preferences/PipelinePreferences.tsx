@@ -11,7 +11,6 @@ import {
   stageModel,
   type ModelName,
   type ModelStage,
-  type PipelineModel,
 } from '@/components/preferences/models'
 import {
   NumberField,
@@ -20,7 +19,12 @@ import {
   PreferenceSection,
 } from '@/components/preferences/PreferenceFields'
 import { TranslationSection } from '@/components/preferences/TranslationSection'
-import type { Model, PipelineConfig, ProviderPreferences } from '@koharu/bridge/protocol'
+import type {
+  DetectionModel,
+  Model,
+  PipelineConfig,
+  ProviderPreferences,
+} from '@koharu/bridge/protocol'
 import {
   Select,
   SelectContent,
@@ -28,9 +32,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@koharu/ui/components/select'
+import { Switch } from '@koharu/ui/components/switch'
 
 const stages = [
-  ['detection', Search],
   ['ocr', FileText],
   ['inpainting', Eraser],
 ] as const satisfies ReadonlyArray<readonly [ModelStage, typeof Search]>
@@ -54,54 +58,21 @@ export function PipelinePreferences({
       title={t('settings.pipeline.title')}
       description={t('settings.pipeline.description')}
     >
+      <DetectorSection value={value} onChange={onChange} />
+
       <PreferenceSection title={t('settings.pipeline.processing')}>
-        {stages.map(([stage, Icon]) => {
-          const model = stageModel(value, stage)
-          const title = t(`settings.pipeline.stages.${stage}.title`)
-          return (
-            <PreferenceRow
-              key={stage}
-              title={title}
-              description={t(`settings.pipeline.stages.${stage}.description`)}
-              align='start'
-            >
-              <div className='grid gap-3'>
-                <div className='flex items-center gap-2'>
-                  <Icon className='size-3.5 shrink-0 text-muted-foreground' />
-                  <Select
-                    value={model.model}
-                    items={Object.fromEntries(
-                      modelOptions[stage].map((name) => [name, modelNames[name]]),
-                    )}
-                    onValueChange={(name) => {
-                      if (name) {
-                        onChange(replaceStage(value, stage, defaultModel(name as ModelName)))
-                      }
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label={t('settings.pipeline.modelLabel', { stage: title })}
-                      className='h-8 min-w-0 flex-1 text-[11px]'
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {modelOptions[stage].map((name) => (
-                        <SelectItem key={name} value={name}>
-                          {modelNames[name]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <ModelOptions
-                  model={model}
-                  onChange={(next) => onChange(replaceStage(value, stage, next))}
-                />
-              </div>
-            </PreferenceRow>
-          )
-        })}
+        {stages.map(([stage, Icon]) => (
+          <PreferenceRow
+            key={stage}
+            title={t(`settings.pipeline.stages.${stage}.title`)}
+            description={t(`settings.pipeline.stages.${stage}.description`)}
+          >
+            <div className='flex items-center gap-2'>
+              <Icon className='size-3.5 shrink-0 text-muted-foreground' />
+              <ModelSelect stage={stage} value={value} onChange={onChange} />
+            </div>
+          </PreferenceRow>
+        ))}
       </PreferenceSection>
 
       <TranslationSection
@@ -115,55 +86,109 @@ export function PipelinePreferences({
   )
 }
 
-function ModelOptions({
-  model,
+function ModelSelect({
+  stage,
+  value,
   onChange,
 }: {
-  model: PipelineModel
-  onChange: (model: PipelineModel) => void
+  stage: ModelStage
+  value: PipelineConfig
+  onChange: (value: PipelineConfig) => void
 }) {
   const { t } = useTranslation()
-  switch (model.model) {
-    case 'koharu-layout-highres':
-      return (
+  return (
+    <Select
+      value={stageModel(value, stage).model}
+      items={Object.fromEntries(modelOptions[stage].map((name) => [name, modelNames[name]]))}
+      onValueChange={(name) => {
+        if (name) onChange(replaceStage(value, stage, defaultModel(name as ModelName)))
+      }}
+    >
+      <SelectTrigger
+        aria-label={t('settings.pipeline.modelLabel', {
+          stage: t(`settings.pipeline.stages.${stage}.title`),
+        })}
+        className='h-8 min-w-0 flex-1 text-[11px]'
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {modelOptions[stage].map((name) => (
+          <SelectItem key={name} value={name}>
+            {modelNames[name]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** The detector's model and its options, all of them always shown. */
+function DetectorSection({
+  value,
+  onChange,
+}: {
+  value: PipelineConfig
+  onChange: (value: PipelineConfig) => void
+}) {
+  const { t } = useTranslation()
+  const model = stageModel(value, 'detection') as DetectionModel
+  const change = (changes: Partial<DetectionModel>) =>
+    onChange(replaceStage(value, 'detection', { ...model, ...changes }))
+
+  return (
+    <PreferenceSection
+      title={t('settings.pipeline.stages.detection.title')}
+      description={t('settings.pipeline.stages.detection.description')}
+    >
+      <PreferenceRow title={t('settings.pipeline.model')}>
+        <div className='flex items-center gap-2'>
+          <Search className='size-3.5 shrink-0 text-muted-foreground' />
+          <ModelSelect stage='detection' value={value} onChange={onChange} />
+        </div>
+      </PreferenceRow>
+      <PreferenceRow
+        title={t('settings.pipeline.options.onomatopoeia')}
+        description={t('settings.pipeline.options.onomatopoeiaDescription')}
+      >
+        <Switch
+          aria-label={t('settings.pipeline.options.onomatopoeia')}
+          checked={model.onomatopoeia ?? false}
+          onCheckedChange={(onomatopoeia) => change({ onomatopoeia })}
+        />
+      </PreferenceRow>
+      <PreferenceRow
+        title={t('settings.pipeline.options.dilation')}
+        description={t('settings.pipeline.options.dilationDescription')}
+      >
         <div className='grid grid-cols-2 gap-2'>
           <NumberField
-            label={t('settings.pipeline.options.textThreshold')}
-            value={model.text_threshold ?? null}
+            label={t('settings.pipeline.options.dilationPixels')}
+            value={model.dilation ?? null}
             min={0}
-            max={1}
-            step={0.05}
-            onChange={(text_threshold) => onChange({ ...model, text_threshold })}
-          />
-          <NumberField
-            label={t('settings.pipeline.options.onomatopoeiaThreshold')}
-            value={model.onomatopoeia_threshold ?? null}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={(onomatopoeia_threshold) => onChange({ ...model, onomatopoeia_threshold })}
-          />
-          <NumberField
-            label={t('settings.pipeline.options.bubbleThreshold')}
-            value={model.bubble_threshold ?? null}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={(bubble_threshold) => onChange({ ...model, bubble_threshold })}
-          />
-          <NumberField
-            label={t('settings.pipeline.options.panelThreshold')}
-            value={model.panel_threshold ?? null}
-            min={0}
-            max={1}
-            step={0.05}
-            onChange={(panel_threshold) => onChange({ ...model, panel_threshold })}
+            max={255}
+            step={1}
+            onChange={(dilation) =>
+              change({ dilation: dilation === null ? null : Math.round(dilation) })
+            }
           />
         </div>
-      )
-
-    case 'hayai-ocr':
-    case 'lama':
-      return null
-  }
+      </PreferenceRow>
+      <PreferenceRow title={t('settings.pipeline.thresholds')} align='start'>
+        <div className='grid grid-cols-2 gap-2'>
+          {(['text', 'onomatopoeia'] as const).map((kind) => (
+            <NumberField
+              key={kind}
+              label={t(`settings.pipeline.options.${kind}Threshold`)}
+              value={model[`${kind}_threshold`] ?? null}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(threshold) => change({ [`${kind}_threshold`]: threshold })}
+            />
+          ))}
+        </div>
+      </PreferenceRow>
+    </PreferenceSection>
+  )
 }
