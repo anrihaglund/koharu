@@ -24,7 +24,7 @@ Accelerator inference uses one admission lane: representative heterogeneous over
 
 Models load lazily and remain reusable. When a stage fails with an out-of-memory error, the runner releases the accelerator lane, unloads the other stages' models, waits briefly for a fresh resource sample, and retries once. Any other failure unloads the failing stage's model. A settings change rebuilds the stage runner, so models reload on the next run.
 
-Stopping is cooperative. New stages do not start after a stop request. Active native inference returns safely; an uncommitted result is discarded.
+A stop request cancels the stage tasks at once, including a model download. A commit under way is never cancelled. Native inference already on a worker thread finishes in the background and its result is discarded.
 
 ## Prepare a retained frame
 

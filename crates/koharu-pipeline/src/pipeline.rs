@@ -112,7 +112,13 @@ impl Pipeline {
         committer: &mut dyn Committer,
     ) -> std::result::Result<Report, PipelineError> {
         let run = cache::Run::begin(&self.runs);
-        let _execution = self.execution.lock().await;
+        // A stop is heard while waiting too. The run then ends without doing
+        // any work, so it needs no turn.
+        let stop = request.stop.clone();
+        let _execution = tokio::select! {
+            turn = self.execution.lock() => Some(turn),
+            () = stop.cancelled() => None,
+        };
         let execution = Execution::new(
             self.current.load_full(),
             self.resources.clone(),

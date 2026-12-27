@@ -1,7 +1,4 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -93,15 +90,40 @@ impl Default for Request {
 }
 
 #[derive(Clone, Default)]
-pub struct StopToken(Arc<AtomicBool>);
+pub struct StopToken(Arc<tokio::sync::watch::Sender<bool>>);
 
 impl StopToken {
     pub fn stop(&self) {
-        self.0.store(true, Ordering::Release);
+        self.0.send_replace(true);
     }
 
     #[must_use]
     pub fn stopped(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        *self.0.borrow()
+    }
+
+    /// Resolves once [`Self::stop`] is called.
+    pub(crate) async fn cancelled(&self) {
+        // The sender is `self`'s, so the channel can't close while waiting.
+        let _ = self.0.subscribe().wait_for(|stopped| *stopped).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_stop_wakes_waiters_before_and_after_it() {
+        let stop = StopToken::default();
+        let waiting = tokio::spawn({
+            let stop = stop.clone();
+            async move { stop.cancelled().await }
+        });
+        tokio::task::yield_now().await;
+        stop.stop();
+        waiting.await.unwrap();
+        stop.cancelled().await;
+        assert!(stop.stopped());
     }
 }

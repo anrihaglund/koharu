@@ -37,7 +37,7 @@ Detection creates regions and removal masks. OCR reads those regions. Translatio
 
 Only one processing job runs at a time, and pages cannot be imported while one is running. The activity center shows the stage, model, progress, and failures.
 
-Each stage commits when it finishes. Completed work remains available if a later stage fails. Stopping prevents new work from starting; a native call already in progress returns at a safe boundary. Its result is discarded if stop was requested before the commit.
+Each stage commits when it finishes. Completed work remains available if a later stage fails. Stop ends the run right away: uncommitted results are discarded, and an interrupted model download starts over next time.
 
 Stages with no applicable input complete without inference, although the model is still loaded first. A page with no detected text does not need OCR or translation.
 
