@@ -467,6 +467,28 @@ pub struct Point {
     pub y: f64,
 }
 
+/// The points of one constant-diameter part of a brush stroke.
+pub type BrushRun = (f32, Vec<(f64, f64)>);
+
+/// Splits a stroke of `(point, diameter)` into runs for consumers that take one
+/// diameter per stroke. A segment has the diameter of the point it ends at, so a
+/// run that changes size starts from the point before it.
+#[must_use]
+pub fn brush_runs(stroke: impl IntoIterator<Item = ((f64, f64), f32)>) -> Vec<BrushRun> {
+    let mut runs = Vec::<BrushRun>::new();
+    for (point, diameter) in stroke {
+        match runs.last_mut() {
+            Some((current, points)) if *current == diameter => points.push(point),
+            last => {
+                let mut points = Vec::from_iter(last.and_then(|run| run.1.last().copied()));
+                points.push(point);
+                runs.push((diameter, points));
+            }
+        }
+    }
+    runs
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Bounds {
     pub x: f32,
@@ -1252,5 +1274,27 @@ mod tests {
         assert_eq!(text.parse::<ResourceId>().unwrap(), id);
         assert_eq!(text.to_ascii_uppercase().parse::<ResourceId>().unwrap(), id);
         assert!("ab".parse::<ResourceId>().is_err());
+    }
+}
+
+#[cfg(test)]
+mod brush_tests {
+    use super::brush_runs;
+
+    #[test]
+    fn a_resized_stroke_splits_at_the_point_before_the_new_size() {
+        let stroke = [
+            ((0.0, 0.0), 8.0),
+            ((1.0, 0.0), 8.0),
+            ((2.0, 0.0), 4.0),
+            ((3.0, 0.0), 4.0),
+        ];
+        assert_eq!(
+            brush_runs(stroke),
+            [
+                (8.0, vec![(0.0, 0.0), (1.0, 0.0)]),
+                (4.0, vec![(1.0, 0.0), (2.0, 0.0), (3.0, 0.0)]),
+            ]
+        );
     }
 }

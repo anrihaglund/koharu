@@ -2,6 +2,7 @@
 
 import {
   commands,
+  type BrushPoint,
   type CanvasPagePreparation,
   type Point,
   type TextWarp,
@@ -15,8 +16,7 @@ export type WorkspaceColor = [number, number, number]
 export interface CanvasStroke {
   kind: CanvasStrokeKind
   layer: string | null
-  point: Point
-  diameter: number
+  point: BrushPoint
   color?: CanvasColor
 }
 
@@ -42,7 +42,7 @@ export interface Canvas {
   finishWarp(): boolean
   cancelWarp(): void
   beginStroke(stroke: CanvasStroke): void
-  extendStroke(points: Point[]): void
+  extendStroke(points: BrushPoint[]): void
   finishStroke(): void
   cancelStroke(): void
   sampleColor(point: Point): Promise<CanvasColor>
@@ -81,11 +81,10 @@ interface CanvasHandle {
   beginStroke(
     kind: CanvasStrokeKind,
     layer: string | null,
-    point: Point,
-    diameter: number,
+    point: BrushPoint,
     color: Uint8Array,
   ): void
-  extendStroke(points: Point[]): void
+  extendStroke(points: BrushPoint[]): void
   finishStroke(): unknown
   cancelStroke(): void
   sampleColor(x: number, y: number): Promise<Uint8Array>
@@ -186,7 +185,6 @@ export async function createCanvas(
         stroke.kind,
         stroke.layer,
         stroke.point,
-        stroke.diameter,
         new Uint8Array(stroke.color ?? [0, 0, 0, 0]),
       ),
     extendStroke: (points) => canvas.extendStroke(points),

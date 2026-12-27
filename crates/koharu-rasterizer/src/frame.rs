@@ -21,10 +21,11 @@ use skrifa::{
 };
 
 use crate::{
-    Bounds, CompositionCommand, Error, FillRule, LayerId, LayerKind, PathElement, PreparedContent,
-    PreparedElementFrame, PreparedErase, PreparedEraseStroke, PreparedFrame, PreparedFrameBundle,
-    PreparedFrameManifest, PreparedGlyphRun, PreparedPath, PreparedResource, PreparedResourceStore,
-    PreparedScene, PreparedSceneCommand, Presentation, RasterDraw, ResourceId, Result, Revision,
+    Bounds, BrushRun, CompositionCommand, Error, FillRule, LayerId, LayerKind, PathElement,
+    PreparedContent, PreparedElementFrame, PreparedErase, PreparedEraseStroke, PreparedFrame,
+    PreparedFrameBundle, PreparedFrameManifest, PreparedGlyphRun, PreparedPath, PreparedResource,
+    PreparedResourceStore, PreparedScene, PreparedSceneCommand, Presentation, RasterDraw,
+    ResourceId, Result, Revision,
     warp::{OutlinePath, glyph_to_layer},
 };
 
@@ -218,10 +219,10 @@ impl Layer {
         self.0.warp_source.is_some()
     }
 
-    /// This erased text layer with part of its cut taken back along `points`, in
+    /// This erased text layer with part of its cut taken back along `runs`, in
     /// layout coordinates. Previews the restoring brush without a new frame.
     /// `None` when nothing is erased from the layer.
-    pub fn with_restored(&self, points: &[(f64, f64)], diameter: f32) -> Result<Option<Layer>> {
+    pub fn with_restored(&self, runs: &[BrushRun]) -> Result<Option<Layer>> {
         let Some(source) = self.0.warp_source.as_ref() else {
             return Ok(None);
         };
@@ -237,17 +238,19 @@ impl Layer {
             return Ok(None);
         };
         let to_stroke = (self.0.placement * Affine::new(erase.transform)).inverse();
-        erase.strokes.push(PreparedEraseStroke {
-            restore: true,
-            diameter,
-            points: points
-                .iter()
-                .map(|&(x, y)| {
-                    let point = to_stroke * KurboPoint::new(x, y);
-                    [point.x as f32, point.y as f32]
-                })
-                .collect(),
-        });
+        erase.strokes.extend(runs.iter().map(|(diameter, points)| {
+            PreparedEraseStroke {
+                restore: true,
+                diameter: *diameter,
+                points: points
+                    .iter()
+                    .map(|&(x, y)| {
+                        let point = to_stroke * KurboPoint::new(x, y);
+                        [point.x as f32, point.y as f32]
+                    })
+                    .collect(),
+            }
+        }));
         let resources = source
             .fonts
             .iter()
@@ -1060,7 +1063,12 @@ mod tests {
         let layer = frame.layer(layer_id).unwrap();
         assert!(layer.is_warpable());
         // Nothing is erased, so the restoring brush has nothing to preview.
-        assert!(layer.with_restored(&[(60.0, 70.0)], 8.0).unwrap().is_none());
+        assert!(
+            layer
+                .with_restored(&[(8.0, vec![(60.0, 70.0)])])
+                .unwrap()
+                .is_none()
+        );
         // Lift the middle of the top edge 80px: the text now reaches above y = 0.
         let bent = layer
             .with_warp(&mesh(|column, row| {
@@ -1130,7 +1138,7 @@ mod tests {
             warp_source: warp_source(&scene, &resources),
         };
         let restored = Layer(Arc::new(data))
-            .with_restored(&[(150.0, 160.0)], 20.0)
+            .with_restored(&[(20.0, vec![(150.0, 160.0)])])
             .unwrap()
             .expect("the layer is erased");
         assert_eq!(restored.id(), LayerId::from_bytes([5; 16]));

@@ -14,7 +14,7 @@ use tauri_runtime_cef::CefRuntime;
 
 use super::{
     ChannelExt as _, Error,
-    canvas::{CanvasChannel, LayerCommit, Point, check_stroke, ensure_revision, stroke_mask},
+    canvas::{BrushPoint, CanvasChannel, LayerCommit, check_stroke, ensure_revision, stroke_mask},
     project::CurrentProject,
 };
 
@@ -36,11 +36,10 @@ impl TextureSample {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn sample_texture(
-    points: Vec<Point>,
-    diameter: f32,
+    points: Vec<BrushPoint>,
     handle: AppHandle<CefRuntime>,
 ) -> Result<(), Error> {
-    check_stroke(&points, diameter, "a texture sample stroke")?;
+    check_stroke(&points, "a texture sample stroke")?;
     let snapshot = {
         let projects = handle.state::<CurrentProject>();
         let project = projects.project.lock().await;
@@ -53,7 +52,7 @@ pub(crate) async fn sample_texture(
     let (snapshot, page) = snapshot;
     let visible = visible_page(&snapshot, page).await?;
     let mut texture = tokio_rayon::spawn(move || {
-        let (mask, bounds) = stroke_mask(visible.width(), visible.height(), &points, diameter)?;
+        let (mask, bounds) = stroke_mask(visible.width(), visible.height(), &points)?;
         let (left, top) = (bounds.x as u32, bounds.y as u32);
         let (width, height) = (bounds.width as u32, bounds.height as u32);
         let sample: RgbImage = imageops::crop_imm(&visible, left, top, width, height).to_image();
@@ -84,14 +83,13 @@ pub(crate) async fn sample_texture(
 #[specta::specta]
 pub(crate) async fn paint_texture(
     expected_revision: Revision,
-    points: Vec<Point>,
-    diameter: f32,
+    points: Vec<BrushPoint>,
     sample: State<'_, TextureSample>,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
 ) -> Result<LayerCommit, Error> {
-    check_stroke(&points, diameter, "a texture stroke")?;
+    check_stroke(&points, "a texture stroke")?;
     let texture = sample.current()?;
     let (commit, page, layer) = {
         let mut project = project.project.lock().await;
@@ -105,7 +103,6 @@ pub(crate) async fn paint_texture(
             page_value.width.round() as u32,
             page_value.height.round() as u32,
             &points,
-            diameter,
         )?;
         let (commit, layer) = project
             .edit_raster(page, None, move |image| {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, bail};
 use image::{GrayImage, ImageEncoder as _, codecs::png::PngEncoder};
 use koharu_desktop::{CanvasState, Desktop, Frame, TransformFrame};
-use koharu_rasterizer::ResourceId;
+use koharu_rasterizer::{ResourceId, brush_runs};
 use koharu_scene::{EntityId, EraseStroke, Revision};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -26,10 +26,13 @@ pub struct Point {
     pub y: f64,
 }
 
+/// A stroke point and the brush diameter it was painted with: the size can change
+/// within a stroke, and a segment has the diameter of the point it ends at.
 #[derive(Clone, Copy, Debug, Deserialize, Type)]
-pub struct PaintBrush {
+pub struct BrushPoint {
+    pub x: f64,
+    pub y: f64,
     pub diameter: f32,
-    pub color: [u8; 4],
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Type)]
@@ -195,11 +198,10 @@ pub(crate) async fn add_text_box(
 #[specta::specta]
 pub(crate) async fn add_ocr_brush(
     expected_revision: Revision,
-    points: Vec<Point>,
-    diameter: f32,
+    points: Vec<BrushPoint>,
     handle: AppHandle<CefRuntime>,
 ) -> Result<LayerCommit, Error> {
-    check_stroke(&points, diameter, "an OCR brush stroke")?;
+    check_stroke(&points, "an OCR brush stroke")?;
     let desktop = handle.state::<Desktop>();
     let canvas_channel = handle.state::<CanvasChannel>();
     let (page, width, height) = {
@@ -219,7 +221,7 @@ pub(crate) async fn add_ocr_brush(
         )
     };
     let (bounds, frame, mask_png) = tokio_rayon::spawn(move || {
-        let (mask, bounds) = stroke_mask(width, height, &points, diameter)?;
+        let (mask, bounds) = stroke_mask(width, height, &points)?;
         let frame = oriented_frame(&mask, &bounds).context("the OCR brush stroke is empty")?;
         anyhow::Ok((bounds, frame, encode_png(&mask)?))
     })
@@ -394,8 +396,8 @@ fn convex_hull(mut points: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
 pub(crate) async fn commit_paint(
     expected_revision: Revision,
     layer: Option<EntityId>,
-    points: Vec<Point>,
-    brush: PaintBrush,
+    points: Vec<BrushPoint>,
+    color: [u8; 4],
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
@@ -404,8 +406,7 @@ pub(crate) async fn commit_paint(
         expected_revision,
         layer,
         points,
-        brush.diameter,
-        brush.color,
+        color,
         RasterStrokeMode::Paint,
         &desktop,
         &project,
@@ -419,8 +420,7 @@ pub(crate) async fn commit_paint(
 pub(crate) async fn commit_erase(
     expected_revision: Revision,
     layer: EntityId,
-    points: Vec<Point>,
-    diameter: f32,
+    points: Vec<BrushPoint>,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
@@ -429,7 +429,6 @@ pub(crate) async fn commit_erase(
         expected_revision,
         Some(layer),
         points,
-        diameter,
         [0; 4],
         RasterStrokeMode::Erase,
         &desktop,
@@ -443,32 +442,36 @@ pub(crate) async fn commit_erase(
 /// The raster layers under it stay as they are.
 #[tauri::command]
 #[specta::specta]
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn erase_text(
     expected_revision: Revision,
     layer: EntityId,
-    points: Vec<Point>,
-    diameter: f32,
+    points: Vec<BrushPoint>,
     restore: bool,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
 ) -> Result<(), Error> {
-    check_stroke(&points, diameter, "an eraser stroke")?;
-    let points = points
-        .iter()
-        .map(|point| (point.x, point.y))
-        .collect::<Vec<_>>();
+    check_stroke(&points, "an eraser stroke")?;
+    let runs = brush_runs(
+        points
+            .iter()
+            .map(|point| ((point.x, point.y), point.diameter)),
+    );
     let (commit, page) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
         ensure_revision(project.snapshot().revision(), expected_revision)?;
-        let stroke = EraseStroke {
-            restore,
-            diameter,
-            points: desktop.text_stroke(expected_revision, layer, &points)?,
-        };
-        let Some(commit) = project.erase_text(layer, stroke).await? else {
+        let strokes = runs
+            .into_iter()
+            .map(|(diameter, points)| {
+                Ok(EraseStroke {
+                    restore,
+                    diameter,
+                    points: desktop.text_stroke(expected_revision, layer, &points)?,
+                })
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let Some(commit) = project.erase_text(layer, strokes).await? else {
             return Ok(());
         };
         project.record_commit(&commit);
@@ -483,8 +486,7 @@ pub(crate) async fn erase_text(
 async fn commit_raster_stroke(
     expected_revision: Revision,
     layer: Option<EntityId>,
-    points: Vec<Point>,
-    diameter: f32,
+    points: Vec<BrushPoint>,
     color: [u8; 4],
     mode: RasterStrokeMode,
     desktop: &Desktop,
@@ -499,20 +501,7 @@ async fn commit_raster_stroke(
             .active_page()
             .context("the project has no active page")?;
         let (commit, element) = project
-            .apply_raster_stroke(
-                page,
-                layer,
-                mode,
-                color,
-                diameter,
-                points
-                    .into_iter()
-                    .map(|point| koharu_scene::Point {
-                        x: point.x,
-                        y: point.y,
-                    })
-                    .collect(),
-            )
+            .apply_raster_stroke(page, layer, mode, color, points)
             .await?;
         project.record_commit(&commit);
         (commit, project.active_page(), element)
@@ -555,12 +544,11 @@ pub(crate) async fn commit_transform(
 #[specta::specta]
 pub(crate) async fn commit_inpaint(
     expected_revision: Revision,
-    points: Vec<Point>,
-    diameter: f32,
+    points: Vec<BrushPoint>,
     handle: AppHandle<CefRuntime>,
     project: State<'_, CurrentProject>,
 ) -> Result<Option<JobId>, Error> {
-    check_stroke(&points, diameter, "an inpaint stroke")?;
+    check_stroke(&points, "an inpaint stroke")?;
     let (page, width, height) = {
         let project = project.project.lock().await;
         let project = project.as_ref().context("no project is open")?;
@@ -577,7 +565,7 @@ pub(crate) async fn commit_inpaint(
         )
     };
     let (png, bounds) = tokio_rayon::spawn(move || {
-        let (mask, bounds) = stroke_mask(width, height, &points, diameter)?;
+        let (mask, bounds) = stroke_mask(width, height, &points)?;
         anyhow::Ok((encode_png(&mask)?, bounds))
     })
     .await?;
@@ -607,15 +595,17 @@ pub(super) fn ensure_revision(actual: Revision, expected: Revision) -> anyhow::R
     Ok(())
 }
 
-pub(super) fn check_stroke(points: &[Point], diameter: f32, what: &str) -> anyhow::Result<()> {
-    if !diameter.is_finite() || diameter <= 0.0 || points.is_empty() {
-        bail!("{what} requires a positive diameter and at least one point");
+pub(super) fn check_stroke(points: &[BrushPoint], what: &str) -> anyhow::Result<()> {
+    if points.is_empty() {
+        bail!("{what} requires at least one point");
     }
-    if points
-        .iter()
-        .any(|point| !point.x.is_finite() || !point.y.is_finite())
-    {
-        bail!("{what} must have finite points");
+    if points.iter().any(|point| {
+        !point.x.is_finite()
+            || !point.y.is_finite()
+            || !point.diameter.is_finite()
+            || point.diameter <= 0.0
+    }) {
+        bail!("{what} must have finite points and positive diameters");
     }
     Ok(())
 }
@@ -634,20 +624,21 @@ fn encode_png(mask: &GrayImage) -> anyhow::Result<Vec<u8>> {
 pub(super) fn stroke_mask(
     width: u32,
     height: u32,
-    points: &[Point],
-    diameter: f32,
+    points: &[BrushPoint],
 ) -> anyhow::Result<(GrayImage, koharu_pipeline::Bounds)> {
     if width == 0 || height == 0 {
         bail!("page dimensions must be positive");
     }
     let mut image = GrayImage::new(width, height);
-    let radius = f64::from(diameter) * 0.5;
     let mut dirty = None::<[u32; 4]>;
+    // The first point is a dot; every segment has its end point's diameter.
     for (start, end) in points
-        .iter()
-        .zip(points.iter().skip(1))
-        .chain(points.last().map(|point| (point, point)))
+        .first()
+        .map(|point| (point, point))
+        .into_iter()
+        .chain(points.iter().zip(points.iter().skip(1)))
     {
+        let radius = f64::from(end.diameter) * 0.5;
         let left = (start.x.min(end.x) - radius - 0.5).floor().max(0.0) as u32;
         let top = (start.y.min(end.y) - radius - 0.5).floor().max(0.0) as u32;
         let right = (start.x.max(end.x) + radius + 0.5)
@@ -705,9 +696,22 @@ mod tests {
     fn stroke(points: &[(f64, f64)], diameter: f32) -> (GrayImage, koharu_pipeline::Bounds) {
         let points = points
             .iter()
-            .map(|&(x, y)| Point { x, y })
+            .map(|&(x, y)| BrushPoint { x, y, diameter })
             .collect::<Vec<_>>();
-        stroke_mask(400, 400, &points, diameter).unwrap()
+        stroke_mask(400, 400, &points).unwrap()
+    }
+
+    #[test]
+    fn each_segment_of_a_stroke_has_its_own_diameter() {
+        let point = |x, diameter| BrushPoint {
+            x,
+            y: 200.0,
+            diameter,
+        };
+        let points = [point(50.0, 10.0), point(150.0, 10.0), point(300.0, 40.0)];
+        let (mask, _) = stroke_mask(400, 400, &points).unwrap();
+        assert_eq!(mask.get_pixel(80, 215).0[0], 0);
+        assert_eq!(mask.get_pixel(250, 215).0[0], 255);
     }
 
     #[test]

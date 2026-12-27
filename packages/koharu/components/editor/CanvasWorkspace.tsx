@@ -43,6 +43,7 @@ import { isIdentityWarp } from '@/lib/warp'
 import { prefetchCanvasPages, workspaceColor, type CanvasColor } from '@koharu/bridge/canvas'
 import {
   commands,
+  type BrushPoint,
   type Frame,
   type Point,
   type TextWarp,
@@ -75,8 +76,7 @@ interface StrokeGesture {
   pointer: number
   revision: number
   layer: string | null
-  points: Point[]
-  diameter: number
+  points: BrushPoint[]
   color?: CanvasColor
   // An inpaint-preview stroke drawn with the OCR brush: it reads, translates and cleans what it paints.
   ocr?: boolean
@@ -93,7 +93,7 @@ interface CanvasView {
 
 interface StrokeUpdate {
   kind: 'paint' | 'erase' | 'inpaint'
-  points: Point[]
+  points: BrushPoint[]
 }
 
 export function CanvasWorkspace() {
@@ -653,9 +653,15 @@ export function CanvasWorkspace() {
       current.frame = draftFrame(current.start, point)
       setDraft(current.frame)
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
-      current.points.push(...points)
-      strokeUpdates.schedule({ kind: current.kind, points })
+      extendStroke(current, points)
     }
+  }
+
+  // Each point takes the size the brush has now, so resizing applies within a stroke.
+  const extendStroke = (stroke: StrokeGesture, samples: Point[]) => {
+    const points = samples.map(brushPoint)
+    stroke.points.push(...points)
+    strokeUpdates.schedule({ kind: stroke.kind, points })
   }
 
   const finishGesture = () => {
@@ -679,7 +685,7 @@ export function CanvasWorkspace() {
       strokeUpdates.commit()
       commitPending.current = true
       // The purple overlay stays while the sample is taken, which may run LaMa.
-      void enqueue(() => call(commands.sampleTexture, current.points, current.diameter))
+      void enqueue(() => call(commands.sampleTexture, current.points))
         .then(async () => {
           const { textureTarget, setTextureReady, setTool } = useKoharuStore.getState()
           setTextureReady(true)
@@ -704,10 +710,13 @@ export function CanvasWorkspace() {
       const operation =
         current.kind === 'paint'
           ? enqueue(() =>
-              call(commands.commitPaint, current.revision, current.layer, current.points, {
-                diameter: current.diameter,
-                color: current.color!,
-              }),
+              call(
+                commands.commitPaint,
+                current.revision,
+                current.layer,
+                current.points,
+                current.color!,
+              ),
             ).then((result) => {
               selectLayers([result.layer])
               return refresh(projectKey, pagesKey, pageKey)
@@ -720,44 +729,25 @@ export function CanvasWorkspace() {
                   current.revision,
                   current.layer!,
                   current.points,
-                  current.diameter,
                   current.text === 'restore',
                 ),
               ).then(() => refresh(projectKey, pagesKey, pageKey))
             : current.kind === 'erase'
               ? enqueue(() =>
-                  call(
-                    commands.commitErase,
-                    current.revision,
-                    current.layer!,
-                    current.points,
-                    current.diameter,
-                  ),
+                  call(commands.commitErase, current.revision, current.layer!, current.points),
                 ).then((result) => {
                   selectLayers([result.layer])
                   return refresh(projectKey, pagesKey, pageKey)
                 })
               : current.texture === 'paint'
-                ? enqueue(() =>
-                    call(commands.paintTexture, current.revision, current.points, current.diameter),
-                  ).then(() => refresh(projectKey, pagesKey, pageKey))
+                ? enqueue(() => call(commands.paintTexture, current.revision, current.points)).then(
+                    () => refresh(projectKey, pagesKey, pageKey),
+                  )
                 : current.ocr
                   ? enqueue(() =>
-                      call(
-                        commands.addOcrBrush,
-                        current.revision,
-                        current.points,
-                        current.diameter,
-                      ),
+                      call(commands.addOcrBrush, current.revision, current.points),
                     ).then(() => refresh(projectKey, pagesKey, pageKey))
-                  : enqueue(() =>
-                      call(
-                        commands.commitInpaint,
-                        current.revision,
-                        current.points,
-                        current.diameter,
-                      ),
-                    )
+                  : enqueue(() => call(commands.commitInpaint, current.revision, current.points))
       commitPending.current = true
       void operation
         .catch(() => canvas?.cancelStroke())
@@ -842,16 +832,14 @@ export function CanvasWorkspace() {
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: null,
-                points: [point],
-                diameter: brush.diameter,
+                points: [brushPoint(point)],
                 ocr: true,
               }
               try {
                 canvas.beginStroke({
                   kind: 'inpaint',
                   layer: null,
-                  point,
-                  diameter: brush.diameter,
+                  point: brushPoint(point),
                 })
               } catch (error) {
                 gesture.current = null
@@ -867,15 +855,13 @@ export function CanvasWorkspace() {
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: textTarget.id,
-                points: [point],
-                diameter: brush.diameter,
+                points: [brushPoint(point)],
               }
               try {
                 canvas.beginStroke({
                   kind: mode,
                   layer: textTarget.id,
-                  point,
-                  diameter: brush.diameter,
+                  point: brushPoint(point),
                 })
               } catch (error) {
                 gesture.current = null
@@ -892,16 +878,14 @@ export function CanvasWorkspace() {
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: cleanupLayer?.id ?? null,
-                points: [point],
-                diameter: brush.diameter,
+                points: [brushPoint(point)],
                 color,
               }
               try {
                 canvas.beginStroke({
                   kind: 'paint',
                   layer: cleanupLayer?.id ?? null,
-                  point,
-                  diameter: brush.diameter,
+                  point: brushPoint(point),
                   color,
                 })
               } catch (error) {
@@ -923,15 +907,13 @@ export function CanvasWorkspace() {
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: eraseTarget.id,
-                points: [point],
-                diameter: brush.diameter,
+                points: [brushPoint(point)],
               }
               try {
                 canvas.beginStroke({
                   kind: 'erase',
                   layer: eraseTarget.id,
-                  point,
-                  diameter: brush.diameter,
+                  point: brushPoint(point),
                 })
               } catch (error) {
                 gesture.current = null
@@ -944,16 +926,14 @@ export function CanvasWorkspace() {
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: null,
-                points: [point],
-                diameter: brush.diameter,
+                points: [brushPoint(point)],
                 texture: useKoharuStore.getState().textureReady ? 'paint' : 'sample',
               }
               try {
                 canvas.beginStroke({
                   kind: 'inpaint',
                   layer: null,
-                  point,
-                  diameter: brush.diameter,
+                  point: brushPoint(point),
                 })
               } catch (error) {
                 gesture.current = null
@@ -966,15 +946,13 @@ export function CanvasWorkspace() {
                 pointer: event.pointerId,
                 revision: canvasRevision,
                 layer: null,
-                points: [point],
-                diameter: brush.diameter,
+                points: [brushPoint(point)],
               }
               try {
                 canvas.beginStroke({
                   kind: 'inpaint',
                   layer: null,
-                  point,
-                  diameter: brush.diameter,
+                  point: brushPoint(point),
                 })
               } catch (error) {
                 gesture.current = null
@@ -1035,6 +1013,15 @@ export function CanvasWorkspace() {
                 )
                 if (nextDiameter !== currentBrush.diameter) {
                   setBrush({ ...currentBrush, diameter: nextDiameter })
+                  const current = gesture.current
+                  if (
+                    current?.kind === 'paint' ||
+                    current?.kind === 'erase' ||
+                    current?.kind === 'inpaint'
+                  ) {
+                    // Resize under the pointer now, without waiting for it to move.
+                    extendStroke(current, [clientPagePoint(event.clientX, event.clientY)])
+                  }
                 }
               }
               return
@@ -1219,6 +1206,10 @@ function clampCameraTranslation(
   const y =
     minY <= maxY ? clamp(translation[1], minY, maxY) : (viewportHeight - pageHeight * zoom) * 0.5
   return [x, y]
+}
+
+function brushPoint({ x, y }: Point): BrushPoint {
+  return { x, y, diameter: useKoharuStore.getState().brush.diameter }
 }
 
 function mergeStrokeUpdates(current: StrokeUpdate, next: StrokeUpdate): StrokeUpdate {

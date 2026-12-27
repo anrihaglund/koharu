@@ -11,10 +11,10 @@ use std::{
 use futures_channel::oneshot;
 use js_sys::{Array, Function, Uint8Array};
 use koharu_rasterizer::{
-    CompositionCommand, Frame as PreparedFrame, GpuCompositor, Layer, LayerId, LayerKind,
+    BrushRun, CompositionCommand, Frame as PreparedFrame, GpuCompositor, Layer, LayerId, LayerKind,
     PreparedContent, PreparedFrameManifest, PreparedRasterTile, PreparedResource,
     PreparedResourcePacket, PreparedResourceStore, PreparedWarp, Presentation, RasterDraw,
-    ResourceId, Revision,
+    ResourceId, Revision, brush_runs,
 };
 use serde::{Deserialize, Serialize};
 use vello::{
@@ -107,6 +107,15 @@ struct StagedManifestDto {
     missing: Vec<String>,
 }
 
+/// A stroke point and the brush diameter it was painted with: the size can change
+/// within a stroke, and a segment has the diameter of the point it ends at.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+struct BrushPoint {
+    x: f64,
+    y: f64,
+    diameter: f32,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 enum StrokeCommitDto {
@@ -114,22 +123,19 @@ enum StrokeCommitDto {
         page: String,
         revision: u64,
         layer: Option<String>,
-        diameter: f32,
         color: [u8; 4],
-        points: Vec<Point>,
+        points: Vec<BrushPoint>,
     },
     Erase {
         page: String,
         revision: u64,
         layer: String,
-        diameter: f32,
-        points: Vec<Point>,
+        points: Vec<BrushPoint>,
     },
     Inpaint {
         page: String,
         revision: u64,
-        diameter: f32,
-        points: Vec<Point>,
+        points: Vec<BrushPoint>,
     },
 }
 
@@ -264,9 +270,8 @@ struct StrokeEdit {
     revision: Revision,
     kind: StrokeKind,
     layer: Option<LayerId>,
-    diameter: f32,
     color: [u8; 4],
-    points: Vec<Point>,
+    points: Vec<BrushPoint>,
     preview: Scene,
     restored: Option<Layer>,
     pending: bool,
@@ -1757,11 +1762,10 @@ impl WebCanvas {
         kind: &str,
         layer: Option<String>,
         point: JsValue,
-        diameter: f32,
         color: &Uint8Array,
     ) -> Result<(), JsValue> {
-        let point: Point = serde_wasm_bindgen::from_value(point).map_err(js_error)?;
-        validate_brush(diameter)?;
+        let point: BrushPoint = serde_wasm_bindgen::from_value(point).map_err(js_error)?;
+        validate_brush(point.diameter)?;
         let color = rgba(color)?;
         let mut browser = self.browser_mut()?;
         // Same self-healing as `begin_transform`: a leftover edit is stale.
@@ -1776,7 +1780,13 @@ impl WebCanvas {
             .frame
             .as_ref()
             .ok_or_else(|| js_message("no prepared frame is installed"))?;
-        validate_page_point(point, frame.size())?;
+        validate_page_point(
+            Point {
+                x: point.x,
+                y: point.y,
+            },
+            frame.size(),
+        )?;
         let kind = match kind {
             "paint" => StrokeKind::Paint,
             "erase" => StrokeKind::Erase,
@@ -1808,7 +1818,7 @@ impl WebCanvas {
         }
         let restored = match layer.and_then(|layer| frame.layer(layer)) {
             Some(target) if kind == StrokeKind::Restore => target
-                .with_restored(&restore_points(frame, &[point]), diameter)
+                .with_restored(&restore_runs(frame, &[point]))
                 .map_err(js_error)?,
             _ => None,
         };
@@ -1818,13 +1828,12 @@ impl WebCanvas {
             StrokeKind::Paint => [color[0], color[1], color[2], 255],
         };
         let mut preview = Scene::new();
-        draw_dot(&mut preview, point, diameter, preview_color);
+        draw_dot(&mut preview, point, preview_color);
         browser.canvas.stroke = Some(StrokeEdit {
             page: frame.page(),
             revision: frame.revision(),
             kind,
             layer,
-            diameter,
             color,
             points: vec![point],
             preview,
@@ -1838,7 +1847,7 @@ impl WebCanvas {
 
     #[wasm_bindgen(js_name = extendStroke)]
     pub fn extend_stroke(&self, points: JsValue) -> Result<(), JsValue> {
-        let points: Vec<Point> = serde_wasm_bindgen::from_value(points).map_err(js_error)?;
+        let points: Vec<BrushPoint> = serde_wasm_bindgen::from_value(points).map_err(js_error)?;
         let mut browser = self.browser_mut()?;
         let size = browser
             .canvas
@@ -1860,12 +1869,17 @@ impl WebCanvas {
             if !point.x.is_finite() || !point.y.is_finite() {
                 return Err(js_message("stroke points must be finite"));
             }
-            let point = Point {
+            validate_brush(point.diameter)?;
+            let point = BrushPoint {
                 x: point.x.clamp(0.0, f64::from(size.0)),
                 y: point.y.clamp(0.0, f64::from(size.1)),
+                ..point
             };
             let previous = *stroke.points.last().expect("stroke has an initial point");
-            if (previous.x - point.x).hypot(previous.y - point.y) < 0.25 / zoom {
+            // A resize is drawn even where the pointer stands still.
+            if point.diameter == previous.diameter
+                && (previous.x - point.x).hypot(previous.y - point.y) < 0.25 / zoom
+            {
                 continue;
             }
             let preview_color = match stroke.kind {
@@ -1873,13 +1887,7 @@ impl WebCanvas {
                 StrokeKind::Inpaint => [168, 85, 247, 255],
                 StrokeKind::Paint => [stroke.color[0], stroke.color[1], stroke.color[2], 255],
             };
-            draw_segment(
-                &mut stroke.preview,
-                previous,
-                point,
-                stroke.diameter,
-                preview_color,
-            );
+            draw_segment(&mut stroke.preview, previous, point, preview_color);
             stroke.points.push(point);
             changed = true;
         }
@@ -1890,7 +1898,7 @@ impl WebCanvas {
                 && let Some(target) = stroke.layer.and_then(|layer| frame.layer(layer))
             {
                 stroke.restored = target
-                    .with_restored(&restore_points(frame, &stroke.points), stroke.diameter)
+                    .with_restored(&restore_runs(frame, &stroke.points))
                     .map_err(js_error)?;
             }
         }
@@ -1918,7 +1926,6 @@ impl WebCanvas {
                 page,
                 revision,
                 layer: stroke.layer.map(format_layer_id),
-                diameter: stroke.diameter,
                 color: stroke.color,
                 points: stroke.points.clone(),
             },
@@ -1926,13 +1933,11 @@ impl WebCanvas {
                 page,
                 revision,
                 layer: format_layer_id(stroke.layer.expect("erase target validated")),
-                diameter: stroke.diameter,
                 points: stroke.points.clone(),
             },
             StrokeKind::Inpaint => StrokeCommitDto::Inpaint {
                 page,
                 revision,
-                diameter: stroke.diameter,
                 points: stroke.points.clone(),
             },
         };
@@ -2072,44 +2077,40 @@ fn page_clip(camera: Camera, page: (u32, u32), viewport: PhysicalSize) -> [u32; 
 }
 
 /// Page points as the layout coordinates that layers are placed in.
-fn restore_points(frame: &PreparedFrame, points: &[Point]) -> Vec<(f64, f64)> {
+fn restore_runs(frame: &PreparedFrame, points: &[BrushPoint]) -> Vec<BrushRun> {
     let origin = frame.origin();
-    points
-        .iter()
-        .map(|point| (point.x + f64::from(origin.0), point.y + f64::from(origin.1)))
-        .collect()
+    brush_runs(points.iter().map(|point| {
+        (
+            (point.x + f64::from(origin.0), point.y + f64::from(origin.1)),
+            point.diameter,
+        )
+    }))
 }
 
-fn draw_dot(scene: &mut Scene, point: Point, diameter: f32, color: [u8; 4]) {
+fn draw_dot(scene: &mut Scene, at: BrushPoint, color: [u8; 4]) {
     let color = Color::from_rgba8(color[0], color[1], color[2], color[3]);
     scene.fill(
         Fill::NonZero,
         Affine::IDENTITY,
         color,
         None,
-        &Circle::new((point.x, point.y), f64::from(diameter) * 0.5),
+        &Circle::new((at.x, at.y), f64::from(at.diameter) * 0.5),
     );
 }
 
-fn draw_segment(scene: &mut Scene, from: Point, to: Point, diameter: f32, color: [u8; 4]) {
-    let color = Color::from_rgba8(color[0], color[1], color[2], color[3]);
+/// A round-capped segment with the diameter of the point it ends at.
+fn draw_segment(scene: &mut Scene, from: BrushPoint, to: BrushPoint, color: [u8; 4]) {
     let mut path = BezPath::new();
     path.move_to((from.x, from.y));
     path.line_to((to.x, to.y));
     scene.stroke(
-        &Stroke::new(f64::from(diameter)),
+        &Stroke::new(f64::from(to.diameter)),
         Affine::IDENTITY,
-        color,
+        Color::from_rgba8(color[0], color[1], color[2], color[3]),
         None,
         &path,
     );
-    scene.fill(
-        Fill::NonZero,
-        Affine::IDENTITY,
-        color,
-        None,
-        &Circle::new((to.x, to.y), f64::from(diameter) * 0.5),
-    );
+    draw_dot(scene, to, color);
 }
 
 fn frame_transform(original: ElementFrame, preview: ElementFrame) -> Affine {

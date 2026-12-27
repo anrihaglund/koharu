@@ -46,6 +46,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - Page switching: prefetch (`Desktop::prepare_page`) has its own request counter so it can't cancel the shown page. Frame cache cap 768 MiB.
 - Start screen rename/copy close the open project first (its file is locked); copies keep the document id.
 - Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup.
+- Brush size can change mid-stroke: every point carries a diameter (`BrushPoint`), and a segment has its end point's. Preview (`koharu-canvas`) and commits must agree; the text eraser splits a stroke into one `EraseStroke` per size (`brush_runs`).
 - OCR Brush (`o`, `add_ocr_brush`): the stroke becomes a page mask; a user-owned OCR box is fitted around it, then OCR + translation (never detection) read only painted pixels (`ocr_mask`) and inpainting cleans only those.
 - Inspector: Bold/Italic/Direction apply to all selected texts. Border width 0 is off; picking a colour or texture sets `DEFAULT_BORDER_WIDTH` (0.5, mirrored in `Project::set_text_fill`). Favourite fonts are in `TypesettingConfig` but not in Settings pickers (autosave would clobber them). Recent colours live in the `meta` table (not undoable).
 - Sizing: point text ignores its frame (resizing stores an explicit size); paragraph text auto-fits up to `FIT_CEILING`. Setting a size manually must also flip `auto_fit`.

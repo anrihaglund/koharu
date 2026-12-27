@@ -19,7 +19,7 @@ use specta::Type;
 use tokio::sync::Mutex;
 
 use super::{
-    canvas::Point,
+    canvas::{BrushPoint, Point, check_stroke},
     editing::{GeometryUpdate, TypographyUpdate},
 };
 
@@ -983,13 +983,14 @@ impl Project {
         self.commit(patch).await
     }
 
-    /// Cuts a stroke out of one text layer's glyphs and border, or puts it back,
-    /// leaving the page image and every other layer alone. One commit, so one
-    /// undo step; `None` when there was nothing to restore.
+    /// Cuts a stroke (one [`EraseStroke`] per brush size) out of one text
+    /// layer's glyphs and border, or puts it back, leaving the page image and
+    /// every other layer alone. One commit, so one undo step; `None` when there
+    /// was nothing to restore.
     pub(crate) async fn erase_text(
         &mut self,
         layer: EntityId,
-        stroke: EraseStroke,
+        strokes: Vec<EraseStroke>,
     ) -> Result<Option<Commit>> {
         let snapshot = self.snapshot();
         Self::text_content(&snapshot, layer)?;
@@ -1014,7 +1015,11 @@ impl Project {
             .get(TEXT_ERASE_EXTENSION)
             .and_then(|value| TextErasure::parse(value))
             .unwrap_or_default();
-        if !erasure.push(stroke)? {
+        let mut changed = false;
+        for stroke in strokes {
+            changed |= erasure.push(stroke)?;
+        }
+        if !changed {
             return Ok(None);
         }
         // A pipeline's writing direction is only a hint; see `set_text_warp`.
@@ -1335,23 +1340,14 @@ impl Project {
         layer: Option<EntityId>,
         mode: RasterStrokeMode,
         color: [u8; 4],
-        diameter: f32,
-        points: Vec<ScenePoint>,
+        points: Vec<BrushPoint>,
     ) -> Result<(Commit, EntityId)> {
-        if !diameter.is_finite() || diameter <= 0.0 || points.is_empty() {
-            bail!("a raster stroke requires a positive diameter and at least one point");
-        }
-        if points
-            .iter()
-            .any(|point| !point.x.is_finite() || !point.y.is_finite())
-        {
-            bail!("raster stroke points must be finite");
-        }
+        check_stroke(&points, "a raster stroke")?;
         if layer.is_none() && mode == RasterStrokeMode::Erase {
             bail!("eraser requires a raster layer target");
         }
         self.edit_raster(page, layer, move |image| {
-            rasterize_stroke(image, mode, color, diameter, &points);
+            rasterize_stroke(image, mode, color, &points);
         })
         .await
     }
@@ -1913,15 +1909,16 @@ fn rasterize_stroke(
     image: &mut RgbaImage,
     mode: RasterStrokeMode,
     color: [u8; 4],
-    diameter: f32,
-    points: &[ScenePoint],
+    points: &[BrushPoint],
 ) {
-    let radius = f64::from(diameter) * 0.5;
+    // The first point is a dot; every segment has its end point's diameter.
     for (start, end) in points
-        .iter()
-        .zip(points.iter().skip(1))
-        .chain(points.last().map(|point| (point, point)))
+        .first()
+        .map(|point| (point, point))
+        .into_iter()
+        .chain(points.iter().zip(points.iter().skip(1)))
     {
+        let radius = f64::from(end.diameter) * 0.5;
         let left = (start.x.min(end.x) - radius - 0.5).floor().max(0.0) as u32;
         let top = (start.y.min(end.y) - radius - 0.5).floor().max(0.0) as u32;
         let right = (start.x.max(end.x) + radius + 0.5)
@@ -2363,14 +2360,21 @@ mod tests {
     fn raster_strokes_are_continuous_and_erasable() {
         let mut image = RgbaImage::new(32, 16);
         let points = [
-            ScenePoint { x: 4.0, y: 8.0 },
-            ScenePoint { x: 28.0, y: 8.0 },
+            BrushPoint {
+                x: 4.0,
+                y: 8.0,
+                diameter: 5.0,
+            },
+            BrushPoint {
+                x: 28.0,
+                y: 8.0,
+                diameter: 5.0,
+            },
         ];
         rasterize_stroke(
             &mut image,
             RasterStrokeMode::Paint,
             [210, 40, 20, 255],
-            5.0,
             &points,
         );
         for x in 4..28 {
@@ -2381,8 +2385,11 @@ mod tests {
             &mut image,
             RasterStrokeMode::Erase,
             [0, 0, 0, 0],
-            5.0,
-            &[ScenePoint { x: 16.0, y: 8.0 }],
+            &[BrushPoint {
+                x: 16.0,
+                y: 8.0,
+                diameter: 5.0,
+            }],
         );
         assert_eq!(image.get_pixel(16, 8)[3], 0);
         assert_eq!(image.get_pixel(4, 8)[3], 255);
@@ -2392,8 +2399,11 @@ mod tests {
             &mut white,
             RasterStrokeMode::Paint,
             [255, 255, 255, 255],
-            3.0,
-            &[ScenePoint { x: 2.0, y: 2.0 }],
+            &[BrushPoint {
+                x: 2.0,
+                y: 2.0,
+                diameter: 3.0,
+            }],
         );
         assert_eq!(white.get_pixel(2, 2).0, [255, 255, 255, 255]);
     }

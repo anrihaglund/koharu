@@ -342,16 +342,37 @@ describe('canvas interaction adapter', () => {
     expect(canvas.beginStroke).toHaveBeenCalledWith({
       kind: 'paint',
       layer: null,
-      point: { x: 20, y: 20 },
-      diameter: 48,
+      point: { x: 20, y: 20, diameter: 48 },
       color: [255, 255, 255, 255],
     })
-    expect(canvas.extendStroke).toHaveBeenCalledWith(expect.arrayContaining([{ x: 45, y: 45 }]))
+    expect(canvas.extendStroke).toHaveBeenCalledWith(
+      expect.arrayContaining([{ x: 45, y: 45, diameter: 48 }]),
+    )
     expect(canvas.finishStroke).toHaveBeenCalledOnce()
-    expect(commit).toHaveBeenCalledWith(1, null, expect.arrayContaining([{ x: 45, y: 45 }]), {
-      diameter: 48,
-      color: [255, 255, 255, 255],
-    })
+    expect(commit).toHaveBeenCalledWith(
+      1,
+      null,
+      expect.arrayContaining([{ x: 45, y: 45, diameter: 48 }]),
+      [255, 255, 255, 255],
+    )
+  })
+
+  it('resizes the brush within a stroke, without waiting for the pointer to move', async () => {
+    installProject()
+    useKoharuStore.setState({ tool: 'draw', brush: { diameter: 48, color: '#FFFFFF' } })
+    const commit = vi
+      .spyOn(commands, 'commitPaint')
+      .mockResolvedValue({ revision: 2, layer: 'paint' })
+    const surface = renderWorkspace()
+
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 7, clientX: 30, clientY: 40 })
+    fireEvent.wheel(surface, { clientX: 30, clientY: 40, deltaY: -4, shiftKey: true })
+    act(() => animationFrames.forEach((frame) => frame(0)))
+    expect(canvas.extendStroke).toHaveBeenCalledWith([{ x: 20, y: 20, diameter: 52 }])
+    fireEvent.pointerUp(surface, { pointerId: 7, clientX: 55, clientY: 65 })
+
+    await waitFor(() => expect(commit).toHaveBeenCalledOnce())
+    expect(commit.mock.calls[0][2].map((point) => point.diameter)).toEqual([48, 52, 52])
   })
 
   it.each([
@@ -690,10 +711,13 @@ describe('canvas interaction adapter', () => {
     expect(canvas.beginStroke).toHaveBeenCalledWith({
       kind: 'erase',
       layer: 'paint',
-      point: { x: 20, y: 20 },
-      diameter: 48,
+      point: { x: 20, y: 20, diameter: 48 },
     })
-    expect(commit).toHaveBeenCalledWith(1, 'paint', expect.arrayContaining([{ x: 20, y: 20 }]), 48)
+    expect(commit).toHaveBeenCalledWith(
+      1,
+      'paint',
+      expect.arrayContaining([{ x: 20, y: 20, diameter: 48 }]),
+    )
   })
 
   it.each([
@@ -746,14 +770,12 @@ describe('canvas interaction adapter', () => {
     expect(canvas.beginStroke).toHaveBeenCalledWith({
       kind,
       layer: 'element',
-      point: { x: 20, y: 20 },
-      diameter: 48,
+      point: { x: 20, y: 20, diameter: 48 },
     })
     expect(erase).toHaveBeenCalledWith(
       1,
       'element',
-      expect.arrayContaining([{ x: 20, y: 20 }]),
-      48,
+      expect.arrayContaining([{ x: 20, y: 20, diameter: 48 }]),
       restore,
     )
     expect(raster).not.toHaveBeenCalled()
@@ -794,10 +816,9 @@ describe('canvas interaction adapter', () => {
     expect(canvas.beginStroke).toHaveBeenCalledWith({
       kind: 'inpaint',
       layer: null,
-      point: { x: 20, y: 20 },
-      diameter: 48,
+      point: { x: 20, y: 20, diameter: 48 },
     })
-    expect(commit).toHaveBeenCalledWith(1, expect.arrayContaining([{ x: 20, y: 20 }]), 48)
+    expect(commit).toHaveBeenCalledWith(1, expect.arrayContaining([{ x: 20, y: 20, diameter: 48 }]))
   })
 
   it('creates a text box only by dragging, never by clicking', async () => {
@@ -841,10 +862,12 @@ describe('canvas interaction adapter', () => {
     expect(canvas.beginStroke).toHaveBeenCalledWith({
       kind: 'inpaint',
       layer: null,
-      point: { x: 30, y: 30 },
-      diameter: 48,
+      point: { x: 30, y: 30, diameter: 48 },
     })
-    expect(process).toHaveBeenCalledWith(1, expect.arrayContaining([{ x: 30, y: 30 }]), 48)
+    expect(process).toHaveBeenCalledWith(
+      1,
+      expect.arrayContaining([{ x: 30, y: 30, diameter: 48 }]),
+    )
     expect(commit).not.toHaveBeenCalled()
   })
 

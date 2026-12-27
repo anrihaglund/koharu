@@ -16,12 +16,13 @@ pub use frame::{Frame, Layer, RasterImage, RasterTile};
 #[cfg(feature = "native")]
 pub use native::{DownsampleFilter, Raster, RasterOptions, Rasterizer};
 pub use prepared::{
-    Bounds, FillRule, LayerId, LayerKind, PREPARED_FRAME_MANIFEST_VERSION,
+    Bounds, BrushRun, FillRule, LayerId, LayerKind, PREPARED_FRAME_MANIFEST_VERSION,
     PREPARED_IMAGE_FILL_MAX_SIDE, PREPARED_RASTER_TILE_DIMENSION, PREPARED_RESOURCE_FORMAT_VERSION,
     PathElement, Point, PreparedContent, PreparedElementFrame, PreparedErase, PreparedEraseStroke,
     PreparedFrame, PreparedFrameBundle, PreparedFrameManifest, PreparedGlyph, PreparedGlyphRun,
     PreparedImageFill, PreparedLayer, PreparedPath, PreparedRaster, PreparedRasterTile,
     PreparedResource, PreparedResourceKind, PreparedResourcePacket, PreparedResourceRef,
     PreparedResourceStore, PreparedScene, PreparedSceneCommand, Presentation, ResourceId, Revision,
+    brush_runs,
 };
 pub use warp::PreparedWarp;
