@@ -1,6 +1,6 @@
 # Koharu fork — handoff
 
-Windows-only Tauri (CEF) desktop app for translating manga pages, forked from [koharu-rs/koharu](https://github.com/koharu-rs/koharu) `0.83.5`, maintained at https://github.com/anrihaglund/koharu. The root README, LICENSE and CONTRIBUTORS files were deleted on purpose. Read `AGENTS.md` too.
+Windows-only Tauri (CEF) desktop app for translating manga pages, forked from [koharu-rs/koharu](https://github.com/koharu-rs/koharu) `0.83.5`, maintained at https://github.com/anrihaglund/koharu. The root LICENSE and CONTRIBUTORS files were deleted on purpose; keep `README.md` short (build and first use). Read `AGENTS.md` too.
 
 ## Hard constraints
 
