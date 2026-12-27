@@ -33,7 +33,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 ### Models and translation
 - Only `koharu-layout-highres`, `hayai-ocr` and LaMa. Translation only through an OpenAI-compatible server (default `http://127.0.0.1:1337/v1`, no model, reasoning/vision off), configured on the Pipeline settings page. Removed saved models/providers fall back to defaults.
 - Japanese to English only (`Language`). RTL shaping and non-Latin font fallbacks remain.
-- Layout: port of upstream 0.92 (`mayocream/koharu-layout-highres` @ `68077eb09401a46e548190ff2786bd405113ea8b`) without `measure.rs`/`rooms.rs`; typography comes from `infer_typography`. The detection stage maps it to the single Text group (onomatopoeia is region-only).
+- Layout: port of upstream 0.92 (`mayocream/koharu-layout-highres` @ `68077eb09401a46e548190ff2786bd405113ea8b`) without `measure.rs`/`rooms.rs`; typography comes from `infer_typography`. The detection stage maps it to the single Text group. Options mirror upstream's without style detection: `onomatopoeia` (off drops SFX except in a drawn region), `dilation` (unset adds none, unlike upstream's 3 px) and the text/onomatopoeia thresholds, all always visible.
 - OCR: `hayai-ocr-v2.7-supernova` @ `b00317ed69fccee5f787187d913fcf8a96f37f65`.
 - Translation retries transient HTTP errors, reads the first JSON object in a reply, asks once more on unusable or blank answers, and keeps the source text if a page fails.
 
@@ -41,6 +41,9 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - File-only menu bar (project open only; the start screen has a gear). Undo/redo/select-all/delete are keyboard-only. Scope defaults to `project` (also in `tests/setup.ts`).
 - Shortcuts: `ShortcutsConfig` (`[shortcuts]` in `~/.koharu/config.toml`). Alt+wheel pans, Shift+wheel sizes brushes (Rust defaults and `defaultGestures` stay in step). Settings lists only Tools and Toggles and asks before stealing a key; the rest is `config.toml`-only on purpose.
 - Layers: only text layers expand; no eye/lock icons (Q/W), opacity or reorder controls (`moveLayer` stays in the backend). All but the original artwork are deletable.
+- Stop cancels stage tasks at once (`execution.rs` runs them in a `JoinSet`; `StopToken::cancelled`), never a commit. Work already on a rayon thread finishes unused.
+- The runtime downloads after the window is up (`start_runtime` in `koharu-app`), so torch is not loaded at startup: load models on `koharu_ml::ready`, never a `device()` kept from before (ROCm's index is probed during start). A dropped download reports itself finished.
+- `ActivityCenter` sits in `KoharuApp` (all views).
 - Detection skips a page/scope only while text is `RecognizedFrom` one of its text regions; `delete_layers` removes orphaned regions.
 - Page rail: arrows only on the highlighted page; double-click "Edit page" is the only rename/delete route (no confirmation). `PageItem` height must equal `pageRowHeight` (72 px, 2 px gaps).
 - Page switching: prefetch (`Desktop::prepare_page`) has its own request counter so it can't cancel the shown page. Frame cache cap 768 MiB.
