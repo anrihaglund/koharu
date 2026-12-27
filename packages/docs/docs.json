@@ -32,8 +32,8 @@
           ],
           "primary": {
             "type": "button",
-            "label": "Download Koharu",
-            "href": "https://github.com/anrihaglund/koharu/releases/latest"
+            "label": "Install Koharu",
+            "href": "/en/installation"
           }
         },
         "footer": {
@@ -64,10 +64,6 @@
                 {
                   "label": "GitHub",
                   "href": "https://github.com/anrihaglund/koharu"
-                },
-                {
-                  "label": "Releases",
-                  "href": "https://github.com/anrihaglund/koharu/releases"
                 },
                 {
                   "label": "Contribute",
