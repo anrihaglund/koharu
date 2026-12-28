@@ -10,7 +10,7 @@ In the repository folder, in PowerShell:
 powershell -ExecutionPolicy Bypass -File .\deps.ps1
 ```
 
-This installs or updates everything needed to build. It asks for administrator rights; allow roughly 40 GB of disk space for the tools and a full build. Then open a **new** terminal, close Koharu if it is running, and run:
+This installs or updates everything needed to build. It asks for administrator rights; allow roughly 40 GB of disk space for the tools and a full build. Then open a **new** terminal and run:
 
 ```powershell
 .\test.bat
@@ -23,12 +23,6 @@ This runs all the checks and builds `target\release\koharu.exe`. It can rewrite 
 | `quick` | Skips the audits and the release build |
 | `prune` | After a fully passing run, deletes what it did not use from `target\` |
 | `nopause` | Does not wait for a key at the end |
-
-To build the installer (in `target\release\bundle\nsis`):
-
-```powershell
-cargo tauri build --bundles nsis
-```
 
 ## Use
 
