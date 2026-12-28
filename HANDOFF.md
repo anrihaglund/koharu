@@ -100,11 +100,11 @@ Rust 1.97 (Ubuntu `rustc-1.97`, `cargo-1.97`, `libstd-rust-1.97-dev-wasm32`, or 
 
 - Never run bare `cargo update` (`hf-hub` tracks git `main`, locked at `90ecc8b4`). Use `cargo update -p <name>` and `bun update --recursive`, then read the `Cargo.lock` diff.
 - All Tauri crates move as one alpha set (now `tauri` alpha.7, `tauri-runtime-cef` alpha.8), resolving `windows` 0.62.2; the fork's own code uses 0.101.
-- Held: `specta`/`specta-typescript` (follow the `tauri-specta` fork tag), `tokenizers` 1.0.1 (needs `icu_normalizer ~2.3`; retry next release), `smallvec` 2.0 (major).
-- `bindgen` 0.73.2 must resolve to `syn 3` (`test.bat` pin-syn).
+- Held: `specta`/`specta-typescript` (follow the `tauri-specta` fork tag), `tokenizers` 1.0.1 (its `tk-encode` needs `icu_normalizer ~2.3`; retry next release), `smallvec` 2.0 (major).
+- `bindgen` 0.73.2 must resolve to `syn 3` (`test.bat` pin-syn). `cargo update -p` can move it, `cssparser-macros` and others back to an older version of a dependency; restore those lock lines.
 - `zip` 9 `name()` returns a `Result`; `postcard` has default features off.
 - Dropping a dependency's last use: remove it from the manifests and lock (`cargo machete`).
-- Advisories: `bun audit --prod` is clean; `cargo audit` shows 7 "unmaintained" notices with no fix; dev-only npm ones are blocked by `mint`/`nodemon` ranges. `sharp` is pinned through `overrides`.
+- Advisories: `bun audit --prod` is clean; `cargo audit` shows 7 "unmaintained" notices with no fix. `.cargo/audit.toml` ignores RUSTSEC-2026-0724 (fixed in `zbus` 5.19.1, which the database doesn't list yet; Linux-only here). Remove the file once it does. Dev-only npm advisories are blocked by `mint`/`nodemon` ranges. `sharp` is pinned through `overrides`.
 - After a bump: `bun run test`, `tsc`, `lint`, storage/scene tests, translator check, pin checks.
 
 ## CI and release
@@ -124,4 +124,4 @@ cargo build --bin koharu
 cargo tauri build --bundles nsis                     # installer
 ```
 
-`test.bat` (Windows) is the full check; it rewrites files (`cargo fmt`, `oxfmt` on `koharu`/`bridge`, `protocol.ts`) and never commits. `quick` skips audits and the release build, `nopause` the final pause. `prune` (`scripts/prune-target.ts`) removes from `target\` what a fully passing run did not use, instead of `cargo clean`; build steps must use `call :cargo` to be recorded. Preview: `bun scripts/prune-target.ts prune --dry-run`.
+`test.bat` (Windows) is the full check; it rewrites files (`cargo fmt`, `oxfmt` on `koharu`/`bridge`, `protocol.ts`) and never commits. `quick` skips audits and the release build, `nopause` the final pause. `prune` (`scripts/prune-target.ts`) removes from `target\` what a fully passing run did not use, instead of `cargo clean`; build steps must use `call :cargo` to be recorded, and must not reach Cargo through `bun run --filter`, which moves its log to stdout (screen flooded, nothing recorded); use `bun run --cwd`. Preview: `bun scripts/prune-target.ts prune --dry-run`.

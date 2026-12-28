@@ -114,6 +114,7 @@ popd
 rem ---- 6. slow checks (skipped with "quick") --------------------------------
 rem bun run build is cargo tauri build --no-bundle: it builds the wasm canvas
 rem bridge, the static frontend and the release exe, as the Build workflow does.
+rem Its beforeBuildCommand uses "bun run --cwd", not "--filter": see prune-target.ts.
 if defined FULL (
     call :run audit-web bun audit --prod
     cargo audit --version >nul 2>&1

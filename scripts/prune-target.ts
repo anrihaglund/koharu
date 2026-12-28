@@ -9,6 +9,9 @@
 // too. Only profile folders with such a line are touched (a `quick` run leaves
 // target\release alone), and files at the top of a profile folder (the app) are never
 // deleted. Handles both of Cargo's layouts (the new one is the only one from 1.100).
+//
+// Only Cargo's stderr is read. A recorded command must not start Cargo through
+// `bun run --filter`, which re-prints a script's stderr on stdout.
 import {
   appendFileSync,
   existsSync,
