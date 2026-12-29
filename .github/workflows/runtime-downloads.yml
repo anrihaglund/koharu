@@ -21,24 +21,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           title="Runtime downloads unavailable"
-          packages=crates/koharu-runtime/src/runtime/packages
           : > failures.txt
 
-          # The native torch archive that koharu-runtime downloads on first run.
-          # Tag and repository are read from the source so they cannot drift.
-          for name in torch; do
-            file="$packages/$name.rs"
-            tag=$(sed -nE 's/^const RELEASE: &str = "([^"]+)";/\1/p' "$file")
-            repo=$(grep -oE 'github\.com/[^/]+/[^/]+/releases/download' "$file" | head -1 \
-              | sed -E 's#github\.com/(.*)/releases/download#\1#')
-            if [ -z "$tag" ] || [ -z "$repo" ]; then
-              echo "- Could not read the $name release from $file; update this workflow." >> failures.txt
+          # The libtorch and shim archives that koharu-runtime downloads on first
+          # run. The tags are read from the source so they cannot drift.
+          pins=crates/koharu-torch-sys/src/lib.rs
+          for name in SHIM LIBTORCH; do
+            tag=$(sed -nE "s/^pub const $name: &str = \"([^\"]+)\";/\1/p" "$pins")
+            if [ -z "$tag" ]; then
+              echo "- Could not read \`$name\` from $pins; update this workflow." >> failures.txt
               continue
             fi
-            count=$(gh api "repos/$repo/releases/tags/$tag" --jq '.assets | length' 2>/dev/null || echo missing)
-            if [ "$count" = "missing" ] || [ "$count" = "0" ]; then
-              echo "- Release \`$tag\` of \`$repo\` (torch runtime) is missing or has no assets." >> failures.txt
-            fi
+            for variant in cpu cuda hip; do
+              asset="x86_64-pc-windows-msvc-$variant.tar.gz"
+              code=$(curl -sIL -o /dev/null -w '%{http_code}' \
+                "https://github.com/koharu-rs/torch/releases/download/$tag/$asset" || true)
+              if [ "$code" != "200" ]; then
+                echo "- \`$asset\` of koharu-rs/torch \`$tag\` returned HTTP $code." >> failures.txt
+              fi
+            done
           done
 
           # Hugging Face models and the font dataset, pinned by revision.
