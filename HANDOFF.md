@@ -51,6 +51,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - Detected regions (bubbles, text) are never drawn on the canvas, not even for the selected text fitted to one: visual clutter.
 - Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup.
 - Brush size can change mid-stroke: every point carries a diameter (`BrushPoint`), and a segment has its end point's. Preview (`koharu-canvas`) and commits must agree; the text eraser splits a stroke into one `EraseStroke` per size (`brush_runs`).
+- Stroke previews are a mask (`koharu-rasterizer/src/brush.rs`) that only rasterizes new points, so long strokes don't lag: don't draw them as Vello paths. Only the text Brush (restore) still redraws its layer from the whole stroke.
 - OCR Brush (`o`, `add_ocr_brush`): the stroke becomes a page mask; a user-owned OCR box is fitted around it, then OCR + translation (never detection) read only painted pixels (`ocr_mask`) and inpainting cleans only those.
 - Inspector: Bold/Italic/Direction apply to all selected texts. Border width 0 is off; picking a colour or texture sets `DEFAULT_BORDER_WIDTH` (0.5, mirrored in `Project::set_text_fill`). Favourite fonts are in `TypesettingConfig` but not in Settings pickers (autosave would clobber them). Recent colours live in the `meta` table (not undoable).
 - Sizing: point text ignores its frame (resizing stores an explicit size); paragraph text auto-fits up to `FIT_CEILING`. Setting a size manually must also flip `auto_fit`.
@@ -120,7 +121,7 @@ Default to the smallest relevant check (AGENTS.md).
 
 ```bash
 bun run test && bun x tsc --noEmit && bun run lint   # in packages/koharu
-cargo test --workspace --lib                         # expect only the LNK4098 warning
+cargo test --workspace --tests                       # as CI; expect only the LNK4098 warning
 cargo build --bin koharu
 cargo tauri build --bundles nsis                     # installer
 ```

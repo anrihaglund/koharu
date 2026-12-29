@@ -11,16 +11,16 @@ use std::{
 use futures_channel::oneshot;
 use js_sys::{Array, Function, Uint8Array};
 use koharu_rasterizer::{
-    BrushRun, CompositionCommand, Frame as PreparedFrame, GpuCompositor, Layer, LayerId, LayerKind,
-    PreparedContent, PreparedFrameManifest, PreparedRasterTile, PreparedResource,
-    PreparedResourcePacket, PreparedResourceStore, PreparedWarp, Presentation, RasterDraw,
-    ResourceId, Revision, brush_runs,
+    BrushRun, BrushSample, BrushView, CompositionCommand, Frame as PreparedFrame, GpuCompositor,
+    Layer, LayerId, LayerKind, PreparedContent, PreparedFrameManifest, PreparedRasterTile,
+    PreparedResource, PreparedResourcePacket, PreparedResourceStore, PreparedWarp, Presentation,
+    RasterDraw, ResourceId, Revision, brush_runs,
 };
 use serde::{Deserialize, Serialize};
 use vello::{
     AaSupport, RendererOptions, Scene,
-    kurbo::{Affine, BezPath, Circle, Rect, Stroke},
-    peniko::{BlendMode, Color, Compose, Fill, Mix},
+    kurbo::{Affine, Rect},
+    peniko::Fill,
     wgpu,
 };
 use wasm_bindgen::{JsCast as _, prelude::*};
@@ -266,13 +266,14 @@ enum StrokeKind {
 }
 
 struct StrokeEdit {
+    /// Tells the compositor's brush mask one stroke from the next.
+    serial: u64,
     page: LayerId,
     revision: Revision,
     kind: StrokeKind,
     layer: Option<LayerId>,
     color: [u8; 4],
     points: Vec<BrushPoint>,
-    preview: Scene,
     restored: Option<Layer>,
     pending: bool,
 }
@@ -374,7 +375,6 @@ impl CanvasRenderer {
     fn render(
         &mut self,
         commands: &[CompositionCommand],
-        erase_mask: Option<&Scene>,
         background: [u8; 4],
         clip: [u32; 4],
     ) -> Result<(), JsValue> {
@@ -389,7 +389,6 @@ impl CanvasRenderer {
                 &self.target.view,
                 (self.target.requested.width, self.target.requested.height),
                 commands,
-                erase_mask,
                 background,
                 clip,
             )
@@ -541,6 +540,7 @@ struct CanvasState {
     transform: Option<TransformEdit>,
     warp: Option<WarpEdit>,
     stroke: Option<StrokeEdit>,
+    strokes: u64,
     dirty: bool,
     generation: u64,
 }
@@ -563,6 +563,7 @@ impl CanvasState {
             transform: None,
             warp: None,
             stroke: None,
+            strokes: 0,
             dirty: true,
             generation: 0,
         }
@@ -848,10 +849,10 @@ impl CanvasState {
     fn render(&mut self) -> Result<(u64, bool), JsValue> {
         self.gpu.poll_sample();
         if self.dirty {
+            self.paint_brush();
             let composition = self.composition();
             self.gpu.render(
                 &composition.commands,
-                composition.erase_mask.as_ref(),
                 self.workspace_color,
                 composition.clip,
             )?;
@@ -863,11 +864,44 @@ impl CanvasState {
         Ok((self.generation, self.gpu.sample.is_some()))
     }
 
+    /// Every stroke but the text Brush's, which redraws the layer instead, is shown through
+    /// the compositor's brush mask.
+    fn paint_brush(&mut self) {
+        let (Some(frame), Some(stroke)) = (
+            self.frame.as_ref(),
+            self.stroke
+                .as_ref()
+                .filter(|stroke| stroke.kind != StrokeKind::Restore),
+        ) else {
+            return;
+        };
+        let color = match stroke.kind {
+            StrokeKind::Paint => [stroke.color[0], stroke.color[1], stroke.color[2]],
+            StrokeKind::Inpaint => [168, 85, 247],
+            StrokeKind::Erase | StrokeKind::Restore => [0, 0, 0],
+        };
+        self.gpu.compositor.paint_brush(
+            &self.gpu.device,
+            &self.gpu.queue,
+            (self.size.width, self.size.height),
+            BrushView {
+                stroke: stroke.serial,
+                camera: self.camera.affine(),
+                page: frame.size(),
+                color,
+            },
+            stroke.points.iter().map(|point| BrushSample {
+                x: point.x,
+                y: point.y,
+                diameter: point.diameter,
+            }),
+        );
+    }
+
     fn composition(&self) -> Composition {
         let Some(frame) = self.frame.as_ref() else {
             return Composition {
                 commands: Vec::new(),
-                erase_mask: None,
                 clip: [0, 0, self.size.width, self.size.height],
             };
         };
@@ -935,59 +969,33 @@ impl CanvasState {
                     }));
                 }
             } else {
-                // A text layer being erased is isolated, so the stroke cuts only it.
-                let erasing = erase.filter(|edit| edit.layer == Some(layer.id()));
-                if erasing.is_some() {
-                    vectors.push_layer(
-                        Fill::NonZero,
-                        Mix::Normal,
-                        1.0,
-                        Affine::IDENTITY,
-                        &page_rect,
+                // A text layer being erased is a batch of its own, so the stroke cuts only it.
+                let erasing = erase.is_some_and(|edit| edit.layer == Some(layer.id()));
+                if erasing {
+                    flush_vectors(
+                        &mut commands,
+                        &mut vectors,
+                        &mut vectors_pending,
+                        camera,
+                        page_rect,
+                        viewport_rect,
                     );
                 }
                 layer.append_vector_with_presentation(&mut vectors, Some(transform), presentation);
-                if let Some(edit) = erasing {
-                    vectors.push_layer(
-                        Fill::NonZero,
-                        BlendMode::new(Mix::Normal, Compose::DestOut),
-                        1.0,
-                        Affine::IDENTITY,
-                        &page_rect,
-                    );
-                    vectors.append(&edit.preview, None);
-                    vectors.pop_layer();
-                    vectors.pop_layer();
-                }
                 vectors_pending |= presentation.visible
                     && presentation.opacity.is_finite()
                     && presentation.opacity > 0.0;
+                if erasing && vectors_pending {
+                    let page = std::mem::replace(&mut vectors, Scene::new());
+                    commands.push(CompositionCommand::ErasedVector(Box::new(viewport_scene(
+                        &page,
+                        camera,
+                        page_rect,
+                        viewport_rect,
+                    ))));
+                    vectors_pending = false;
+                }
             }
-        }
-        if let Some(stroke) = self
-            .stroke
-            .as_ref()
-            .filter(|stroke| !matches!(stroke.kind, StrokeKind::Erase | StrokeKind::Restore))
-        {
-            let opacity = match stroke.kind {
-                StrokeKind::Paint => f32::from(stroke.color[3]) / 255.0,
-                StrokeKind::Inpaint => 116.0 / 255.0,
-                StrokeKind::Erase | StrokeKind::Restore => 1.0,
-            };
-            if opacity < 1.0 {
-                vectors.push_layer(
-                    Fill::NonZero,
-                    Mix::Normal,
-                    opacity,
-                    Affine::IDENTITY,
-                    &page_rect,
-                );
-            }
-            vectors.append(&stroke.preview, None);
-            if opacity < 1.0 {
-                vectors.pop_layer();
-            }
-            vectors_pending = true;
         }
         flush_vectors(
             &mut commands,
@@ -997,17 +1005,15 @@ impl CanvasState {
             page_rect,
             viewport_rect,
         );
+        if let Some(opacity) = self.stroke.as_ref().and_then(|stroke| match stroke.kind {
+            StrokeKind::Paint => Some(f32::from(stroke.color[3]) / 255.0),
+            StrokeKind::Inpaint => Some(116.0 / 255.0),
+            StrokeKind::Erase | StrokeKind::Restore => None,
+        }) {
+            commands.push(CompositionCommand::Brush { opacity });
+        }
         Composition {
             commands,
-            // Raster erasing masks the tiles; text is already cut in its own layer above.
-            erase_mask: erase
-                .filter(|stroke| {
-                    stroke
-                        .layer
-                        .and_then(|layer| frame.layer(layer))
-                        .is_some_and(|layer| layer.raster_image().is_some())
-                })
-                .map(|stroke| viewport_scene(&stroke.preview, camera, page_rect, viewport_rect)),
             clip: page_clip(self.camera, page_size, self.size),
         }
     }
@@ -1061,7 +1067,6 @@ async fn decode_encoded_raster(
 
 struct Composition {
     commands: Vec<CompositionCommand>,
-    erase_mask: Option<Scene>,
     clip: [u32; 4],
 }
 
@@ -1775,6 +1780,8 @@ impl WebCanvas {
         {
             browser.canvas.dirty = true;
         }
+        browser.canvas.strokes = browser.canvas.strokes.wrapping_add(1);
+        let serial = browser.canvas.strokes;
         let frame = browser
             .canvas
             .frame
@@ -1822,21 +1829,14 @@ impl WebCanvas {
                 .map_err(js_error)?,
             _ => None,
         };
-        let preview_color = match kind {
-            StrokeKind::Erase | StrokeKind::Restore => [0, 0, 0, 255],
-            StrokeKind::Inpaint => [168, 85, 247, 255],
-            StrokeKind::Paint => [color[0], color[1], color[2], 255],
-        };
-        let mut preview = Scene::new();
-        draw_dot(&mut preview, point, preview_color);
         browser.canvas.stroke = Some(StrokeEdit {
+            serial,
             page: frame.page(),
             revision: frame.revision(),
             kind,
             layer,
             color,
             points: vec![point],
-            preview,
             restored,
             pending: false,
         });
@@ -1882,12 +1882,6 @@ impl WebCanvas {
             {
                 continue;
             }
-            let preview_color = match stroke.kind {
-                StrokeKind::Erase | StrokeKind::Restore => [0, 0, 0, 255],
-                StrokeKind::Inpaint => [168, 85, 247, 255],
-                StrokeKind::Paint => [stroke.color[0], stroke.color[1], stroke.color[2], 255],
-            };
-            draw_segment(&mut stroke.preview, previous, point, preview_color);
             stroke.points.push(point);
             changed = true;
         }
@@ -2085,32 +2079,6 @@ fn restore_runs(frame: &PreparedFrame, points: &[BrushPoint]) -> Vec<BrushRun> {
             point.diameter,
         )
     }))
-}
-
-fn draw_dot(scene: &mut Scene, at: BrushPoint, color: [u8; 4]) {
-    let color = Color::from_rgba8(color[0], color[1], color[2], color[3]);
-    scene.fill(
-        Fill::NonZero,
-        Affine::IDENTITY,
-        color,
-        None,
-        &Circle::new((at.x, at.y), f64::from(at.diameter) * 0.5),
-    );
-}
-
-/// A round-capped segment with the diameter of the point it ends at.
-fn draw_segment(scene: &mut Scene, from: BrushPoint, to: BrushPoint, color: [u8; 4]) {
-    let mut path = BezPath::new();
-    path.move_to((from.x, from.y));
-    path.line_to((to.x, to.y));
-    scene.stroke(
-        &Stroke::new(f64::from(to.diameter)),
-        Affine::IDENTITY,
-        Color::from_rgba8(color[0], color[1], color[2], color[3]),
-        None,
-        &path,
-    );
-    draw_dot(scene, to, color);
 }
 
 fn frame_transform(original: ElementFrame, preview: ElementFrame) -> Affine {

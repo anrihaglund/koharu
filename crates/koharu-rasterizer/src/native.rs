@@ -197,10 +197,12 @@ impl Rasterizer {
                         erase: draw.erase,
                     }),
                     CompositionCommand::Vector(scene) => {
-                        let mut scaled = Scene::new();
-                        scaled.append(scene, Some(transform));
-                        CompositionCommand::Vector(Box::new(scaled))
+                        CompositionCommand::Vector(scaled_scene(scene, transform))
                     }
+                    CompositionCommand::ErasedVector(scene) => {
+                        CompositionCommand::ErasedVector(scaled_scene(scene, transform))
+                    }
+                    &CompositionCommand::Brush { opacity } => CompositionCommand::Brush { opacity },
                 })
                 .collect::<Vec<_>>();
             &scaled
@@ -283,7 +285,6 @@ impl Rasterizer {
                     &target.view,
                     (width, height),
                     commands,
-                    None,
                     [0, 0, 0, 0],
                     [0, 0, width, height],
                 )
@@ -534,6 +535,12 @@ impl RenderTarget {
             readback,
         })
     }
+}
+
+fn scaled_scene(scene: &Scene, transform: Affine) -> Box<Scene> {
+    let mut scaled = Scene::new();
+    scaled.append(scene, Some(transform));
+    Box::new(scaled)
 }
 
 fn finish_raster(

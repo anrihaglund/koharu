@@ -1,5 +1,6 @@
 //! Portable prepared frames and shared Vello/WGPU composition.
 
+mod brush;
 mod compositor;
 mod error;
 mod frame;
@@ -8,6 +9,7 @@ mod native;
 mod prepared;
 mod warp;
 
+pub use brush::{BrushSample, BrushView};
 pub use compositor::{
     CompositionCommand, DEFAULT_RASTER_CACHE_BUDGET_BYTES, GpuCompositor, RasterDraw,
 };

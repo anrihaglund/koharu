@@ -9,7 +9,10 @@ use vello::{AaConfig, RenderParams, Scene, kurbo::Affine, peniko::Color, wgpu};
 
 #[cfg(target_arch = "wasm32")]
 use crate::PreparedRasterTile;
-use crate::{Error, RasterImage, ResourceId, Result};
+use crate::{
+    Error, RasterImage, ResourceId, Result,
+    brush::{BrushMask, BrushSample, BrushView},
+};
 
 pub const DEFAULT_RASTER_CACHE_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -88,12 +91,19 @@ fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
 pub enum CompositionCommand {
     Raster(RasterDraw),
     Vector(Box<Scene>),
+    /// A vector batch with the brush mask cut out of it.
+    ErasedVector(Box<Scene>),
+    /// The brush mask itself, over everything queued before it.
+    Brush {
+        opacity: f32,
+    },
 }
 
 pub struct RasterDraw {
     pub image: RasterImage,
     pub transform: Affine,
     pub opacity: f32,
+    /// Cuts the brush mask out of this layer.
     pub erase: bool,
 }
 
@@ -201,7 +211,9 @@ pub struct GpuCompositor {
     sampler: wgpu::Sampler,
     empty_mask: CachedTexture,
     overlay: Option<ScratchTarget>,
-    erase: Option<ScratchTarget>,
+    brush: BrushMask,
+    /// Draws the brush mask; rebuilt when the mask is replaced.
+    brush_bind_group: Option<wgpu::BindGroup>,
     images: HashMap<ResourceId, CachedTexture>,
     image_bytes: u64,
     image_budget: u64,
@@ -294,7 +306,8 @@ impl GpuCompositor {
             sampler,
             empty_mask: create_texture(device, "koharu empty erase mask", 1, 1, None),
             overlay: None,
-            erase: None,
+            brush: BrushMask::new(device),
+            brush_bind_group: None,
             images: HashMap::new(),
             image_bytes: 0,
             image_budget,
@@ -449,6 +462,22 @@ impl GpuCompositor {
         }
     }
 
+    /// Adds to the brush mask what the stroke gained since the last call; `points` is the
+    /// whole stroke. The mask is what [`CompositionCommand::Brush`] shows and what erasing
+    /// commands cut out, so it must be painted before [`Self::render`] uses either.
+    pub fn paint_brush(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: (u32, u32),
+        brush: BrushView,
+        points: impl ExactSizeIterator<Item = BrushSample> + Clone,
+    ) {
+        if self.brush.paint(device, queue, size, brush, points) {
+            self.brush_bind_group = None;
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
@@ -458,25 +487,23 @@ impl GpuCompositor {
         target: &wgpu::TextureView,
         size: (u32, u32),
         commands: &[CompositionCommand],
-        erase_mask: Option<&Scene>,
         background: [u8; 4],
         clip: [u32; 4],
     ) -> Result<()> {
         if size.0 == 0 || size.1 == 0 {
             return Ok(());
         }
-        if commands
-            .iter()
-            .any(|command| matches!(command, CompositionCommand::Vector(_)))
-            && self
-                .overlay
-                .as_ref()
-                .is_none_or(|target| target.size != size)
+        if commands.iter().any(|command| {
+            matches!(
+                command,
+                CompositionCommand::Vector(_) | CompositionCommand::ErasedVector(_)
+            )
+        }) && self
+            .overlay
+            .as_ref()
+            .is_none_or(|target| target.size != size)
         {
             self.overlay = Some(ScratchTarget::new(device, "koharu vector overlay", size));
-        }
-        if erase_mask.is_some() && self.erase.as_ref().is_none_or(|target| target.size != size) {
-            self.erase = Some(ScratchTarget::new(device, "koharu erase overlay", size));
         }
         let active = commands
             .iter()
@@ -487,27 +514,13 @@ impl GpuCompositor {
                     .iter()
                     .map(|tile| tile.id())
                     .collect::<Vec<_>>(),
-                CompositionCommand::Vector(_) => Vec::new(),
+                _ => Vec::new(),
             })
             .collect::<HashSet<_>>();
         for command in commands {
             if let CompositionCommand::Raster(draw) = command {
                 self.upload(device, queue, &draw.image)?;
             }
-        }
-        if let Some(mask) = erase_mask {
-            render_vello(
-                vello,
-                device,
-                queue,
-                mask,
-                &self
-                    .erase
-                    .as_ref()
-                    .expect("erase target created above")
-                    .view,
-                size,
-            )?;
         }
         let clip = clipped_rect(clip, size);
         let mut clear = Some(background);
@@ -521,23 +534,20 @@ impl GpuCompositor {
         for command in commands {
             match command {
                 CompositionCommand::Raster(draw) => {
-                    let erased = draw.erase && erase_mask.is_some();
+                    let mask = self.brush.view().filter(|_| draw.erase);
+                    let erased = mask.is_some();
                     for tile in draw.image.tiles() {
                         let cached = self
                             .images
                             .get_mut(&tile.id())
                             .expect("raster tile uploaded above");
-                        let textures = if erased {
+                        let textures = if let Some(mask) = mask {
                             texture_bind_group(
                                 device,
                                 &self.texture_layout,
                                 &self.sampler,
                                 &cached.view,
-                                &self
-                                    .erase
-                                    .as_ref()
-                                    .expect("erase target created above")
-                                    .view,
+                                mask,
                             )
                         } else {
                             cached
@@ -571,7 +581,7 @@ impl GpuCompositor {
                         });
                     }
                 }
-                CompositionCommand::Vector(scene) => {
+                CompositionCommand::Vector(scene) | CompositionCommand::ErasedVector(scene) => {
                     // Every vector batch renders into the same overlay texture, so a queued
                     // draw of its previous contents must reach the GPU before Vello replaces
                     // them.
@@ -580,14 +590,59 @@ impl GpuCompositor {
                     }
                     let overlay = self.overlay.as_mut().expect("vector target created above");
                     render_vello(vello, device, queue, scene, &overlay.view, size)?;
-                    let textures = overlay
-                        .bind_group
+                    let mask = self
+                        .brush
+                        .view()
+                        .filter(|_| matches!(command, CompositionCommand::ErasedVector(_)));
+                    let textures = match mask {
+                        Some(mask) => texture_bind_group(
+                            device,
+                            &self.texture_layout,
+                            &self.sampler,
+                            &overlay.view,
+                            mask,
+                        ),
+                        None => overlay
+                            .bind_group
+                            .get_or_insert_with(|| {
+                                texture_bind_group(
+                                    device,
+                                    &self.texture_layout,
+                                    &self.sampler,
+                                    &overlay.view,
+                                    &self.empty_mask.view,
+                                )
+                            })
+                            .clone(),
+                    };
+                    self.draws.push(Draw {
+                        textures,
+                        uniforms: draw_uniforms(
+                            Affine::IDENTITY,
+                            size,
+                            (0, 0),
+                            size,
+                            size,
+                            1.0,
+                            mask.is_some(),
+                            // Vello's fine stage un-premultiplies before storing its target.
+                            true,
+                        ),
+                    });
+                    overlay_pending = true;
+                }
+                CompositionCommand::Brush { opacity } => {
+                    let Some(mask) = self.brush.view() else {
+                        continue;
+                    };
+                    let textures = self
+                        .brush_bind_group
                         .get_or_insert_with(|| {
                             texture_bind_group(
                                 device,
                                 &self.texture_layout,
                                 &self.sampler,
-                                &overlay.view,
+                                mask,
                                 &self.empty_mask.view,
                             )
                         })
@@ -600,13 +655,11 @@ impl GpuCompositor {
                             (0, 0),
                             size,
                             size,
-                            1.0,
+                            opacity.clamp(0.0, 1.0),
                             false,
-                            // Vello's fine stage un-premultiplies before storing its target.
-                            true,
+                            false,
                         ),
                     });
-                    overlay_pending = true;
                 }
             }
         }
