@@ -18,8 +18,8 @@
     "@tauri-apps/api": "3.0.0-alpha.4"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14",
-    "oxlint": "^1.99.0",
+    "nodemon": "^3.1.15",
+    "oxlint": "^1.100.0",
     "typescript": "^7.1.2"
   }
 }
