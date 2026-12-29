@@ -74,7 +74,7 @@ Light/System themes and the Appearance tab; Edit/Process/View/Help menus, About;
 
 ## Upstream handling
 
-Fixes are reviewed by hand; check koharu-rs/koharu releases manually. **Everything through 0.128.0 and `main` at `3983cf81` has been triaged** (checked 2026-12-27): don't re-review it.
+Fixes are reviewed by hand; check koharu-rs/koharu releases manually. **Everything through 0.128.0 and `main` at `6a19d11d` has been triaged** (checked 2026-12-29): don't re-review it.
 
 Ported (koharu-rs ids; don't re-port): `5f6b48a1`, `6a2bbb15`, `9c0f18a9`, `2d22ab8b`, `c60ea084`, `fcfdfb03`, `8e725fbf` (as `koharu-pipeline/src/cache.rs`; the cache is never emptied between pages of a run), `daaa6b5e` (pinned `imageproc` fork), `10e7a08e`, `3cf6b964`, `eef34b09`, `2870c37b`, `d06891e6`, `6f90b46a`, `5cd00d1a`, `4237b8dd`, `4c333eb7`, `bd354166`, `bcac8a89`, `168aa434`, `3b862cc7`, `5354d309`, `610c7095`, `efbb1842`, `be233c8c`, `620d4eb6`, `a7cb39df`, `96a16653`, `b43358da`, `cdf601e8`, `25d73765`, `abe71eab`, `a8677ba9`, `f71a2b2e`, `9380f7b3`, `4e15182d`, `d7bae119`, `beaafaa3`.
 
@@ -94,17 +94,17 @@ Possible future ports, declined so far: `392cc516` (relaunch via Explorer when s
 - `deps.ps1` installs what building and `test.bat` need; update it when a step gains a tool. `.gitattributes` hides docs and scripts from GitHub's language bar.
 
 ### Checking Rust on Linux (agent sandboxes)
-Rust 1.97 (Ubuntu `rustc-1.97`, `cargo-1.97`, `libstd-rust-1.97-dev-wasm32`, or conda-forge) plus pip `libclang` (`LIBCLANG_PATH`, `BINDGEN_EXTRA_CLANG_ARGS=-I$(gcc -print-file-name=include)`; `mesa-vulkan-drivers` for pixel tests). Everything builds except `koharu-app` (needs CEF, so its errors show only on Windows; commands with more than 7 args need `#[allow(clippy::too_many_arguments)]`). Never commit these stubs: `__koharu_bindgen_already_loaded_library` (`koharu-bindgen/src/rewrite.rs`), `open`/`load_library`/`load_with_flags` in `koharu-runtime`, `koharu-pipeline`'s `resources/windows.rs`. Type-check `windows` calls in a scratch crate with `--target x86_64-pc-windows-msvc`. Save time and disk with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0` and `--config profile.dev.package.koharu-rasterizer.opt-level=0`. `cargo-machete` 0.9.2 works with 1.97.
+Rust 1.97 (Ubuntu `rustc-1.97`, `cargo-1.97`, `libstd-rust-1.97-dev-wasm32`, or conda-forge) plus pip `libclang` (`LIBCLANG_PATH`, `BINDGEN_EXTRA_CLANG_ARGS=-I$(gcc -print-file-name=include)`; `mesa-vulkan-drivers` for pixel tests). Everything builds except `koharu-app` (needs CEF, so its errors show only on Windows; commands with more than 7 args need `#[allow(clippy::too_many_arguments)]`). Never commit these stubs: `__koharu_bindgen_already_loaded_library` (`koharu-bindgen/src/rewrite.rs`), `open`/`load_library`/`load_with_flags` in `koharu-runtime`, `koharu-pipeline`'s `resources/windows.rs`. Type-check `windows` calls in a scratch crate with `--target x86_64-pc-windows-msvc`. Save time and disk with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0` and `--config profile.dev.package.koharu-rasterizer.opt-level=0`, adding `--config profile.dev.strip=true` for tests. On one core, a cold `koharu-pipeline` test build takes several 5-minute calls; rerun it, as it resumes. `cargo-machete` 0.9.2 works with 1.97.
 
 ## Dependencies
 
 - Never run bare `cargo update` (`hf-hub` tracks git `main`, locked at `90ecc8b4`). Use `cargo update -p <name>` and `bun update --recursive`, then read the `Cargo.lock` diff.
 - All Tauri crates move as one alpha set (now `tauri` alpha.7, `tauri-runtime-cef` alpha.8), resolving `windows` 0.62.2; the fork's own code uses 0.101.
-- Held: `specta`/`specta-typescript` (follow the `tauri-specta` fork tag), `tokenizers` 1.0.1 (its `tk-encode` needs `icu_normalizer ~2.3`; retry next release), `smallvec` 2.0 (major).
+- Held: `flate2` 1.2 (new on 2026-12-27 and pulls in the young `sirocco` backend; retry once settled), `specta`/`specta-typescript` (follow the `tauri-specta` fork tag), `tokenizers` 1.0.1 (its `tk-encode` needs `icu_normalizer ~2.3`; retry next release), `smallvec` 2.0 (major).
 - `bindgen` 0.73.2 must resolve to `syn 3` (`test.bat` pin-syn). `cargo update -p` can move it, `cssparser-macros` and others back to an older version of a dependency; restore those lock lines.
 - `zip` 9 `name()` returns a `Result`; `postcard` has default features off.
 - Dropping a dependency's last use: remove it from the manifests and lock (`cargo machete`).
-- Advisories: `bun audit --prod` is clean; `cargo audit` shows 7 "unmaintained" notices with no fix. `.cargo/audit.toml` ignores RUSTSEC-2026-0724 (fixed in `zbus` 5.19.1, which the database doesn't list yet; Linux-only here). Remove the file once it does. Dev-only npm advisories are blocked by `mint`/`nodemon` ranges. `sharp` is pinned through `overrides`.
+- Advisories: `bun audit --prod` is clean; `cargo audit` shows 7 "unmaintained" notices with no fix. `.cargo/audit.toml` ignores RUSTSEC-2026-0724 (fixed in `zbus` 5.19.1, which the database doesn't list yet; Linux-only here). Remove the file once it does. One dev-only npm advisory remains: `mint`'s `@mintlify/package-builder` pins a vulnerable `semver`. `sharp` and `js-yaml` (same package's pin) are set through `overrides`.
 - After a bump: `bun run test`, `tsc`, `lint`, storage/scene tests, translator check, pin checks.
 
 ## CI and release
