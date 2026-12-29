@@ -118,16 +118,17 @@ small rolling window instead of filling an unbounded upstream queue.
 Stages return an empty patch when their page has no applicable input. A page
 with no detected text skips OCR and translation work; an empty removal mask
 skips inpainting inference. These are normal completed work items, not
-preflight failures.
+preflight failures. Detection and inpainting can also skip a page that already
+holds their result, without loading the model.
 
 ## Stop semantics
 
-`StopToken` is cooperative scheduling control, not transactional cancellation.
+`StopToken` ends a run without waiting for the work in flight.
 
-- `stop()` prevents new work from starting.
-- A native inference already in progress reaches its safe return boundary.
-- Its result is discarded if stop was requested before commit.
-- Every earlier commit remains in the project.
+- `stop()` prevents new work from starting and cancels the running stage tasks.
+- A native inference already on its thread finishes in the background, and its
+  result is discarded.
+- A commit is never cancelled, and every earlier commit remains in the project.
 - `execute` returns `Ok(Report { status: RunStatus::Stopped, .. })`.
 
 Errors are reserved for invalid input/output, model load or inference failure,
@@ -141,8 +142,9 @@ If a stage reports an out-of-memory failure, the accelerator gate unloads the
 other stage models, allows the device to settle, and retries that stage once.
 The requested model remains loaded when possible.
 
-The resource monitor samples the selected accelerator ten times per second for
-UI telemetry. On Windows, DXGI supplies the process-aware memory budget while
+The resource monitor samples the selected accelerator ten times per second.
+Out-of-memory recovery waits on a fresh sample, and the samples are streamed to
+the application, which does not show them. On Windows, DXGI supplies the process-aware memory budget while
 NVML supplies NVIDIA compute utilization. Telemetry does not control model
 lifetime.
 
@@ -155,6 +157,7 @@ being unloaded.
 lifecycle contract:
 
 - identify its model;
+- say whether a page needs no work, before any model is loaded;
 - load lazily;
 - unload during explicit memory-pressure recovery;
 - process exactly one page and produce a semantic `Patch`.
@@ -193,7 +196,7 @@ src/
   progress.rs     request-local progress events
   report.rs       run outcome, stage output, and Committer
   request.rs      operation, scope, and StopToken
-  resources.rs    UI-facing accelerator and host-memory telemetry
+  resources.rs    accelerator and host-memory sampling
   scheduler.rs    page window, stage readiness, and lane scheduling
   scope.rs        validated project/page/region/entity scope
   stage.rs        stable stage identifiers

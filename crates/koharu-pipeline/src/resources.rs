@@ -69,8 +69,8 @@ impl ResourceMonitor {
             let logical_processors =
                 std::thread::available_parallelism().map_or(1, |count| count.get()) as f32;
             // Most page-local model calls finish in well under 500 ms. A shorter
-            // interval keeps their VRAM use and utilization visible in the UI
-            // without polling in a tight loop.
+            // interval catches their VRAM use and utilization without polling
+            // in a tight loop.
             let mut interval = tokio::time::interval(Duration::from_millis(100));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut host_refresh_tick = 0_u8;

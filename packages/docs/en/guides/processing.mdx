@@ -39,7 +39,7 @@ Only one processing job runs at a time, and pages cannot be imported while one i
 
 Each stage commits when it finishes. Completed work remains available if a later stage fails. Stop ends the run right away: uncommitted results are discarded, and an interrupted model download starts over next time.
 
-Stages with no applicable input complete without inference, although the model is still loaded first. A page with no detected text does not need OCR or translation.
+Stages with no applicable input complete without inference. A page with no detected text does not need OCR or translation. Detection and inpainting that skip an already processed page don't load their model; otherwise the model loads first.
 
 <Warning>
   Rerunning a stage does not discard your edits. Detection skips any page that already has a text

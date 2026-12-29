@@ -6,9 +6,11 @@ icon: 'terminal'
 
 ## Prerequisites
 
-Koharu is developed against Rust 1.97.1 with the 2024 edition, Bun 1.3.14, and LLVM 22.1.8. The repository does not pin these versions. LLVM supplies the libclang that bindgen needs in the `-sys` crates; the native libraries themselves are prebuilt packages downloaded at runtime, so no C++ build system is required.
+On 64-bit Windows, run `deps.ps1` from the repository root. It installs the MSVC C++ build tools, Git, CMake and Ninja (for CEF's C++ wrapper), LLVM (libclang for bindgen), Node.js, Bun, and Rust with the wasm32 target. The ML runtime libraries are prebuilt packages downloaded at runtime.
 
-Install MSVC C/C++ build tools for native dependencies.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deps.ps1
+```
 
 ## Start development
 

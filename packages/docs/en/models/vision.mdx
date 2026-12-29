@@ -1,6 +1,6 @@
 ---
 title: 'Vision and inpainting models'
-description: 'Choose processors for detection, OCR, and artwork reconstruction.'
+description: 'The processors for detection, OCR, and artwork reconstruction.'
 icon: 'eye'
 ---
 
@@ -26,8 +26,6 @@ Open **Settings → Pipeline** to see the model for each stage. This build ships
 
 **LaMa** reconstructs the artwork beneath removed lettering. Paint a precise mask rather than a large one; see [cleanup](/en/guides/cleanup).
 
-## Profiles and first runs
+## Loading and first runs
 
-Each processor keeps its own settings profile.
-
-Models load on demand and stay loaded until settings are saved or an out-of-memory retry unloads them. A first run includes download and loading costs, so expect the first page to run slower than later ones.
+Models load on demand and stay loaded until pipeline settings are saved, their stage fails, or an out-of-memory retry unloads them. A first run includes download and loading costs, so expect the first page to run slower than later ones.

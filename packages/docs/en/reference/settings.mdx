@@ -4,11 +4,11 @@ description: 'Find the controls for processors, providers, translation, and font
 icon: 'gear'
 ---
 
-Open **File → Settings** or the settings button on the project screen. Pipeline, translation, and typesetting changes save automatically after a short delay. The interface is dark mode only and English only; neither affects page rendering.
+Open **File → Settings** or the settings button on the project screen. Changes save automatically after a short delay. The interface is dark mode only and English only; neither affects page rendering.
 
 ## Pipeline
 
-Choose detection, OCR, and inpainting processors. The detector offers onomatopoeia, mask dilation, and text and onomatopoeia thresholds. Processor profiles are retained independently. Saving pipeline settings unloads any loaded model.
+Detection, OCR, and inpainting each have one processor. Only the detector has options: onomatopoeia, mask dilation, and text and onomatopoeia thresholds. Saving pipeline settings unloads any loaded model.
 
 The same page holds the translation server: its base URL and API key, the model, instructions, and the reasoning and image-input switches. The API key uses the operating system credential service; the URL uses the shared configuration. Changing the server refreshes model discovery. Koharu always translates Japanese into English.
 

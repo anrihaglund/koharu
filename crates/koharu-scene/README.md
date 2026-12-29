@@ -113,7 +113,7 @@ decoding remain synchronous because they are in-memory work.
 
 Each successful commit stores the complete new scene state and retains the
 inverse operations in session memory. Closing the session discards undo history;
-reopening restores the newest valid state, not an operation log. Undo states
+reopening restores the last saved state, not an operation log. Undo states
 retain their blob scopes so storage collection cannot remove bytes they may
 restore.
 
@@ -121,6 +121,5 @@ Assets follow the same boundary: the scene owns their semantic role and blob
 reference, while storage owns bytes and leases. Image decoding, layout,
 rendering, ML execution, and desktop synchronization remain outside this crate.
 
-Blob reads return `bytes::Bytes`. Callers do not know whether bytes are newly
-produced, buffered, or backed by a read-only memory map, and scene does not add
-another blob-data or batch wrapper.
+Blob reads return `bytes::Bytes`; scene does not add another blob-data or batch
+wrapper.
