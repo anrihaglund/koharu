@@ -55,12 +55,19 @@ async function record(command: string[]) {
 
   const decoder = new TextDecoder()
   let pending = ''
+  // A message's error chain follows on lines of its own, without the level and target.
+  let inLog = false
   const handle = (segment: string) => {
-    const text = segment.replace(/\x1b\[[0-9;]*m/g, '')
+    const text = segment.replace(/\x1b\[[0-9;]*[mK]/g, '')
     if (!/\b(DEBUG|TRACE|INFO)\b.*cargo::(core::)?compiler::fingerprint/.test(text)) {
-      process.stderr.write(segment)
+      // Cargo's own indented lines start with a verb that ends in column 12.
+      const status = /^(?=.{12} ) *[A-Z]/.test(text)
+      // Blank, "Caused by:" or an indented cause.
+      inLog &&= !status && /^(\s*$|Caused by:|\s)/.test(text)
+      if (!inLog) process.stderr.write(segment)
       return
     }
+    inLog = true
     const unit = /fingerprint at: (.+?)\s*$/.exec(text)
     if (unit) appendFileSync(notes, `${unit[1]}\n`)
   }
