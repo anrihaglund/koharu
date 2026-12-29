@@ -48,6 +48,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - Page rail: arrows only on the highlighted page; double-click "Edit page" is the only rename/delete route (no confirmation). `PageItem` height must equal `pageRowHeight` (72 px, 2 px gaps).
 - Page switching: prefetch (`Desktop::prepare_page`) has its own request counter so it can't cancel the shown page. Frame cache cap 768 MiB.
 - Start screen rename/copy close the open project first (its file is locked); copies keep the document id.
+- Detected regions (bubbles, text) are never drawn on the canvas, not even for the selected text fitted to one: visual clutter.
 - Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup.
 - Brush size can change mid-stroke: every point carries a diameter (`BrushPoint`), and a segment has its end point's. Preview (`koharu-canvas`) and commits must agree; the text eraser splits a stroke into one `EraseStroke` per size (`brush_runs`).
 - OCR Brush (`o`, `add_ocr_brush`): the stroke becomes a page mask; a user-owned OCR box is fitted around it, then OCR + translation (never detection) read only painted pixels (`ocr_mask`) and inpainting cleans only those.

@@ -22,8 +22,6 @@
   --input: #404040;
   --ring: #f07b89;
   --canvas-selection: var(--primary);
-  --canvas-region-contrast: rgb(255 255 255 / 92%);
-  --canvas-region-stroke: #1473e6;
   --surface-panel: #0b0b0b;
   --surface-floating: #111111;
   --surface-well: #161616;
