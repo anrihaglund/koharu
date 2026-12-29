@@ -65,7 +65,6 @@ pub struct Page {
     pub label: String,
     pub size: PageSize,
     pub layers: Vec<Layer>,
-    pub regions: Vec<AnalysisRegion>,
 }
 
 #[derive(Clone, Debug, Serialize, Type)]
@@ -126,15 +125,6 @@ pub struct TextContent {
     pub translation: Option<Translation>,
     pub role: Option<String>,
     pub source_region: Option<EntityId>,
-}
-
-#[derive(Clone, Debug, Serialize, Type)]
-pub struct AnalysisRegion {
-    pub id: EntityId,
-    pub parent: Option<EntityId>,
-    pub geometry: Geometry,
-    pub kind: String,
-    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Type)]
@@ -1577,19 +1567,6 @@ impl Project {
                 },
             );
         }
-        let regions = snapshot
-            .descendants(page)?
-            .map(|entity| {
-                let id = entity.id();
-                snapshot
-                    .component::<SceneRegion>(id)?
-                    .map(|region| Self::analysis_region(snapshot, id, region))
-                    .transpose()
-            })
-            .collect::<Result<Vec<_>>>()?
-            .into_iter()
-            .flatten()
-            .collect();
         Ok(Page {
             id: page,
             label: value.label,
@@ -1598,7 +1575,6 @@ impl Project {
                 height: value.height,
             },
             layers,
-            regions,
         })
     }
 
@@ -1673,24 +1649,6 @@ impl Project {
             geometry,
             visibility,
             image,
-        })
-    }
-
-    fn analysis_region(
-        snapshot: &Snapshot,
-        id: EntityId,
-        region: SceneRegion,
-    ) -> Result<AnalysisRegion> {
-        let geometry = snapshot
-            .component::<SceneGeometry>(id)?
-            .map(Self::geometry_view)
-            .context("analysis region has no geometry")?;
-        Ok(AnalysisRegion {
-            id,
-            parent: snapshot.parent(id)?,
-            geometry,
-            kind: region.kind.as_str().to_owned(),
-            label: region.label,
         })
     }
 

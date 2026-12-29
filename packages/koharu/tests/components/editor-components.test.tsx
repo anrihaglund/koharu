@@ -170,7 +170,6 @@ function installProject() {
     label: 'Page 1',
     size: { width: 1000, height: 1500 },
     layers: [textLayer],
-    regions: [],
   }
   queryClient.setQueryData(projectKey, {
     name: 'Book',
@@ -504,20 +503,18 @@ describe('greenfield editor', () => {
   it('keeps rapid page switches on the latest native selection', async () => {
     installProject()
     const pages = [
-      { id: 'page', label: 'Page 1', size: { width: 1000, height: 1500 }, layers: [], regions: [] },
+      { id: 'page', label: 'Page 1', size: { width: 1000, height: 1500 }, layers: [] },
       {
         id: 'page-2',
         label: 'Page 2',
         size: { width: 1000, height: 1500 },
         layers: [],
-        regions: [],
       },
       {
         id: 'page-3',
         label: 'Page 3',
         size: { width: 1000, height: 1500 },
         layers: [],
-        regions: [],
       },
     ]
     queryClient.setQueryData(
@@ -620,7 +617,6 @@ describe('greenfield editor', () => {
       label: 'Page 2',
       size: { width: 1000, height: 1500 },
       layers: [],
-      regions: [],
     }
     queryClient.setQueryData(pagesKey, [
       ...(queryClient.getQueryData<PageSummary[]>(pagesKey) ?? []),
@@ -653,7 +649,6 @@ describe('greenfield editor', () => {
       label: 'Page 2',
       size: { width: 1000, height: 1500 },
       layers: [],
-      regions: [],
     }
     queryClient.setQueryData(pagesKey, [
       ...(queryClient.getQueryData<PageSummary[]>(pagesKey) ?? []),

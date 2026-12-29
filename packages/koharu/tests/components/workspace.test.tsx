@@ -104,7 +104,6 @@ function installProject() {
     label: 'Page',
     size: { width: 1000, height: 1000 },
     layers: [layer],
-    regions: [],
   }
   queryClient.setQueryData(projectKey, {
     name: 'Book',
