@@ -55,3 +55,6 @@ test-results/
 packages/koharu/out/
 packages/koharu/tsconfig.tsbuildinfo
 packages/bridge/src/wasm/
+
+# Windows folder settings
+desktop.ini
