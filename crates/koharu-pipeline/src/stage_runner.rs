@@ -77,7 +77,11 @@ impl StageRunner {
         if skip {
             return Ok(StageOutcome::Skipped);
         }
-        let permit = self.accelerator.acquire().await;
+        let permit = if self.stages.uses_accelerator(job.stage) {
+            Some(self.accelerator.acquire().await)
+        } else {
+            None
+        };
         if job.stop.stopped() {
             return Ok(StageOutcome::Stopped);
         }

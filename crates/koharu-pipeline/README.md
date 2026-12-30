@@ -95,6 +95,10 @@ increased makespan by 2.5-4x through kernel and memory-bandwidth contention.
 Serial model execution therefore produces more pages per second than maximizing
 the activity percentage reported by the GPU.
 
+Translation is a request to a server. It takes the lane only when that server is
+addressed as this machine (`localhost` or a loopback address), where it shares
+the GPU; a server elsewhere answers while the other stages carry on.
+
 The readiness window still matters: completed detection immediately exposes
 both of that page's branches, commits remain page-local, and the next best job
 can start without waiting for an unrelated page to finish. CPU-only execution

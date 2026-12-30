@@ -42,6 +42,21 @@ impl Translator {
         generation.vision.unwrap_or(false)
     }
 
+    /// Whether the selected model is served from this machine, where it shares the GPU. A
+    /// server addressed by this machine's name or network address counts as elsewhere.
+    #[must_use]
+    pub fn runs_locally(&self, selection: &ModelSelection) -> bool {
+        match selection.provider {
+            Provider::OpenAiCompatible => self.providers.read().map_or(true, |providers| {
+                providers
+                    .openai_compatible
+                    .base_url
+                    .as_ref()
+                    .is_none_or(is_loopback)
+            }),
+        }
+    }
+
     pub async fn translate(
         &self,
         selection: &ModelSelection,
@@ -153,8 +168,41 @@ fn fill_blanks(translations: &mut [String], again: Option<&[String]>, sources: &
     }
 }
 
+fn is_loopback(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(domain)) => {
+            let domain = domain.trim_end_matches('.').to_ascii_lowercase();
+            domain == "localhost" || domain.ends_with(".localhost")
+        }
+        Some(url::Host::Ipv4(address)) => address.is_loopback() || address.is_unspecified(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback() || address.is_unspecified(),
+        None => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_loopback_server_counts_as_local() {
+        let local = |url: &str| super::is_loopback(&url::Url::parse(url).unwrap());
+        for url in [
+            "http://127.0.0.1:1337/v1",
+            "http://localhost:1234/v1",
+            "http://LocalHost./v1",
+            "http://[::1]:8080/v1",
+            "http://0.0.0.0:8080/v1",
+        ] {
+            assert!(local(url), "{url}");
+        }
+        for url in [
+            "https://api.openai.com/v1",
+            "http://192.168.1.20:1234/v1",
+            "http://localhost.example.com/v1",
+        ] {
+            assert!(!local(url), "{url}");
+        }
+    }
+
     #[test]
     fn blank_translations_come_from_the_second_answer_or_keep_the_source() {
         let sources = ["a", "b", "c"].map(str::to_owned);

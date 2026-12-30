@@ -20,7 +20,7 @@ Stages return semantic patches. The application commits each result, synchronize
 
 ## Manage residency and stopping
 
-Accelerator inference uses one admission lane: representative heterogeneous overlap reduced throughput through compute and memory-bandwidth contention. The translation stage takes the lane for every provider, including remote APIs. CPU-only work can keep independent per-model lanes.
+Accelerator inference uses one admission lane: representative heterogeneous overlap reduced throughput through compute and memory-bandwidth contention. Translation takes the lane only when its server is addressed as this machine (`localhost` or a loopback address), where it shares the GPU; while a server elsewhere answers, the other stages carry on. CPU-only work can keep independent per-model lanes.
 
 Models load lazily and remain reusable. When a stage fails with an out-of-memory error, the runner releases the accelerator lane, unloads the other stages' models, waits briefly for a fresh resource sample, and retries once. Any other failure unloads the failing stage's model. A settings change rebuilds the stage runner, so models reload on the next run.
 

@@ -18,6 +18,10 @@ impl Processor {
     pub(super) fn new(config: TranslationConfig, translator: Translator) -> Self {
         Self { config, translator }
     }
+
+    pub(super) fn runs_locally(&self) -> bool {
+        self.translator.runs_locally(&self.config.model)
+    }
 }
 
 /// Whether a text layer belongs to the run. A detected layer has no geometry of its
