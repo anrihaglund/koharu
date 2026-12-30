@@ -405,8 +405,10 @@ fn roi_align(features: &Tensor, rois: &Tensor, out: i64) -> koharu_torch::Result
 mod tests {
     use super::*;
 
-    #[test]
-    fn roi_align_averages_two_samples_a_cell() -> koharu_torch::Result<()> {
+    #[tokio::test]
+    #[ignore = "requires the LibTorch runtime"]
+    async fn roi_align_averages_two_samples_a_cell() -> anyhow::Result<()> {
+        crate::init().await?;
         // 1 to 16 in a 4 × 4 map, so a pixel holds 4 y + x + 1.
         let values = (1..=16).map(|value| value as f32).collect::<Vec<_>>();
         let features = Tensor::from_slice(&values)?.view([1, 1, 4, 4])?;

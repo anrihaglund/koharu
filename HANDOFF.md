@@ -89,6 +89,7 @@ Possible future ports, declined so far: `392cc516` (relaunch via Explorer when s
 - `protocol.ts`: regenerate with `cargo run -p koharu-app --bin generate`, never edit.
 - `lama/model.rs`'s generator, `koharu-torch` and `koharu-ml/src/nn` are upstream's files. Keep: `backend::precision(device)` for the `VarStore`, `inference_mode`, no Vulkan, no `jit`/`vision`/optimizers. A layer the checkpoint runs in FP32 takes a path `with_kind(Kind::Float)`.
 - `cargo build` skips test code; after scripted edits run `cargo check`.
+- `cargo test` has no LibTorch on its DLL path: a test that touches a tensor is `#[ignore]`d and calls `koharu_ml::init` first. On Linux, run tests without LibTorch in `LD_LIBRARY_PATH`, or this goes unnoticed.
 - After changing the canvas API: `cargo build -p koharu-canvas --target wasm32-unknown-unknown`, then `bun run --filter @koharu/bridge build` (else stale typings). Do `take()` mutations before binding `frame` from `browser`.
 - Storage tests: drop every `Session`/blob handle before corrupting or reopening.
 - Frontend tests touching a Base UI scroll area without waiting must `await settle()`.
@@ -108,7 +109,7 @@ Rust 1.97 (Ubuntu `rustc-1.97`, `cargo-1.97`, `libstd-rust-1.97-dev-wasm32`, or 
 - `bindgen` 0.73.2 must resolve to `syn 3` (`test.bat` pin-syn). `cargo update -p` can move it, `cssparser-macros` and others back to an older version of a dependency; restore those lock lines.
 - `zip` 9 `name()` returns a `Result`; `postcard` has default features off.
 - Dropping a dependency's last use: remove it from the manifests and lock (`cargo machete`).
-- Advisories: `bun audit --prod` is clean; `cargo audit` shows 7 "unmaintained" notices with no fix. One dev-only npm advisory remains: `mint`'s `@mintlify/package-builder` pins a vulnerable `semver`. `sharp` and `js-yaml` (same package's pin) are set through `overrides`.
+- Advisories: `bun audit --prod` is clean; `cargo audit` shows 6 "unmaintained" notices with no fix. One dev-only npm advisory remains: `mint`'s `@mintlify/package-builder` pins a vulnerable `semver`. `sharp` and `js-yaml` (same package's pin) are set through `overrides`.
 - After a bump: `bun run test`, `tsc`, `lint`, storage/scene tests, translator check, pin checks.
 
 ## CI and release
