@@ -109,34 +109,11 @@ struct StagedManifestDto {
 
 /// A stroke point and the brush diameter it was painted with: the size can change
 /// within a stroke, and a segment has the diameter of the point it ends at.
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize)]
 struct BrushPoint {
     x: f64,
     y: f64,
     diameter: f32,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-enum StrokeCommitDto {
-    Paint {
-        page: String,
-        revision: u64,
-        layer: Option<String>,
-        color: [u8; 4],
-        points: Vec<BrushPoint>,
-    },
-    Erase {
-        page: String,
-        revision: u64,
-        layer: String,
-        points: Vec<BrushPoint>,
-    },
-    Inpaint {
-        page: String,
-        revision: u64,
-        points: Vec<BrushPoint>,
-    },
 }
 
 #[derive(Clone, Copy)]
@@ -266,16 +243,26 @@ enum StrokeKind {
 }
 
 struct StrokeEdit {
-    /// Tells the compositor's brush mask one stroke from the next.
-    serial: u64,
-    page: LayerId,
-    revision: Revision,
+    id: u32,
     kind: StrokeKind,
     layer: Option<LayerId>,
     color: [u8; 4],
-    points: Vec<BrushPoint>,
-    restored: Option<Layer>,
-    pending: bool,
+    points: Vec<BrushSample>,
+    /// Released, and waiting to be saved.
+    finished: bool,
+    /// The revision whose frame shows it, once it is saved.
+    saved: Option<Revision>,
+}
+
+impl StrokeEdit {
+    /// Strokes alike in this preview together, through one mask or restored layer.
+    fn style(&self) -> (StrokeKind, [u8; 4], Option<LayerId>) {
+        let layer = match self.kind {
+            StrokeKind::Erase | StrokeKind::Restore => self.layer,
+            StrokeKind::Paint | StrokeKind::Inpaint => None,
+        };
+        (self.kind, self.color, layer)
+    }
 }
 
 struct StagedFrame {
@@ -539,8 +526,14 @@ struct CanvasState {
     opacity: HashMap<LayerId, f32>,
     transform: Option<TransformEdit>,
     warp: Option<WarpEdit>,
-    stroke: Option<StrokeEdit>,
-    strokes: u64,
+    /// The strokes the frame does not show yet: released ones being saved, then the one
+    /// being drawn. All preview alike.
+    strokes: Vec<StrokeEdit>,
+    last_stroke: u32,
+    /// Changes whenever a stroke leaves the list, so the brush mask is drawn again.
+    brush_generation: u64,
+    /// The text layer as the restoring strokes leave it.
+    restored: Option<Layer>,
     dirty: bool,
     generation: u64,
 }
@@ -562,8 +555,10 @@ impl CanvasState {
             opacity: HashMap::new(),
             transform: None,
             warp: None,
-            stroke: None,
-            strokes: 0,
+            strokes: Vec::new(),
+            last_stroke: 0,
+            brush_generation: 0,
+            restored: None,
             dirty: true,
             generation: 0,
         }
@@ -763,7 +758,6 @@ impl CanvasState {
         if page_changed {
             self.transform = None;
             self.warp = None;
-            self.stroke = None;
         } else {
             if self.warp.as_ref().is_some_and(|edit| {
                 !edit.pending || (edit.page == frame.page() && edit.revision < frame.revision())
@@ -775,15 +769,16 @@ impl CanvasState {
             }) {
                 self.transform = None;
             }
-            if self.stroke.as_ref().is_some_and(|edit| {
-                !edit.pending || (edit.page == frame.page() && edit.revision < frame.revision())
-            }) {
-                self.stroke = None;
-            }
         }
         self.opacity.clear();
         self.manifests.insert(frame.page(), manifest);
+        let revision = frame.revision();
         self.frame = Some(frame);
+        // A stroke still being drawn or saved stays over the new frame.
+        self.drop_strokes(|stroke| {
+            !page_changed && stroke.saved.is_none_or(|saved| saved > revision)
+        });
+        self.update_restored()?;
         self.active_resources = resources;
         if consume_staged {
             self.staged = None;
@@ -795,6 +790,35 @@ impl CanvasState {
         self.evict_resources();
         self.dirty = true;
         Ok(true)
+    }
+
+    fn drop_strokes(&mut self, keep: impl Fn(&StrokeEdit) -> bool) {
+        let count = self.strokes.len();
+        self.strokes.retain(keep);
+        if self.strokes.len() != count {
+            self.brush_generation = self.brush_generation.wrapping_add(1);
+            self.dirty = true;
+        }
+    }
+
+    /// Restoring redraws the untouched layer with every restoring stroke rather than
+    /// showing the brush mask.
+    fn update_restored(&mut self) -> Result<(), JsValue> {
+        self.restored = None;
+        let (Some(frame), Some(last)) = (self.frame.as_ref(), self.strokes.last()) else {
+            return Ok(());
+        };
+        if last.kind == StrokeKind::Restore
+            && let Some(target) = last.layer.and_then(|layer| frame.layer(layer))
+        {
+            let runs = self
+                .strokes
+                .iter()
+                .flat_map(|stroke| restore_runs(frame, &stroke.points))
+                .collect::<Vec<_>>();
+            self.restored = target.with_restored(&runs).map_err(js_error)?;
+        }
+        Ok(())
     }
 
     fn touch_resource(&mut self, resource: ResourceId) {
@@ -842,7 +866,8 @@ impl CanvasState {
         self.opacity.clear();
         self.transform = None;
         self.warp = None;
-        self.stroke = None;
+        self.drop_strokes(|_| false);
+        self.restored = None;
         self.dirty = true;
     }
 
@@ -869,8 +894,8 @@ impl CanvasState {
     fn paint_brush(&mut self) {
         let (Some(frame), Some(stroke)) = (
             self.frame.as_ref(),
-            self.stroke
-                .as_ref()
+            self.strokes
+                .last()
                 .filter(|stroke| stroke.kind != StrokeKind::Restore),
         ) else {
             return;
@@ -880,21 +905,22 @@ impl CanvasState {
             StrokeKind::Inpaint => [168, 85, 247],
             StrokeKind::Erase | StrokeKind::Restore => [0, 0, 0],
         };
+        let points = self
+            .strokes
+            .iter()
+            .map(|stroke| stroke.points.as_slice())
+            .collect::<Vec<_>>();
         self.gpu.compositor.paint_brush(
             &self.gpu.device,
             &self.gpu.queue,
             (self.size.width, self.size.height),
             BrushView {
-                stroke: stroke.serial,
+                strokes: self.brush_generation,
                 camera: self.camera.affine(),
                 page: frame.size(),
                 color,
             },
-            stroke.points.iter().map(|point| BrushSample {
-                x: point.x,
-                y: point.y,
-                diameter: point.diameter,
-            }),
+            &points,
         );
     }
 
@@ -917,8 +943,8 @@ impl CanvasState {
         let normalize =
             Affine::translate((-f64::from(frame.origin().0), -f64::from(frame.origin().1)));
         let erase = self
-            .stroke
-            .as_ref()
+            .strokes
+            .last()
             .filter(|stroke| stroke.kind == StrokeKind::Erase);
         let mut commands = Vec::new();
         let mut vectors = Scene::new();
@@ -930,9 +956,8 @@ impl CanvasState {
                 .filter(|edit| edit.layer == layer.id())
                 .map_or(layer, |edit| &edit.preview);
             let layer = self
-                .stroke
+                .restored
                 .as_ref()
-                .and_then(|stroke| stroke.restored.as_ref())
                 .filter(|restored| restored.id() == layer.id())
                 .unwrap_or(layer);
             let transform = normalize
@@ -1005,7 +1030,7 @@ impl CanvasState {
             page_rect,
             viewport_rect,
         );
-        if let Some(opacity) = self.stroke.as_ref().and_then(|stroke| match stroke.kind {
+        if let Some(opacity) = self.strokes.last().and_then(|stroke| match stroke.kind {
             StrokeKind::Paint => Some(f32::from(stroke.color[3]) / 255.0),
             StrokeKind::Inpaint => Some(116.0 / 255.0),
             StrokeKind::Erase | StrokeKind::Restore => None,
@@ -1498,12 +1523,10 @@ impl WebCanvas {
         // gesture at a time under pointer capture, and a finished-but-pending
         // edit whose replacement frame never arrived would otherwise wedge
         // every later gesture behind "another canvas edit is already active".
-        if browser.canvas.transform.take().is_some()
-            | browser.canvas.warp.take().is_some()
-            | browser.canvas.stroke.take().is_some()
-        {
+        if browser.canvas.transform.take().is_some() | browser.canvas.warp.take().is_some() {
             browser.canvas.dirty = true;
         }
+        browser.canvas.drop_strokes(|stroke| stroke.finished);
         let frame = browser
             .canvas
             .frame
@@ -1651,12 +1674,10 @@ impl WebCanvas {
         let mesh: WarpMeshDto = serde_wasm_bindgen::from_value(mesh).map_err(js_error)?;
         let id = parse_layer_id(element)?;
         let mut browser = self.browser_mut()?;
-        if browser.canvas.transform.take().is_some()
-            | browser.canvas.warp.take().is_some()
-            | browser.canvas.stroke.take().is_some()
-        {
+        if browser.canvas.transform.take().is_some() | browser.canvas.warp.take().is_some() {
             browser.canvas.dirty = true;
         }
+        browser.canvas.drop_strokes(|stroke| stroke.finished);
         let frame = browser
             .canvas
             .frame
@@ -1761,32 +1782,31 @@ impl WebCanvas {
         self.request_render()
     }
 
+    /// Starts a stroke and returns what names it to [`Self::settle_stroke`].
     #[wasm_bindgen(js_name = beginStroke)]
+    #[allow(clippy::too_many_arguments)]
     pub fn begin_stroke(
         &self,
+        page: &str,
         kind: &str,
         layer: Option<String>,
         point: JsValue,
         color: &Uint8Array,
-    ) -> Result<(), JsValue> {
+    ) -> Result<u32, JsValue> {
         let point: BrushPoint = serde_wasm_bindgen::from_value(point).map_err(js_error)?;
         validate_brush(point.diameter)?;
         let color = rgba(color)?;
+        let page = parse_layer_id(page)?;
         let mut browser = self.browser_mut()?;
-        // Same self-healing as `begin_transform`: a leftover edit is stale.
-        if browser.canvas.transform.take().is_some()
-            | browser.canvas.warp.take().is_some()
-            | browser.canvas.stroke.take().is_some()
-        {
-            browser.canvas.dirty = true;
-        }
-        browser.canvas.strokes = browser.canvas.strokes.wrapping_add(1);
-        let serial = browser.canvas.strokes;
         let frame = browser
             .canvas
             .frame
             .as_ref()
             .ok_or_else(|| js_message("no prepared frame is installed"))?;
+        // The stroke is saved to `page`, so it must not be drawn over another.
+        if frame.page() != page {
+            return Err(js_message("the canvas is switching pages"));
+        }
         validate_page_point(
             Point {
                 x: point.x,
@@ -1801,48 +1821,49 @@ impl WebCanvas {
             "restore" => StrokeKind::Restore,
             _ => return Err(js_message("unknown canvas stroke kind")),
         };
+        // A raster layer an earlier stroke made may not be in the frame yet, so paint and
+        // erase targets are left to the commit.
         let layer = layer.as_deref().map(parse_layer_id).transpose()?;
-        if kind == StrokeKind::Erase {
-            let layer = layer.ok_or_else(|| js_message("erase requires a raster layer"))?;
-            if frame.layer(layer).is_none() {
-                return Err(js_message("erase target is not in the prepared frame"));
-            }
-        } else if kind == StrokeKind::Restore {
-            if layer.and_then(|layer| frame.layer(layer)).is_none() {
-                return Err(js_message("restore target is not in the prepared frame"));
-            }
-        } else if kind == StrokeKind::Paint {
-            if let Some(layer) = layer {
-                let target = frame
-                    .layer(layer)
-                    .ok_or_else(|| js_message("paint target is not in the prepared frame"))?;
-                if target.kind() != LayerKind::Raster {
-                    return Err(js_message("paint target is not a raster layer"));
-                }
-            }
-        } else if layer.is_some() {
+        if kind == StrokeKind::Erase && layer.is_none() {
+            return Err(js_message("erase requires a raster layer"));
+        } else if kind == StrokeKind::Restore
+            && layer.and_then(|layer| frame.layer(layer)).is_none()
+        {
+            return Err(js_message("restore target is not in the prepared frame"));
+        } else if kind == StrokeKind::Inpaint && layer.is_some() {
             return Err(js_message("inpaint preview does not accept a layer target"));
         }
-        let restored = match layer.and_then(|layer| frame.layer(layer)) {
-            Some(target) if kind == StrokeKind::Restore => target
-                .with_restored(&restore_runs(frame, &[point]))
-                .map_err(js_error)?,
-            _ => None,
-        };
-        browser.canvas.stroke = Some(StrokeEdit {
-            serial,
-            page: frame.page(),
-            revision: frame.revision(),
+        // Same self-healing as `begin_transform`: a leftover edit is stale.
+        let canvas = &mut browser.canvas;
+        if canvas.transform.take_if(|edit| !edit.pending).is_some()
+            | canvas.warp.take_if(|edit| !edit.pending).is_some()
+        {
+            canvas.dirty = true;
+        }
+        canvas.last_stroke = canvas.last_stroke.wrapping_add(1);
+        let stroke = StrokeEdit {
+            id: canvas.last_stroke,
             kind,
             layer,
             color,
-            points: vec![point],
-            restored,
-            pending: false,
-        });
-        browser.canvas.dirty = true;
+            points: vec![BrushSample {
+                x: point.x,
+                y: point.y,
+                diameter: point.diameter,
+            }],
+            finished: false,
+            saved: None,
+        };
+        // Strokes that look different can't share the preview; they are still saved.
+        let style = stroke.style();
+        canvas.drop_strokes(|other| other.finished && other.style() == style);
+        let id = stroke.id;
+        canvas.strokes.push(stroke);
+        canvas.update_restored()?;
+        canvas.dirty = true;
         drop(browser);
-        self.request_render()
+        self.request_render()?;
+        Ok(id)
     }
 
     #[wasm_bindgen(js_name = extendStroke)]
@@ -1858,22 +1879,20 @@ impl WebCanvas {
         let zoom = browser.canvas.camera.zoom.max(f64::EPSILON);
         let stroke = browser
             .canvas
-            .stroke
-            .as_mut()
+            .strokes
+            .last_mut()
+            .filter(|stroke| !stroke.finished)
             .ok_or_else(|| js_message("no stroke is active"))?;
-        if stroke.pending {
-            return Err(js_message("stroke is waiting for its replacement frame"));
-        }
         let mut changed = false;
         for point in points {
             if !point.x.is_finite() || !point.y.is_finite() {
                 return Err(js_message("stroke points must be finite"));
             }
             validate_brush(point.diameter)?;
-            let point = BrushPoint {
+            let point = BrushSample {
                 x: point.x.clamp(0.0, f64::from(size.0)),
                 y: point.y.clamp(0.0, f64::from(size.1)),
-                ..point
+                diameter: point.diameter,
             };
             let previous = *stroke.points.last().expect("stroke has an initial point");
             // A resize is drawn even where the pointer stands still.
@@ -1886,63 +1905,50 @@ impl WebCanvas {
             changed = true;
         }
         if changed && stroke.kind == StrokeKind::Restore {
-            // Redrawn from the untouched layer with the whole stroke so far.
-            let canvas = &mut browser.canvas;
-            if let (Some(frame), Some(stroke)) = (canvas.frame.as_ref(), canvas.stroke.as_mut())
-                && let Some(target) = stroke.layer.and_then(|layer| frame.layer(layer))
-            {
-                stroke.restored = target
-                    .with_restored(&restore_runs(frame, &stroke.points))
-                    .map_err(js_error)?;
-            }
+            browser.canvas.update_restored()?;
         }
         browser.canvas.dirty |= changed;
         drop(browser);
         self.request_render()
     }
 
+    /// Releases the stroke being drawn; it stays visible until it is settled.
     #[wasm_bindgen(js_name = finishStroke)]
-    pub fn finish_stroke(&self) -> Result<JsValue, JsValue> {
-        let mut browser = self.browser_mut()?;
-        let stroke = browser
+    pub fn finish_stroke(&self) -> Result<(), JsValue> {
+        self.browser_mut()?
             .canvas
-            .stroke
-            .as_mut()
-            .ok_or_else(|| js_message("no stroke is active"))?;
-        if stroke.pending {
-            return Err(js_message("stroke is already waiting for replacement"));
-        }
-        stroke.pending = true;
-        let page = format_layer_id(stroke.page);
-        let revision = stroke.revision.get();
-        let output = match stroke.kind {
-            StrokeKind::Paint => StrokeCommitDto::Paint {
-                page,
-                revision,
-                layer: stroke.layer.map(format_layer_id),
-                color: stroke.color,
-                points: stroke.points.clone(),
-            },
-            StrokeKind::Erase | StrokeKind::Restore => StrokeCommitDto::Erase {
-                page,
-                revision,
-                layer: format_layer_id(stroke.layer.expect("erase target validated")),
-                points: stroke.points.clone(),
-            },
-            StrokeKind::Inpaint => StrokeCommitDto::Inpaint {
-                page,
-                revision,
-                points: stroke.points.clone(),
-            },
-        };
-        serde_wasm_bindgen::to_value(&output).map_err(js_error)
+            .strokes
+            .last_mut()
+            .filter(|stroke| !stroke.finished)
+            .ok_or_else(|| js_message("no stroke is active"))?
+            .finished = true;
+        Ok(())
     }
 
+    /// Gives up the stroke being drawn.
     #[wasm_bindgen(js_name = cancelStroke)]
     pub fn cancel_stroke(&self) -> Result<(), JsValue> {
         let mut browser = self.browser_mut()?;
-        if browser.canvas.stroke.take().is_some() {
-            browser.canvas.dirty = true;
+        browser.canvas.drop_strokes(|stroke| stroke.finished);
+        browser.canvas.update_restored()?;
+        drop(browser);
+        self.request_render()
+    }
+
+    /// Ends the preview of a released stroke: once the frame shows `revision`, the one that
+    /// saved it, or at once without one.
+    #[wasm_bindgen(js_name = settleStroke)]
+    pub fn settle_stroke(&self, stroke: u32, revision: Option<u64>) -> Result<(), JsValue> {
+        let mut browser = self.browser_mut()?;
+        let canvas = &mut browser.canvas;
+        let shown = canvas.frame.as_ref().map(PreparedFrame::revision);
+        let saved = revision.map(Revision::new);
+        if let Some(edit) = canvas.strokes.iter_mut().find(|edit| edit.id == stroke) {
+            edit.saved = saved;
+        }
+        if saved.is_none_or(|saved| shown.is_some_and(|shown| shown >= saved)) {
+            canvas.drop_strokes(|edit| edit.id != stroke);
+            canvas.update_restored()?;
         }
         drop(browser);
         self.request_render()
@@ -2071,7 +2077,7 @@ fn page_clip(camera: Camera, page: (u32, u32), viewport: PhysicalSize) -> [u32; 
 }
 
 /// Page points as the layout coordinates that layers are placed in.
-fn restore_runs(frame: &PreparedFrame, points: &[BrushPoint]) -> Vec<BrushRun> {
+fn restore_runs(frame: &PreparedFrame, points: &[BrushSample]) -> Vec<BrushRun> {
     let origin = frame.origin();
     brush_runs(points.iter().map(|point| {
         (

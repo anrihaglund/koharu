@@ -462,18 +462,18 @@ impl GpuCompositor {
         }
     }
 
-    /// Adds to the brush mask what the stroke gained since the last call; `points` is the
-    /// whole stroke. The mask is what [`CompositionCommand::Brush`] shows and what erasing
-    /// commands cut out, so it must be painted before [`Self::render`] uses either.
+    /// Adds to the brush mask what the strokes gained since the last call. The mask is what
+    /// [`CompositionCommand::Brush`] shows and what erasing commands cut out, so it must be
+    /// painted before [`Self::render`] uses either.
     pub fn paint_brush(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         size: (u32, u32),
         brush: BrushView,
-        points: impl ExactSizeIterator<Item = BrushSample> + Clone,
+        strokes: &[&[BrushSample]],
     ) {
-        if self.brush.paint(device, queue, size, brush, points) {
+        if self.brush.paint(device, queue, size, brush, strokes) {
             self.brush_bind_group = None;
         }
     }

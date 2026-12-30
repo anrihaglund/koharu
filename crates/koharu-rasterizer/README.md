@@ -15,6 +15,6 @@ so each packet and GPU texture stays bounded while filtered composition remains
 seam-free. Native readback composes the same tiles into the full-resolution
 export surface.
 
-The brush stroke being drawn is a separate coverage mask, shown over the frame or
-cut out of the erased layer. It persists between frames and only rasterizes new
-points; a camera or size change redraws it.
+Brush strokes not yet shown by a frame are a separate coverage mask, shown over
+the frame or cut out of the erased layer. It persists between frames and only
+rasterizes new points; a camera or size change redraws it.

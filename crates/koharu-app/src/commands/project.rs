@@ -1,8 +1,9 @@
-use std::{collections::HashSet, io::Cursor, path::PathBuf};
+use std::{collections::HashSet, io::Cursor, path::PathBuf, sync::Arc};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use koharu_desktop::Frame;
+use koharu_renderer::Renderer;
 use koharu_scene::{
     AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin,
     EraseStroke, FitsTo, Geometry as SceneGeometry, Group as SceneGroup, Origin, PageDraft,
@@ -1331,12 +1332,13 @@ impl Project {
         mode: RasterStrokeMode,
         color: [u8; 4],
         points: Vec<BrushPoint>,
+        images: &Renderer,
     ) -> Result<(Commit, EntityId)> {
         check_stroke(&points, "a raster stroke")?;
         if layer.is_none() && mode == RasterStrokeMode::Erase {
             bail!("eraser requires a raster layer target");
         }
-        self.edit_raster(page, layer, move |image| {
+        self.edit_raster(page, layer, images, move |image| {
             rasterize_stroke(image, mode, color, &points);
         })
         .await
@@ -1348,6 +1350,7 @@ impl Project {
         &mut self,
         page: EntityId,
         layer: Option<EntityId>,
+        images: &Renderer,
         paint: impl FnOnce(&mut RgbaImage) + Send,
     ) -> Result<(Commit, EntityId)> {
         let snapshot = self.snapshot();
@@ -1384,10 +1387,17 @@ impl Project {
                     .is_some_and(|origin| origin.origin != Origin::User);
             raster_layer = Some(target);
             match snapshot.asset(layer, &AssetRole::new("source")?)? {
-                Some(asset) => {
-                    let bytes = snapshot.read_blob(asset.blob).await?;
-                    image::load_from_memory(&bytes)?.to_rgba8()
-                }
+                // The renderer usually still holds the layer the last stroke wrote.
+                Some(asset) => match images.decoded_pixels(asset.blob) {
+                    Some((width, height, pixels)) => {
+                        RgbaImage::from_raw(width, height, pixels.to_vec())
+                            .context("decoded raster pixels don't match their size")?
+                    }
+                    None => {
+                        let bytes = snapshot.read_blob(asset.blob).await?;
+                        image::load_from_memory(&bytes)?.to_rgba8()
+                    }
+                },
                 None => RgbaImage::new(width, height),
             }
         } else {
@@ -1398,7 +1408,10 @@ impl Project {
         }
         paint(&mut image);
         let mut bytes = Cursor::new(Vec::new());
-        DynamicImage::ImageRgba8(image).write_to(&mut bytes, ImageFormat::Png)?;
+        let image = DynamicImage::ImageRgba8(image);
+        image.write_to(&mut bytes, ImageFormat::Png)?;
+        let pixels = image.into_rgba8().into_raw();
+        let bytes: Arc<[u8]> = bytes.into_inner().into();
         let source = AssetRole::new("source")?;
         let mut committed_layer = target;
         let patch = snapshot.patch(|edit| {
@@ -1433,7 +1446,7 @@ impl Project {
                 layer,
                 &source,
                 AssetInput::new(
-                    bytes.into_inner(),
+                    bytes.to_vec(),
                     "image/png",
                     AssetMetadata {
                         width: Some(width),
@@ -1443,10 +1456,13 @@ impl Project {
                 ),
             )
         })?;
-        Ok((
-            self.commit(patch).await?,
-            committed_layer.expect("raster layer was selected or added while building the patch"),
-        ))
+        let commit = self.commit(patch).await?;
+        let layer =
+            committed_layer.expect("raster layer was selected or added while building the patch");
+        if let Some(asset) = commit.snapshot.asset(layer, &source)? {
+            images.keep_decoded(asset.blob, width, height, bytes, pixels);
+        }
+        Ok((commit, layer))
     }
 
     pub(crate) async fn undo(&mut self) -> Result<Commit> {

@@ -4,7 +4,7 @@ use anyhow::{Context as _, bail};
 use image::{GrayImage, ImageEncoder as _, codecs::png::PngEncoder};
 use koharu_desktop::{CanvasState, Desktop, Frame, TransformFrame};
 use koharu_rasterizer::{ResourceId, brush_runs};
-use koharu_scene::{EntityId, EraseStroke, Revision};
+use koharu_scene::{EntityId, EraseStroke, Revision, Snapshot};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -16,7 +16,7 @@ use tauri_runtime_cef::CefRuntime;
 
 use super::{
     ChannelExt as _, Error, processing,
-    processing::{JobChannel, JobId, Processing},
+    processing::{JobChannel, Processing},
     project::{CurrentProject, Page, Project, RasterStrokeMode},
 };
 
@@ -197,28 +197,18 @@ pub(crate) async fn add_text_box(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn add_ocr_brush(
-    expected_revision: Revision,
+    page: EntityId,
     points: Vec<BrushPoint>,
     handle: AppHandle<CefRuntime>,
 ) -> Result<LayerCommit, Error> {
     check_stroke(&points, "an OCR brush stroke")?;
     let desktop = handle.state::<Desktop>();
     let canvas_channel = handle.state::<CanvasChannel>();
-    let (page, width, height) = {
+    let (width, height) = {
         let projects = handle.state::<CurrentProject>();
         let project = projects.project.lock().await;
         let project = project.as_ref().context("no project is open")?;
-        let snapshot = project.snapshot();
-        ensure_revision(snapshot.revision(), expected_revision)?;
-        let page = project
-            .active_page()
-            .context("the project has no active page")?;
-        let page_value = snapshot.page(page)?.page()?;
-        (
-            page,
-            page_value.width.round() as u32,
-            page_value.height.round() as u32,
-        )
+        page_size(&project.snapshot(), page)?
     };
     let (bounds, frame, mask_png) = tokio_rayon::spawn(move || {
         let (mask, bounds) = stroke_mask(width, height, &points)?;
@@ -228,22 +218,18 @@ pub(crate) async fn add_ocr_brush(
     .await?;
     let mask_png: Arc<[u8]> = Arc::from(mask_png);
 
-    let (commit, layer) = {
+    let (commit, shown, layer) = {
         let projects = handle.state::<CurrentProject>();
         let mut project = projects.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
         let (commit, layer) = project.add_ocr_box(page, frame).await?;
         project.record_commit(&commit);
-        (commit, layer)
+        (commit, project.active_page(), layer)
     };
     desktop
-        .synchronize(&commit.snapshot, Some(page), &commit)
+        .synchronize(&commit.snapshot, shown, &commit)
         .await?;
     canvas_channel.channel.publish(desktop.canvas_state());
-    let result = LayerCommit {
-        revision: commit.revision,
-        layer,
-    };
     // Read and translate just this box, looking only through the painted area; detection is
     // never involved.
     *handle.state::<Processing>().ocr_mask.lock() = Some(koharu_pipeline::OcrMask {
@@ -264,16 +250,14 @@ pub(crate) async fn add_ocr_brush(
         handle.state::<JobChannel>(),
     )
     .await?;
-    while handle.state::<Processing>().stops.lock().contains_key(&job) {
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
+    processing::wait_for_job(&handle, job).await;
     // Clean as a user edit over the painted area only: it adds to the page's cleanup layer
     // instead of replacing it, and never collides with user-owned components.
     *handle.state::<Processing>().inpainting_mask.lock() = Some(koharu_pipeline::InpaintingMask {
         page,
         png: mask_png,
     });
-    processing::process(
+    let job = processing::process(
         handle.clone(),
         koharu_pipeline::Scope::Region { page, bounds },
         koharu_pipeline::Operation::Only {
@@ -284,7 +268,11 @@ pub(crate) async fn add_ocr_brush(
         handle.state::<JobChannel>(),
     )
     .await?;
-    Ok(result)
+    processing::wait_for_job(&handle, job).await;
+    Ok(LayerCommit {
+        revision: current_revision(&handle).await?,
+        layer,
+    })
 }
 
 /// The smallest rotated rectangle around the painted pixels, as a text-box frame. The angle is
@@ -394,7 +382,7 @@ fn convex_hull(mut points: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn commit_paint(
-    expected_revision: Revision,
+    page: EntityId,
     layer: Option<EntityId>,
     points: Vec<BrushPoint>,
     color: [u8; 4],
@@ -403,7 +391,7 @@ pub(crate) async fn commit_paint(
     canvas_channel: State<'_, CanvasChannel>,
 ) -> Result<LayerCommit, Error> {
     commit_raster_stroke(
-        expected_revision,
+        page,
         layer,
         points,
         color,
@@ -418,7 +406,7 @@ pub(crate) async fn commit_paint(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn commit_erase(
-    expected_revision: Revision,
+    page: EntityId,
     layer: EntityId,
     points: Vec<BrushPoint>,
     desktop: State<'_, Desktop>,
@@ -426,7 +414,7 @@ pub(crate) async fn commit_erase(
     canvas_channel: State<'_, CanvasChannel>,
 ) -> Result<LayerCommit, Error> {
     commit_raster_stroke(
-        expected_revision,
+        page,
         Some(layer),
         points,
         [0; 4],
@@ -443,48 +431,49 @@ pub(crate) async fn commit_erase(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn erase_text(
-    expected_revision: Revision,
+    page: EntityId,
     layer: EntityId,
     points: Vec<BrushPoint>,
     restore: bool,
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
     canvas_channel: State<'_, CanvasChannel>,
-) -> Result<(), Error> {
+) -> Result<Revision, Error> {
     check_stroke(&points, "an eraser stroke")?;
     let runs = brush_runs(
         points
             .iter()
             .map(|point| ((point.x, point.y), point.diameter)),
     );
-    let (commit, page) = {
+    let (commit, shown) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        ensure_revision(project.snapshot().revision(), expected_revision)?;
         let strokes = runs
             .into_iter()
             .map(|(diameter, points)| {
                 Ok(EraseStroke {
                     restore,
                     diameter,
-                    points: desktop.text_stroke(expected_revision, layer, &points)?,
+                    points: desktop.text_stroke(page, layer, &points)?,
                 })
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let Some(commit) = project.erase_text(layer, strokes).await? else {
-            return Ok(());
+            return Ok(project.snapshot().revision());
         };
         project.record_commit(&commit);
         (commit, project.active_page())
     };
-    desktop.synchronize(&commit.snapshot, page, &commit).await?;
+    desktop
+        .synchronize(&commit.snapshot, shown, &commit)
+        .await?;
     canvas_channel.channel.publish(desktop.canvas_state());
-    Ok(())
+    Ok(commit.revision)
 }
 
 #[allow(clippy::too_many_arguments)]
 async fn commit_raster_stroke(
-    expected_revision: Revision,
+    page: EntityId,
     layer: Option<EntityId>,
     points: Vec<BrushPoint>,
     color: [u8; 4],
@@ -493,20 +482,18 @@ async fn commit_raster_stroke(
     project: &CurrentProject,
     canvas_channel: &CanvasChannel,
 ) -> Result<LayerCommit, Error> {
-    let (commit, page, element) = {
+    let (commit, shown, element) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        ensure_revision(project.snapshot().revision(), expected_revision)?;
-        let page = project
-            .active_page()
-            .context("the project has no active page")?;
         let (commit, element) = project
-            .apply_raster_stroke(page, layer, mode, color, points)
+            .apply_raster_stroke(page, layer, mode, color, points, &desktop.renderer())
             .await?;
         project.record_commit(&commit);
         (commit, project.active_page(), element)
     };
-    desktop.synchronize(&commit.snapshot, page, &commit).await?;
+    desktop
+        .synchronize(&commit.snapshot, shown, &commit)
+        .await?;
     canvas_channel.channel.publish(desktop.canvas_state());
     Ok(LayerCommit {
         revision: commit.revision,
@@ -540,29 +527,21 @@ pub(crate) async fn commit_transform(
     Ok(Some(commit.revision))
 }
 
+/// Cleans the painted area, and returns the revision that shows the result once the job
+/// has ended.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn commit_inpaint(
-    expected_revision: Revision,
+    page: EntityId,
     points: Vec<BrushPoint>,
     handle: AppHandle<CefRuntime>,
     project: State<'_, CurrentProject>,
-) -> Result<Option<JobId>, Error> {
+) -> Result<Revision, Error> {
     check_stroke(&points, "an inpaint stroke")?;
-    let (page, width, height) = {
+    let (width, height) = {
         let project = project.project.lock().await;
         let project = project.as_ref().context("no project is open")?;
-        let snapshot = project.snapshot();
-        ensure_revision(snapshot.revision(), expected_revision)?;
-        let page = project
-            .active_page()
-            .context("the project has no active page")?;
-        let page_value = snapshot.page(page)?.page()?;
-        (
-            page,
-            page_value.width.round() as u32,
-            page_value.height.round() as u32,
-        )
+        page_size(&project.snapshot(), page)?
     };
     let (png, bounds) = tokio_rayon::spawn(move || {
         let (mask, bounds) = stroke_mask(width, height, &points)?;
@@ -573,19 +552,31 @@ pub(crate) async fn commit_inpaint(
         page,
         png: Arc::from(png),
     });
-    Ok(Some(
-        processing::process(
-            handle.clone(),
-            koharu_pipeline::Scope::Region { page, bounds },
-            koharu_pipeline::Operation::Only {
-                stage: koharu_pipeline::Stage::Inpainting,
-            },
-            handle.state::<CurrentProject>(),
-            handle.state::<Processing>(),
-            handle.state::<JobChannel>(),
-        )
-        .await?,
-    ))
+    let job = processing::process(
+        handle.clone(),
+        koharu_pipeline::Scope::Region { page, bounds },
+        koharu_pipeline::Operation::Only {
+            stage: koharu_pipeline::Stage::Inpainting,
+        },
+        handle.state::<CurrentProject>(),
+        handle.state::<Processing>(),
+        handle.state::<JobChannel>(),
+    )
+    .await?;
+    processing::wait_for_job(&handle, job).await;
+    Ok(current_revision(&handle).await?)
+}
+
+async fn current_revision(handle: &AppHandle<CefRuntime>) -> anyhow::Result<Revision> {
+    let projects = handle.state::<CurrentProject>();
+    let project = projects.project.lock().await;
+    let project = project.as_ref().context("no project is open")?;
+    Ok(project.snapshot().revision())
+}
+
+pub(super) fn page_size(snapshot: &Snapshot, page: EntityId) -> anyhow::Result<(u32, u32)> {
+    let page = snapshot.page(page)?.page()?;
+    Ok((page.width.round() as u32, page.height.round() as u32))
 }
 
 pub(super) fn ensure_revision(actual: Revision, expected: Revision) -> anyhow::Result<()> {

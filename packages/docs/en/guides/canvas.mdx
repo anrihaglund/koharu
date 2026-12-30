@@ -50,8 +50,8 @@ On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rot
   <Tab title='Remove'>
     Paint over source marks with **Remove**. Releasing the stroke runs inpainting on that area
     immediately and merges the result into the page's cleanup layer; the mask is not kept as a
-    layer. The stroke is rejected while another processing job is running. See
-    [cleanup](/en/guides/cleanup).
+    layer. Further brush strokes wait their turn; a **Remove** stroke is rejected while a
+    processing run you started is working. See [cleanup](/en/guides/cleanup).
   </Tab>
   <Tab title='Texture brush'>
     Copy a screentone or other fill from the page. The first **Texture brush** stroke samples
@@ -63,6 +63,10 @@ On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rot
     brush and fill the selected text with your sample.
   </Tab>
 </Tabs>
+
+You can keep painting while earlier strokes are saved or a brush model is working: strokes are
+saved in order, and undo applies after them. Switching tool or color hides the previews of
+strokes still waiting, which are saved all the same.
 
 <Tip>
   Hold `Space` or the middle mouse button and drag to pan without changing tools. Scroll to pan,

@@ -26,7 +26,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 ## Differences from 0.83.5
 
 ### Storage (`.khr`, `koharu-storage`; format details in its README)
-- Each brush/inpaint stroke stores the whole Cleanup layer again, so collection matters: on project open and close (with `VACUUM`), and in place when `Session` trims undo (256 revisions kept; `Project::forget_trimmed_steps` drops the app's undo groups reaching past them). `close_current_project` awaits it because callers then delete/rename/copy/exit. Cleanup PNGs use `Default` compression with adaptive filtering (`Fast` doubled them).
+- Each brush/inpaint stroke stores the whole Cleanup layer again, so collection matters: on project open and close (with `VACUUM`), and in place when `Session` trims undo (256 revisions kept; `Project::forget_trimmed_steps` drops the app's undo groups reaching past them). `close_current_project` awaits it because callers then delete/rename/copy/exit. The pipeline writes Cleanup PNGs with `Default` compression and adaptive filtering (`Fast` doubled them); brush saves keep `write_to`'s fast level for speed, and reuse the renderer's decoded pixels.
 - Exclusivity is SQLite's own exclusive lock (`sqlite.rs::claim`); a whole-file lock would block SQLite itself. No WAL, so a closed project is one file.
 - Tests: `cargo test -p koharu-storage -p koharu-scene --lib`.
 
@@ -52,6 +52,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup.
 - Brush size can change mid-stroke: every point carries a diameter (`BrushPoint`), and a segment has its end point's. Preview (`koharu-canvas`) and commits must agree; the text eraser splits a stroke into one `EraseStroke` per size (`brush_runs`).
 - Stroke previews are a mask (`koharu-rasterizer/src/brush.rs`) that only rasterizes new points, so long strokes don't lag: don't draw them as Vello paths. Only the text Brush (restore) still redraws its layer from the whole stroke.
+- Strokes queue (`useStrokeSaves.ts`): one released while another saves or a model works on it is kept, saved in order, and followed by undo/redo. So stroke commands take the stroke's `page`, not an expected revision; `beginStroke` refuses a canvas showing another page, model commands return only when their job ends, and each preview stays until `settleStroke`'s revision is shown.
 - OCR Brush (`o`, `add_ocr_brush`): the stroke becomes a page mask; a user-owned OCR box is fitted around it, then OCR + translation (never detection) read only painted pixels (`ocr_mask`) and inpainting cleans only those.
 - Inspector: Bold/Italic/Direction apply to all selected texts. Border width 0 is off; picking a colour or texture sets `DEFAULT_BORDER_WIDTH` (0.5, mirrored in `Project::set_text_fill`). Favourite fonts are in `TypesettingConfig` but not in Settings pickers (autosave would clobber them). Recent colours live in the `meta` table (not undoable).
 - Sizing: point text ignores its frame (resizing stores an explicit size); paragraph text auto-fits up to `FIT_CEILING`. Setting a size manually must also flip `auto_fit`.

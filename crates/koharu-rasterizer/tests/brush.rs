@@ -76,13 +76,12 @@ impl Canvas {
     }
 
     fn paint(&mut self, view: BrushView, points: &[BrushSample]) {
-        self.compositor.paint_brush(
-            &self.device,
-            &self.queue,
-            (WIDTH, HEIGHT),
-            view,
-            points.iter().copied(),
-        );
+        self.paint_strokes(view, &[points]);
+    }
+
+    fn paint_strokes(&mut self, view: BrushView, strokes: &[&[BrushSample]]) {
+        self.compositor
+            .paint_brush(&self.device, &self.queue, (WIDTH, HEIGHT), view, strokes);
     }
 
     fn render(&mut self, commands: &[CompositionCommand]) -> Vec<u8> {
@@ -134,9 +133,9 @@ fn pixel(pixels: &[u8], x: u32, y: u32) -> [u8; 4] {
     pixels[start..start + 4].try_into().unwrap()
 }
 
-fn view(stroke: u64) -> BrushView {
+fn view(strokes: u64) -> BrushView {
     BrushView {
-        stroke,
+        strokes,
         camera: Affine::IDENTITY,
         page: (WIDTH, HEIGHT),
         color: PURPLE,
@@ -175,6 +174,24 @@ fn a_stroke_painted_in_parts_matches_one_painted_at_once() {
     let pixels = parts.render(&MASK);
     assert_eq!(pixel(&pixels, 64, 4)[3], 255);
     assert_eq!(pixel(&pixels, 8, 32)[3], 0);
+}
+
+#[test]
+fn separate_strokes_are_not_joined_however_they_are_added() {
+    let first = [sample(10.0, 10.0, 8.0), sample(30.0, 10.0, 8.0)];
+    let second = [sample(100.0, 50.0, 8.0), sample(120.0, 50.0, 8.0)];
+    let mut parts = Canvas::new();
+    parts.paint(view(1), &first[..1]);
+    parts.paint(view(1), &first);
+    parts.paint_strokes(view(1), &[&first, &second[..1]]);
+    parts.paint_strokes(view(1), &[&first, &second]);
+    let pixels = parts.render(&MASK);
+    assert_eq!(pixel(&pixels, 20, 10)[3], 255);
+    assert_eq!(pixel(&pixels, 110, 50)[3], 255);
+    assert_eq!(pixel(&pixels, 65, 30)[3], 0);
+    let mut whole = Canvas::new();
+    whole.paint_strokes(view(1), &[&first, &second]);
+    assert_eq!(whole.render(&MASK), pixels);
 }
 
 #[test]

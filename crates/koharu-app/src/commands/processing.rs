@@ -72,6 +72,13 @@ pub(crate) struct JobChannel {
     pub(crate) channel: Mutex<Option<Channel<Job>>>,
 }
 
+/// Returns once the job has ended and committed what it made.
+pub(super) async fn wait_for_job(handle: &AppHandle<CefRuntime>, job: JobId) {
+    while handle.state::<Processing>().stops.lock().contains_key(&job) {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]

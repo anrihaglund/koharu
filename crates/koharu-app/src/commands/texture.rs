@@ -7,14 +7,14 @@ use anyhow::Context as _;
 use image::{DynamicImage, GrayImage, ImageFormat, RgbImage, imageops};
 use koharu_desktop::Desktop;
 use koharu_renderer::Texture;
-use koharu_scene::{AssetRole, EntityId, RasterLayer, RasterLayerKind, Revision, Snapshot};
+use koharu_scene::{AssetRole, EntityId, RasterLayer, RasterLayerKind, Snapshot};
 use parking_lot::Mutex;
 use tauri::{AppHandle, Manager as _, State};
 use tauri_runtime_cef::CefRuntime;
 
 use super::{
     ChannelExt as _, Error,
-    canvas::{BrushPoint, CanvasChannel, LayerCommit, check_stroke, ensure_revision, stroke_mask},
+    canvas::{BrushPoint, CanvasChannel, LayerCommit, check_stroke, page_size, stroke_mask},
     project::CurrentProject,
 };
 
@@ -32,10 +32,11 @@ impl TextureSample {
     }
 }
 
-/// Samples the painted area of the active page, as it looks without its text.
+/// Samples the painted area of the page, as it looks without its text.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn sample_texture(
+    page: EntityId,
     points: Vec<BrushPoint>,
     handle: AppHandle<CefRuntime>,
 ) -> Result<(), Error> {
@@ -44,12 +45,8 @@ pub(crate) async fn sample_texture(
         let projects = handle.state::<CurrentProject>();
         let project = projects.project.lock().await;
         let project = project.as_ref().context("no project is open")?;
-        let page = project
-            .active_page()
-            .context("the project has no active page")?;
-        (project.snapshot(), page)
+        project.snapshot()
     };
-    let (snapshot, page) = snapshot;
     let visible = visible_page(&snapshot, page).await?;
     let mut texture = tokio_rayon::spawn(move || {
         let (mask, bounds) = stroke_mask(visible.width(), visible.height(), &points)?;
@@ -82,7 +79,7 @@ pub(crate) async fn sample_texture(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn paint_texture(
-    expected_revision: Revision,
+    page: EntityId,
     points: Vec<BrushPoint>,
     sample: State<'_, TextureSample>,
     desktop: State<'_, Desktop>,
@@ -91,21 +88,13 @@ pub(crate) async fn paint_texture(
 ) -> Result<LayerCommit, Error> {
     check_stroke(&points, "a texture stroke")?;
     let texture = sample.current()?;
-    let (commit, page, layer) = {
+    let (commit, shown, layer) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        ensure_revision(project.snapshot().revision(), expected_revision)?;
-        let page = project
-            .active_page()
-            .context("the project has no active page")?;
-        let page_value = project.snapshot().page(page)?.page()?;
-        let (mask, bounds) = stroke_mask(
-            page_value.width.round() as u32,
-            page_value.height.round() as u32,
-            &points,
-        )?;
+        let (width, height) = page_size(&project.snapshot(), page)?;
+        let (mask, bounds) = stroke_mask(width, height, &points)?;
         let (commit, layer) = project
-            .edit_raster(page, None, move |image| {
+            .edit_raster(page, None, &desktop.renderer(), move |image| {
                 for y in bounds.y as u32..(bounds.y + bounds.height) as u32 {
                     for x in bounds.x as u32..(bounds.x + bounds.width) as u32 {
                         let coverage = mask.get_pixel(x, y).0[0];
@@ -124,7 +113,9 @@ pub(crate) async fn paint_texture(
         project.record_commit(&commit);
         (commit, project.active_page(), layer)
     };
-    desktop.synchronize(&commit.snapshot, page, &commit).await?;
+    desktop
+        .synchronize(&commit.snapshot, shown, &commit)
+        .await?;
     canvas_channel.channel.publish(desktop.canvas_state());
     Ok(LayerCommit {
         revision: commit.revision,

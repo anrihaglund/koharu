@@ -42,10 +42,10 @@ export const commands = {
 	setSourceText: (layer: EntityId, text: string) => __TAURI_INVOKE<null>("set_source_text", { layer, text }),
 	setTranslation: (layer: EntityId, text: string | null) => __TAURI_INVOKE<null>("set_translation", { layer, text }),
 	setTypography: (updates: TypographyUpdate[]) => __TAURI_INVOKE<null>("set_typography", { updates: updates.map(i=>({...i,typography:({...i.typography,size:i.typography.size==null?i.typography.size:i.typography.size,stroke_width:i.typography.stroke_width==null?i.typography.stroke_width:i.typography.stroke_width,warp:i.typography.warp==null?i.typography.warp:({...i.typography.warp,points:i.typography.warp.points.map(i=>i.map(i=>i))})})})) }),
-	/**  Samples the painted area of the active page, as it looks without its text. */
-	sampleTexture: (points: BrushPoint[]) => __TAURI_INVOKE<null>("sample_texture", { points: points.map(i=>i) }),
+	/**  Samples the painted area of the page, as it looks without its text. */
+	sampleTexture: (page: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<null>("sample_texture", { page, points: points.map(i=>i) }),
 	/**  Paints the sampled texture over the stroke, on the page's cleanup layer. */
-	paintTexture: (expectedRevision: Revision, points: BrushPoint[]) => __TAURI_INVOKE<LayerCommit>("paint_texture", { expectedRevision, points: points.map(i=>i) }),
+	paintTexture: (page: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<LayerCommit>("paint_texture", { page, points: points.map(i=>i) }),
 	/**  Fills the text (or its border) of the given layers with the sampled texture. */
 	fillTextWithTexture: (layers: EntityId[], stroke: boolean) => __TAURI_INVOKE<null>("fill_text_with_texture", { layers, stroke }),
 	/**
@@ -57,7 +57,7 @@ export const commands = {
 	 *  Erases from one text layer only, or with `restore` brings its erased text back.
 	 *  The raster layers under it stay as they are.
 	 */
-	eraseText: (expectedRevision: Revision, layer: EntityId, points: BrushPoint[], restore: boolean) => __TAURI_INVOKE<null>("erase_text", { expectedRevision, layer, points: points.map(i=>i), restore }),
+	eraseText: (page: EntityId, layer: EntityId, points: BrushPoint[], restore: boolean) => __TAURI_INVOKE<Revision>("erase_text", { page, layer, points: points.map(i=>i), restore }),
 	/**
 	 *  Takes back the warp, erasing and rotation of one text box, and returns an
 	 *  automatically placed one to auto fit.
@@ -103,11 +103,15 @@ export const commands = {
 	 *  OCR Brush: the stroke is a mask. A rotated text box is fitted around it, only the painted
 	 *  area is read (OCR) and translated, and only the painted area is cleaned (inpainting).
 	 */
-	addOcrBrush: (expectedRevision: Revision, points: BrushPoint[]) => __TAURI_INVOKE<LayerCommit>("add_ocr_brush", { expectedRevision, points: points.map(i=>i) }),
-	commitPaint: (expectedRevision: Revision, layer: string | null, points: BrushPoint[], color: [number, number, number, number]) => __TAURI_INVOKE<LayerCommit>("commit_paint", { expectedRevision, layer, points: points.map(i=>i), color }),
-	commitErase: (expectedRevision: Revision, layer: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<LayerCommit>("commit_erase", { expectedRevision, layer, points: points.map(i=>i) }),
+	addOcrBrush: (page: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<LayerCommit>("add_ocr_brush", { page, points: points.map(i=>i) }),
+	commitPaint: (page: EntityId, layer: string | null, points: BrushPoint[], color: [number, number, number, number]) => __TAURI_INVOKE<LayerCommit>("commit_paint", { page, layer, points: points.map(i=>i), color }),
+	commitErase: (page: EntityId, layer: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<LayerCommit>("commit_erase", { page, layer, points: points.map(i=>i) }),
 	commitTransform: (expectedRevision: Revision, elements: TransformFrame[]) => __TAURI_INVOKE<number | null>("commit_transform", { expectedRevision, elements }).then((v) => (v==null?v:v as typeof v)),
-	commitInpaint: (expectedRevision: Revision, points: BrushPoint[]) => __TAURI_INVOKE<string | null>("commit_inpaint", { expectedRevision, points: points.map(i=>i) }),
+	/**
+	 *  Cleans the painted area, and returns the revision that shows the result once the job
+	 *  has ended.
+	 */
+	commitInpaint: (page: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<Revision>("commit_inpaint", { page, points: points.map(i=>i) }),
 };
 
 /* Types */

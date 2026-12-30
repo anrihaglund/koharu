@@ -21,6 +21,7 @@ const renderer = vi.hoisted(() => ({
   extendStroke: vi.fn(),
   finishStroke: vi.fn(),
   cancelStroke: vi.fn(),
+  settleStroke: vi.fn(),
   sampleColor: vi.fn(),
   dispose: vi.fn(),
 }))

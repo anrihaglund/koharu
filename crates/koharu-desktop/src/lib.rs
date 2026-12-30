@@ -242,7 +242,7 @@ impl Desktop {
     /// a text layer's frame, as the prepared frame places it.
     pub fn text_stroke(
         &self,
-        expected_revision: Revision,
+        page: EntityId,
         element: EntityId,
         points: &[(f64, f64)],
     ) -> Result<Vec<[f32; 2]>> {
@@ -251,11 +251,8 @@ impl Desktop {
             .frame
             .as_ref()
             .context("there is no prepared canvas frame")?;
-        if rendered.revision() != expected_revision {
-            bail!(
-                "eraser stroke expected revision {expected_revision}, but the prepared frame is at {}",
-                rendered.revision()
-            );
+        if rendered.page() != page {
+            bail!("the page changed before the eraser stroke was saved");
         }
         let layer = rendered
             .layer(element)

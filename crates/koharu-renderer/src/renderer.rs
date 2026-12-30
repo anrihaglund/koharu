@@ -238,6 +238,32 @@ impl Renderer {
         .map_err(Error::FontResource)
     }
 
+    /// The RGBA pixels of `blob`, with their width and height, if they are still decoded.
+    #[must_use]
+    pub fn decoded_pixels(&self, blob: BlobId) -> Option<(u32, u32, Arc<[u8]>)> {
+        let image = self.inner.images.lock().get(blob)?;
+        Some((image.width, image.height, image.pixels.clone()))
+    }
+
+    /// Keeps the RGBA `pixels` the caller has just encoded as `blob`, so that they are not
+    /// decoded again.
+    pub fn keep_decoded(
+        &self,
+        blob: BlobId,
+        width: u32,
+        height: u32,
+        encoded: Arc<[u8]>,
+        pixels: Vec<u8>,
+    ) {
+        let image = DecodedImage {
+            width,
+            height,
+            encoded,
+            pixels: pixels.into(),
+        };
+        self.inner.images.lock().insert(blob, Arc::new(image));
+    }
+
     /// Discards retained Vello nodes after their presentation resource lifetime ends.
     pub fn discard_retained_nodes(&self) {
         self.inner.nodes.lock().entries.clear();

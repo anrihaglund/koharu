@@ -8,6 +8,7 @@ import { CanvasCommandBar } from '@/components/editor/CanvasCommandBar'
 import { CanvasOverlay } from '@/components/editor/CanvasOverlay'
 import { ToolBar } from '@/components/editor/ToolBar'
 import { useCanvas } from '@/components/editor/useCanvas'
+import { useStrokeSaves } from '@/components/editor/useStrokeSaves'
 import { call } from '@/lib/backend'
 import { expandLayerSelection, isGroupLayer, selectedText } from '@/lib/document'
 import {
@@ -74,7 +75,10 @@ type Gesture =
 interface StrokeGesture {
   kind: 'paint' | 'erase' | 'inpaint'
   pointer: number
-  revision: number
+  /** The page it is drawn and saved on. */
+  page: string
+  /** What names its preview on the canvas. */
+  stroke: number
   layer: string | null
   points: BrushPoint[]
   color?: CanvasColor
@@ -107,6 +111,11 @@ export function CanvasWorkspace() {
   const transformRevision = useRef<number | null>(null)
   const transformFinal = useRef<TransformFrame[]>([])
   const commitPending = useRef(false)
+  // A released stroke is being written; one waiting for a model does not count.
+  const savingStroke = useRef(false)
+  const modelStrokes = useRef(0)
+  const sampling = useRef(false)
+  const shownPage = useRef<string | null>(null)
   const warpActive = useRef(false)
   const warpElement = useRef<string | null>(null)
   const warpFinal = useRef<TextWarp | null>(null)
@@ -137,6 +146,7 @@ export function CanvasWorkspace() {
   const requestTranslationFocus = useKoharuStore((state) => state.requestTranslationFocus)
   const canvasState = useCanvas(canvasElement, canvasRevision, canvasGeneration)
   const canvas = canvasState.canvas
+  const { afterStrokes, saveStroke } = useStrokeSaves(canvas)
   const pageId = page?.id
   const pageWidth = canvasSize[0] || page?.size.width
   const pageHeight = canvasSize[1] || page?.size.height
@@ -180,7 +190,8 @@ export function CanvasWorkspace() {
         canvasRevision === null ||
         !elements.length ||
         transformActive.current ||
-        commitPending.current
+        commitPending.current ||
+        savingStroke.current
       )
         return
       transformUpdates.clear()
@@ -244,7 +255,14 @@ export function CanvasWorkspace() {
   // once on release, so the whole drag is a single undo step.
   const beginWarp = useCallback(
     (element: string, mesh: TextWarp) => {
-      if (!canvas || canvasRevision === null || warpActive.current || commitPending.current) return
+      if (
+        !canvas ||
+        canvasRevision === null ||
+        warpActive.current ||
+        commitPending.current ||
+        savingStroke.current
+      )
+        return
       warpUpdates.clear()
       warpActive.current = true
       warpElement.current = element
@@ -420,7 +438,22 @@ export function CanvasWorkspace() {
     fitCanvas()
   }, [fitCanvas, fitCanvasRequest])
 
-  useEffect(() => cancelGesture, [cancelGesture, canvasGeneration, canvasRevision, page?.id, tool])
+  // A brush stroke is in page coordinates, so a new frame of its page leaves it alone; the
+  // other gestures are measured against the frame they started on.
+  useEffect(() => cancelGesture, [cancelGesture, page?.id, tool])
+  useEffect(
+    () => () => {
+      const kind = gesture.current?.kind
+      if (kind !== 'paint' && kind !== 'erase' && kind !== 'inpaint') cancelGesture()
+    },
+    [cancelGesture, canvasGeneration, canvasRevision],
+  )
+
+  useEffect(() => {
+    if (canvasState.status === 'ready' && canvasState.generation === canvasGeneration) {
+      shownPage.current = canvasPage
+    }
+  }, [canvasGeneration, canvasPage, canvasState.generation, canvasState.status])
 
   useEffect(() => {
     const editable = (target: EventTarget | null) =>
@@ -459,9 +492,9 @@ export function CanvasWorkspace() {
       ) {
         event.preventDefault()
         releasePointerFocus()
-        void call(commands.undo)
-          .then(() => refresh(projectKey, pagesKey, pageKey))
-          .catch(() => undefined)
+        void afterStrokes(() =>
+          call(commands.undo).then(() => refresh(projectKey, pagesKey, pageKey)),
+        ).catch(() => undefined)
         return
       }
       if (
@@ -472,9 +505,9 @@ export function CanvasWorkspace() {
       ) {
         event.preventDefault()
         releasePointerFocus()
-        void call(commands.redo)
-          .then(() => refresh(projectKey, pagesKey, pageKey))
-          .catch(() => undefined)
+        void afterStrokes(() =>
+          call(commands.redo).then(() => refresh(projectKey, pagesKey, pageKey)),
+        ).catch(() => undefined)
         return
       }
       if (
@@ -580,7 +613,7 @@ export function CanvasWorkspace() {
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', blur)
     }
-  }, [cancelGesture, colorSampling, page, requestCanvasFit, selectLayers, setTool])
+  }, [afterStrokes, cancelGesture, colorSampling, page, requestCanvasFit, selectLayers, setTool])
 
   const clientPagePoint = (clientX: number, clientY: number) =>
     pagePoint(
@@ -681,24 +714,6 @@ export function CanvasWorkspace() {
         requestTranslationFocus(result.layer)
         return refresh(projectKey, pagesKey, pageKey)
       })
-    } else if (current.kind === 'inpaint' && current.texture === 'sample') {
-      strokeUpdates.commit()
-      commitPending.current = true
-      // The purple overlay stays while the sample is taken, which may run LaMa.
-      void enqueue(() => call(commands.sampleTexture, current.points))
-        .then(async () => {
-          const { textureTarget, setTextureReady, setTool } = useKoharuStore.getState()
-          setTextureReady(true)
-          if (!textureTarget) return
-          await call(commands.fillTextWithTexture, textureTarget.layers, textureTarget.stroke)
-          setTool('select')
-          await refresh(projectKey, pageKey)
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          canvas?.cancelStroke()
-          commitPending.current = false
-        })
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
       strokeUpdates.commit()
       try {
@@ -707,53 +722,96 @@ export function CanvasWorkspace() {
         receiveError(errorMessage(error))
         return
       }
-      const operation =
-        current.kind === 'paint'
-          ? enqueue(() =>
-              call(
-                commands.commitPaint,
-                current.revision,
-                current.layer,
-                current.points,
-                current.color!,
-              ),
-            ).then((result) => {
-              selectLayers([result.layer])
-              return refresh(projectKey, pagesKey, pageKey)
-            })
-          : current.kind === 'erase' && current.text
-            ? // The text box stays selected, so the next stroke erases it too.
-              enqueue(() =>
-                call(
-                  commands.eraseText,
-                  current.revision,
-                  current.layer!,
-                  current.points,
-                  current.text === 'restore',
-                ),
-              ).then(() => refresh(projectKey, pagesKey, pageKey))
-            : current.kind === 'erase'
-              ? enqueue(() =>
-                  call(commands.commitErase, current.revision, current.layer!, current.points),
-                ).then((result) => {
-                  selectLayers([result.layer])
-                  return refresh(projectKey, pagesKey, pageKey)
-                })
-              : current.texture === 'paint'
-                ? enqueue(() => call(commands.paintTexture, current.revision, current.points)).then(
-                    () => refresh(projectKey, pagesKey, pageKey),
-                  )
-                : current.ocr
-                  ? enqueue(() =>
-                      call(commands.addOcrBrush, current.revision, current.points),
-                    ).then(() => refresh(projectKey, pagesKey, pageKey))
-                  : enqueue(() => call(commands.commitInpaint, current.revision, current.points))
-      commitPending.current = true
-      void operation
-        .catch(() => canvas?.cancelStroke())
-        .finally(() => (commitPending.current = false))
+      saveBrushStroke(current)
     }
   }
+
+  // Commands that write pixels take their turn with every other edit; model jobs run long,
+  // so they only hold back the strokes after them.
+  const saveBrushStroke = ({
+    color,
+    layer,
+    ocr,
+    page: target,
+    points,
+    stroke,
+    text,
+    texture,
+    kind,
+  }: StrokeGesture) => {
+    const reload = () => refresh(projectKey, pagesKey, pageKey)
+    // A saved stroke selects its layer, unless something else was picked since its release.
+    const selection = useKoharuStore.getState().selectedLayers
+    const select = async (result: { layer: string; revision: number }) => {
+      if (useKoharuStore.getState().selectedLayers === selection) selectLayers([result.layer])
+      await reload()
+      return result.revision
+    }
+    const write = (save: () => Promise<number>) =>
+      saveStroke(stroke, async () => {
+        savingStroke.current = true
+        try {
+          return await enqueue(save)
+        } finally {
+          savingStroke.current = false
+        }
+      })
+    const model = (save: () => Promise<number | null>) => {
+      modelStrokes.current += 1
+      saveStroke(stroke, () => save().finally(() => (modelStrokes.current -= 1)))
+    }
+
+    if (kind === 'paint') {
+      write(() => call(commands.commitPaint, target, layer, points, color!).then(select))
+    } else if (text) {
+      // The text box stays selected, so the next stroke erases it too.
+      write(async () => {
+        const revision = await call(commands.eraseText, target, layer!, points, text === 'restore')
+        await reload()
+        return revision
+      })
+    } else if (kind === 'erase') {
+      write(() => call(commands.commitErase, target, layer!, points).then(select))
+    } else if (texture === 'paint') {
+      write(async () => {
+        const { revision } = await call(commands.paintTexture, target, points)
+        await reload()
+        return revision
+      })
+    } else if (texture === 'sample') {
+      // The purple overlay stays while the sample is taken, which may run LaMa.
+      sampling.current = true
+      model(async () => {
+        try {
+          await call(commands.sampleTexture, target, points)
+        } finally {
+          sampling.current = false
+        }
+        const { textureTarget, setTextureReady, setTool } = useKoharuStore.getState()
+        setTextureReady(true)
+        if (textureTarget) {
+          await call(commands.fillTextWithTexture, textureTarget.layers, textureTarget.stroke)
+          setTool('select')
+          await refresh(projectKey, pageKey)
+        }
+        return null
+      })
+    } else if (ocr) {
+      model(async () => {
+        const { revision } = await call(commands.addOcrBrush, target, points)
+        await reload()
+        return revision
+      })
+    } else {
+      model(() => call(commands.commitInpaint, target, points))
+    }
+  }
+
+  // A brush stroke is in page coordinates, so it can start while the next frame of the shown
+  // page loads; the other tools need that frame.
+  const drawable =
+    canvasState.status === 'ready' ||
+    (isBrushTool(tool) && canvasState.status === 'switching' && shownPage.current === page?.id)
 
   return (
     <main className='relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--surface-canvas)]'>
@@ -767,17 +825,16 @@ export function CanvasWorkspace() {
           aria-busy={page ? canvasState.status !== 'ready' : undefined}
           className='relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-[var(--surface-canvas)] outline-none'
           style={{
-            cursor: page && canvasState.status === 'ready' ? canvasCursors[tool] : undefined,
+            cursor: drawable ? canvasCursors[tool] : undefined,
           }}
           onContextMenu={(event) => event.preventDefault()}
           onPointerDown={(event) => {
+            if (!page || !canvas || canvasRevision === null || event.button > 1) return
+            const panning = event.button === 1 || tool === 'pan' || spaceHeld.current
+            // Brush strokes queue up behind the ones being saved; other edits wait.
             if (
-              !page ||
-              !canvas ||
-              canvasState.status !== 'ready' ||
-              canvasRevision === null ||
-              commitPending.current ||
-              event.button > 1
+              !panning &&
+              (!drawable || (!isBrushTool(tool) && (commitPending.current || savingStroke.current)))
             )
               return
             if (event.target instanceof Element && event.target.closest('[data-canvas-control]'))
@@ -788,7 +845,6 @@ export function CanvasWorkspace() {
             const point = clientPagePoint(event.clientX, event.clientY)
             setCursor(physical)
 
-            const panning = event.button === 1 || tool === 'pan' || spaceHeld.current
             if (panning) {
               gesture.current = {
                 kind: 'pan',
@@ -821,22 +877,24 @@ export function CanvasWorkspace() {
               gesture.current = { kind: 'text', pointer: event.pointerId, start: point, frame }
               setDraft(frame)
             } else if (tool === 'ocr_brush') {
-              // One job at a time: a stroke made while another runs could not be processed.
+              // One job at a time: brush strokes wait for each other, but not for a batch run.
               const running = Object.values(useKoharuStore.getState().jobs).some(
                 (job) => job.state === 'running',
               )
-              if (running) return
+              if (running && modelStrokes.current === 0) return
               strokeUpdates.clear()
               gesture.current = {
                 kind: 'inpaint',
                 pointer: event.pointerId,
-                revision: canvasRevision,
+                page: page.id,
+                stroke: 0,
                 layer: null,
                 points: [brushPoint(point)],
                 ocr: true,
               }
               try {
-                canvas.beginStroke({
+                gesture.current.stroke = canvas.beginStroke({
+                  page: page.id,
                   kind: 'inpaint',
                   layer: null,
                   point: brushPoint(point),
@@ -853,12 +911,14 @@ export function CanvasWorkspace() {
                 kind: 'erase',
                 text: mode,
                 pointer: event.pointerId,
-                revision: canvasRevision,
+                page: page.id,
+                stroke: 0,
                 layer: textTarget.id,
                 points: [brushPoint(point)],
               }
               try {
-                canvas.beginStroke({
+                gesture.current.stroke = canvas.beginStroke({
+                  page: page.id,
                   kind: mode,
                   layer: textTarget.id,
                   point: brushPoint(point),
@@ -876,13 +936,15 @@ export function CanvasWorkspace() {
               gesture.current = {
                 kind: 'paint',
                 pointer: event.pointerId,
-                revision: canvasRevision,
+                page: page.id,
+                stroke: 0,
                 layer: cleanupLayer?.id ?? null,
                 points: [brushPoint(point)],
                 color,
               }
               try {
-                canvas.beginStroke({
+                gesture.current.stroke = canvas.beginStroke({
+                  page: page.id,
                   kind: 'paint',
                   layer: cleanupLayer?.id ?? null,
                   point: brushPoint(point),
@@ -905,12 +967,14 @@ export function CanvasWorkspace() {
               gesture.current = {
                 kind: 'erase',
                 pointer: event.pointerId,
-                revision: canvasRevision,
+                page: page.id,
+                stroke: 0,
                 layer: eraseTarget.id,
                 points: [brushPoint(point)],
               }
               try {
-                canvas.beginStroke({
+                gesture.current.stroke = canvas.beginStroke({
+                  page: page.id,
                   kind: 'erase',
                   layer: eraseTarget.id,
                   point: brushPoint(point),
@@ -924,13 +988,20 @@ export function CanvasWorkspace() {
               gesture.current = {
                 kind: 'inpaint',
                 pointer: event.pointerId,
-                revision: canvasRevision,
+                page: page.id,
+                stroke: 0,
                 layer: null,
                 points: [brushPoint(point)],
-                texture: useKoharuStore.getState().textureReady ? 'paint' : 'sample',
+                // A stroke drawn while the sample is taken paints it, unless the sample fills text.
+                texture:
+                  useKoharuStore.getState().textureReady ||
+                  (sampling.current && !useKoharuStore.getState().textureTarget)
+                    ? 'paint'
+                    : 'sample',
               }
               try {
-                canvas.beginStroke({
+                gesture.current.stroke = canvas.beginStroke({
+                  page: page.id,
                   kind: 'inpaint',
                   layer: null,
                   point: brushPoint(point),
@@ -944,12 +1015,14 @@ export function CanvasWorkspace() {
               gesture.current = {
                 kind: 'inpaint',
                 pointer: event.pointerId,
-                revision: canvasRevision,
+                page: page.id,
+                stroke: 0,
                 layer: null,
                 points: [brushPoint(point)],
               }
               try {
-                canvas.beginStroke({
+                gesture.current.stroke = canvas.beginStroke({
+                  page: page.id,
                   kind: 'inpaint',
                   layer: null,
                   point: brushPoint(point),
@@ -1072,7 +1145,7 @@ export function CanvasWorkspace() {
             aria-hidden
             className='pointer-events-none absolute inset-0 block size-full'
           />
-          {page && canvasState.status === 'ready' && (
+          {page && drawable && (
             <CanvasOverlay
               page={page}
               selected={selected}

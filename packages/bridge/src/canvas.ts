@@ -14,6 +14,8 @@ export type CanvasStrokeKind = 'paint' | 'erase' | 'inpaint' | 'restore'
 export type WorkspaceColor = [number, number, number]
 
 export interface CanvasStroke {
+  /** The page it is drawn on; refused if the canvas shows another. */
+  page: string
   kind: CanvasStrokeKind
   layer: string | null
   point: BrushPoint
@@ -41,10 +43,17 @@ export interface Canvas {
   /** Ends the drag. Returns false when the mesh never changed. */
   finishWarp(): boolean
   cancelWarp(): void
-  beginStroke(stroke: CanvasStroke): void
+  /** Starts a stroke and returns what names it to `settleStroke`. */
+  beginStroke(stroke: CanvasStroke): number
   extendStroke(points: BrushPoint[]): void
+  /** Releases the stroke being drawn; it stays visible until it is settled. */
   finishStroke(): void
   cancelStroke(): void
+  /**
+   * Ends the preview of a released stroke: once the frame shows `revision`, the one that
+   * saved it, or at once for `null`.
+   */
+  settleStroke(stroke: number, revision: number | null): void
   sampleColor(point: Point): Promise<CanvasColor>
   dispose(): void
 }
@@ -79,14 +88,16 @@ interface CanvasHandle {
   finishWarp(): unknown
   cancelWarp(): void
   beginStroke(
+    page: string,
     kind: CanvasStrokeKind,
     layer: string | null,
     point: BrushPoint,
     color: Uint8Array,
-  ): void
+  ): number
   extendStroke(points: BrushPoint[]): void
-  finishStroke(): unknown
+  finishStroke(): void
   cancelStroke(): void
+  settleStroke(stroke: number, revision: bigint | undefined): void
   sampleColor(x: number, y: number): Promise<Uint8Array>
   setDeviceLostCallback(callback: ((reason: string) => void) | null): void
   dispose(): void
@@ -182,14 +193,17 @@ export async function createCanvas(
     cancelWarp: () => canvas.cancelWarp(),
     beginStroke: (stroke) =>
       canvas.beginStroke(
+        stroke.page,
         stroke.kind,
         stroke.layer,
         stroke.point,
         new Uint8Array(stroke.color ?? [0, 0, 0, 0]),
       ),
     extendStroke: (points) => canvas.extendStroke(points),
-    finishStroke: () => void canvas.finishStroke(),
+    finishStroke: () => canvas.finishStroke(),
     cancelStroke: () => canvas.cancelStroke(),
+    settleStroke: (stroke, revision) =>
+      canvas.settleStroke(stroke, revision === null ? undefined : BigInt(revision)),
     sampleColor: async (point) => {
       const color = await canvas.sampleColor(point.x, point.y)
       if (color.length !== 4) throw new Error('The WebGPU canvas returned an invalid color.')

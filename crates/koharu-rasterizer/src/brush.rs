@@ -1,4 +1,4 @@
-//! The coverage mask of the brush stroke being drawn.
+//! The coverage mask of the brush strokes not yet shown by a frame.
 //!
 //! The mask keeps what it holds between frames and only rasterizes the points added since the
 //! last one, so a frame costs the same however long the stroke is.
@@ -94,11 +94,12 @@ pub struct BrushSample {
     pub diameter: f32,
 }
 
-/// Everything that, when it changes, makes the whole stroke be drawn again.
+/// Everything that, when it changes, makes every stroke be drawn again.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BrushView {
-    /// Tells one stroke from the next.
-    pub stroke: u64,
+    /// Tells one list of strokes from the next: under one value, strokes are only added
+    /// after the last one, and only the last one grows.
+    pub strokes: u64,
     /// Page to target: a uniform scale and a translation.
     pub camera: Affine,
     pub page: (u32, u32),
@@ -118,7 +119,7 @@ struct Target {
     size: (u32, u32),
     view: wgpu::TextureView,
     drawn: BrushView,
-    /// How many of the stroke's points the texture holds.
+    /// How many of the strokes' points the texture holds.
     points: usize,
 }
 
@@ -214,16 +215,15 @@ impl BrushMask {
         self.target.as_ref().map(|target| &target.view)
     }
 
-    /// Brings the mask up to date with `points`, the whole stroke so far. A stroke only ever
-    /// grows, so the points already drawn are skipped. Returns whether the texture was
-    /// replaced, which invalidates what was bound to it.
+    /// Brings the mask up to date with `strokes`, skipping what it already holds. Returns
+    /// whether the texture was replaced, which invalidates what was bound to it.
     pub(crate) fn paint(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         size: (u32, u32),
         brush: BrushView,
-        points: impl ExactSizeIterator<Item = BrushSample> + Clone,
+        strokes: &[&[BrushSample]],
     ) -> bool {
         if size.0 == 0 || size.1 == 0 {
             return false;
@@ -237,37 +237,36 @@ impl BrushMask {
         }
         let target = self.target.as_mut().expect("brush target created above");
         let restart = replaced || target.drawn != brush;
+        let total = strokes.iter().map(|stroke| stroke.len()).sum();
         if restart {
             target.drawn = brush;
             target.points = 0;
-        } else if points.len() == target.points {
+        } else if total == target.points {
             return false;
         }
 
-        // The first segment starts at the last point already drawn; a stroke's first point is
-        // a segment of no length.
-        let mut rest = points.clone().skip(target.points.saturating_sub(1));
-        let mut previous = if target.points == 0 {
-            points.clone().next()
-        } else {
-            rest.next()
-        };
         let mut bytes = Vec::new();
         let mut count = 0u32;
-        for point in rest {
-            let from = previous.replace(point).expect("a stroke has a first point");
-            for value in [
-                from.x as f32,
-                from.y as f32,
-                point.x as f32,
-                point.y as f32,
-                point.diameter * 0.5,
-            ] {
-                bytes.extend_from_slice(&value.to_ne_bytes());
+        let mut drawn = target.points;
+        for stroke in strokes {
+            for index in drawn.min(stroke.len())..stroke.len() {
+                // A stroke's first point is a segment of no length.
+                let from = stroke[index.saturating_sub(1)];
+                let point = stroke[index];
+                for value in [
+                    from.x as f32,
+                    from.y as f32,
+                    point.x as f32,
+                    point.y as f32,
+                    point.diameter * 0.5,
+                ] {
+                    bytes.extend_from_slice(&value.to_ne_bytes());
+                }
+                count += 1;
             }
-            count += 1;
+            drawn = drawn.saturating_sub(stroke.len());
         }
-        target.points = points.len();
+        target.points = total;
 
         if u64::from(count) > self.segment_capacity {
             self.segment_capacity = u64::from(count).next_power_of_two();

@@ -8,6 +8,8 @@ import { useKoharuStore } from '@/lib/store'
 import { commands, type Layer } from '@koharu/bridge/protocol'
 import { TooltipProvider } from '@koharu/ui/components/tooltip'
 
+import { settle } from '../settle'
+
 const canvas = vi.hoisted(() => ({
   resize: vi.fn(),
   setView: vi.fn(),
@@ -25,10 +27,11 @@ const canvas = vi.hoisted(() => ({
   updateWarp: vi.fn(),
   finishWarp: vi.fn(),
   cancelWarp: vi.fn(),
-  beginStroke: vi.fn(),
+  beginStroke: vi.fn(() => 7),
   extendStroke: vi.fn(),
   finishStroke: vi.fn(),
   cancelStroke: vi.fn(),
+  settleStroke: vi.fn(),
   sampleColor: vi.fn(),
   dispose: vi.fn(),
 }))
@@ -260,13 +263,13 @@ describe('canvas interaction adapter', () => {
     expect(useKoharuStore.getState().tool).toBe('draw')
   })
 
-  it('runs undo only when its gesture binding is enabled', () => {
+  it('runs undo only when its gesture binding is enabled', async () => {
     installProject()
     const undo = vi.spyOn(commands, 'undo').mockResolvedValue(null)
     renderWorkspace()
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
-    expect(undo).toHaveBeenCalledOnce()
+    await waitFor(() => expect(undo).toHaveBeenCalledOnce())
 
     act(() => {
       useKoharuStore.setState({
@@ -277,6 +280,7 @@ describe('canvas interaction adapter', () => {
       })
     })
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await settle()
     expect(undo).toHaveBeenCalledOnce()
   })
 
@@ -339,6 +343,7 @@ describe('canvas interaction adapter', () => {
 
     await waitFor(() => expect(commit).toHaveBeenCalledOnce())
     expect(canvas.beginStroke).toHaveBeenCalledWith({
+      page: 'page',
       kind: 'paint',
       layer: null,
       point: { x: 20, y: 20, diameter: 48 },
@@ -349,7 +354,7 @@ describe('canvas interaction adapter', () => {
     )
     expect(canvas.finishStroke).toHaveBeenCalledOnce()
     expect(commit).toHaveBeenCalledWith(
-      1,
+      'page',
       null,
       expect.arrayContaining([{ x: 45, y: 45, diameter: 48 }]),
       [255, 255, 255, 255],
@@ -374,28 +379,101 @@ describe('canvas interaction adapter', () => {
     expect(commit.mock.calls[0][2].map((point) => point.diameter)).toEqual([48, 52, 52])
   })
 
+  const paintSetup = () => {
+    installProject()
+    useKoharuStore.setState({ tool: 'draw', brush: { diameter: 48, color: '#FFFFFF' } })
+    const surface = renderWorkspace()
+    const down = (pointerId: number) =>
+      fireEvent.pointerDown(surface, { button: 0, pointerId, clientX: 30, clientY: 40 })
+    const up = (pointerId: number) =>
+      fireEvent.pointerUp(surface, { pointerId, clientX: 30, clientY: 40 })
+    return { surface, down, up }
+  }
+
   it.each([
     ['revision', { canvasRevision: 2 }],
     ['generation', { canvasGeneration: 2 }],
-  ])('cancels an active gesture when the canvas %s changes', async (_name, update) => {
-    installProject()
-    useKoharuStore.setState({ tool: 'draw', brush: { diameter: 48, color: '#FFFFFF' } })
+  ])('keeps a brush stroke going when the canvas %s changes', async (_name, update) => {
     const commit = vi
       .spyOn(commands, 'commitPaint')
       .mockResolvedValue({ revision: 2, layer: 'paint' })
-    const surface = renderWorkspace()
+    const { down, up } = paintSetup()
 
-    fireEvent.pointerDown(surface, { button: 0, pointerId: 8, clientX: 30, clientY: 40 })
-    expect(canvas.beginStroke).toHaveBeenCalledOnce()
-
+    down(8)
     act(() => {
       useKoharuStore.setState(update)
     })
+    up(8)
 
-    await waitFor(() => expect(canvas.cancelStroke).toHaveBeenCalledOnce())
-    fireEvent.pointerUp(surface, { pointerId: 8, clientX: 30, clientY: 40 })
-    expect(canvas.finishStroke).not.toHaveBeenCalled()
+    await waitFor(() => expect(commit).toHaveBeenCalledOnce())
+    expect(canvas.cancelStroke).not.toHaveBeenCalled()
+    await waitFor(() => expect(canvas.settleStroke).toHaveBeenCalledWith(7, 2))
+  })
+
+  it('cancels a brush stroke when the tool changes', () => {
+    const commit = vi.spyOn(commands, 'commitPaint')
+    const { down, up } = paintSetup()
+
+    down(8)
+    act(() => {
+      useKoharuStore.setState({ tool: 'pan' })
+    })
+    up(8)
+
+    expect(canvas.cancelStroke).toHaveBeenCalledOnce()
     expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('saves strokes drawn while earlier ones are still saving, in order', async () => {
+    let finishFirst = () => {}
+    const commit = vi
+      .spyOn(commands, 'commitPaint')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFirst = () => resolve({ revision: 2, layer: 'paint' })
+          }),
+      )
+      .mockResolvedValue({ revision: 3, layer: 'paint' })
+    const undo = vi.spyOn(commands, 'undo').mockResolvedValue(null)
+    const { down, up } = paintSetup()
+
+    down(1)
+    up(1)
+    await waitFor(() => expect(commit).toHaveBeenCalledOnce())
+    // The next frame is loading while the second stroke is drawn.
+    canvasState.status = 'switching'
+    act(() => {
+      useKoharuStore.setState({ canvasGeneration: 2, canvasRevision: 2 })
+    })
+    down(2)
+    up(2)
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', ctrlKey: true })
+    expect(canvas.beginStroke).toHaveBeenCalledTimes(2)
+    expect(commit).toHaveBeenCalledOnce()
+    expect(undo).not.toHaveBeenCalled()
+
+    act(() => finishFirst())
+    await waitFor(() => expect(undo).toHaveBeenCalledOnce())
+    expect(commit).toHaveBeenCalledTimes(2)
+    expect(commit.mock.invocationCallOrder[1]).toBeLessThan(undo.mock.invocationCallOrder[0])
+  })
+
+  it('drops the preview of a stroke that could not be saved and saves the next', async () => {
+    const commit = vi
+      .spyOn(commands, 'commitPaint')
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockResolvedValue({ revision: 2, layer: 'paint' })
+    const { down, up } = paintSetup()
+
+    down(1)
+    up(1)
+    down(2)
+    up(2)
+
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(canvas.settleStroke).toHaveBeenCalledWith(7, 2))
+    expect(canvas.settleStroke).toHaveBeenCalledWith(7, null)
   })
 
   it('uses rendered text bounds for hit testing and semantic transforms', async () => {
@@ -590,7 +668,8 @@ describe('canvas interaction adapter', () => {
     dab(21)
     await waitFor(() => expect(useKoharuStore.getState().textureReady).toBe(true))
     expect(sample).toHaveBeenCalledOnce()
-    await waitFor(() => expect(canvas.cancelStroke).toHaveBeenCalled())
+    // The overlay goes without waiting for a frame: sampling changes no pixels.
+    await waitFor(() => expect(canvas.settleStroke).toHaveBeenCalledWith(7, null))
     expect(paint).not.toHaveBeenCalled()
 
     dab(22)
@@ -652,12 +731,13 @@ describe('canvas interaction adapter', () => {
 
     await waitFor(() => expect(commit).toHaveBeenCalledOnce())
     expect(canvas.beginStroke).toHaveBeenCalledWith({
+      page: 'page',
       kind: 'erase',
       layer: 'paint',
       point: { x: 20, y: 20, diameter: 48 },
     })
     expect(commit).toHaveBeenCalledWith(
-      1,
+      'page',
       'paint',
       expect.arrayContaining([{ x: 20, y: 20, diameter: 48 }]),
     )
@@ -697,7 +777,7 @@ describe('canvas interaction adapter', () => {
       selectedLayers: ['element'],
       layerFrames: { element: { x: 10, y: 20, width: 100, height: 50, angle_degrees: 0 } },
     })
-    const erase = vi.spyOn(commands, 'eraseText').mockResolvedValue(null)
+    const erase = vi.spyOn(commands, 'eraseText').mockResolvedValue(2)
     const raster = vi.spyOn(commands, restore ? 'commitPaint' : 'commitErase')
     const surface = renderWorkspace()
     // Only the outline is left, so no handle catches the brush.
@@ -711,12 +791,13 @@ describe('canvas interaction adapter', () => {
 
     await waitFor(() => expect(erase).toHaveBeenCalledOnce())
     expect(canvas.beginStroke).toHaveBeenCalledWith({
+      page: 'page',
       kind,
       layer: 'element',
       point: { x: 20, y: 20, diameter: 48 },
     })
     expect(erase).toHaveBeenCalledWith(
-      1,
+      'page',
       'element',
       expect.arrayContaining([{ x: 20, y: 20, diameter: 48 }]),
       restore,
@@ -749,7 +830,7 @@ describe('canvas interaction adapter', () => {
   it('maps the Remove tool to an inpainting mask gesture', async () => {
     installProject()
     useKoharuStore.setState({ tool: 'remove' })
-    const commit = vi.spyOn(commands, 'commitInpaint').mockResolvedValue('job')
+    const commit = vi.spyOn(commands, 'commitInpaint').mockResolvedValue(2)
     const surface = renderWorkspace()
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 12, clientX: 30, clientY: 40 })
@@ -757,11 +838,15 @@ describe('canvas interaction adapter', () => {
 
     await waitFor(() => expect(commit).toHaveBeenCalledOnce())
     expect(canvas.beginStroke).toHaveBeenCalledWith({
+      page: 'page',
       kind: 'inpaint',
       layer: null,
       point: { x: 20, y: 20, diameter: 48 },
     })
-    expect(commit).toHaveBeenCalledWith(1, expect.arrayContaining([{ x: 20, y: 20, diameter: 48 }]))
+    expect(commit).toHaveBeenCalledWith(
+      'page',
+      expect.arrayContaining([{ x: 20, y: 20, diameter: 48 }]),
+    )
   })
 
   it('creates a text box only by dragging, never by clicking', async () => {
@@ -795,7 +880,7 @@ describe('canvas interaction adapter', () => {
     const process = vi
       .spyOn(commands, 'addOcrBrush')
       .mockResolvedValue({ revision: 1, layer: 'layer' })
-    const commit = vi.spyOn(commands, 'commitInpaint').mockResolvedValue('job')
+    const commit = vi.spyOn(commands, 'commitInpaint').mockResolvedValue(2)
     const surface = renderWorkspace()
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 30, clientX: 40, clientY: 50 })
@@ -803,12 +888,13 @@ describe('canvas interaction adapter', () => {
     fireEvent.pointerUp(surface, { pointerId: 30, clientX: 140, clientY: 110 })
     await waitFor(() => expect(process).toHaveBeenCalledOnce())
     expect(canvas.beginStroke).toHaveBeenCalledWith({
+      page: 'page',
       kind: 'inpaint',
       layer: null,
       point: { x: 30, y: 30, diameter: 48 },
     })
     expect(process).toHaveBeenCalledWith(
-      1,
+      'page',
       expect.arrayContaining([{ x: 30, y: 30, diameter: 48 }]),
     )
     expect(commit).not.toHaveBeenCalled()
