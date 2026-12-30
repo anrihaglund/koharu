@@ -119,4 +119,30 @@ mod tests {
         assert_eq!(text, ["対策委員会です!"]);
         Ok(())
     }
+
+    /// The pipeline reads crops in batches: each must read as it does alone.
+    #[tokio::test]
+    #[ignore = "downloads the checkpoint and requires the LibTorch runtime"]
+    async fn a_batch_reads_like_one_crop_at_a_time() -> anyhow::Result<()> {
+        crate::init().await?;
+        let model = HayaiOcr::load(crate::Device::cuda(0)).await?;
+        let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("benches/fixtures");
+        let page = image::open(fixtures.join("object_detection/1.jpg"))?;
+        // Different shapes and sizes, so that every batch needs padding.
+        let mut crops = vec![image::open(fixtures.join("ocr/title.png"))?];
+        crops.extend((0..7).map(|index| {
+            page.crop_imm(
+                40 + index * 90,
+                60 + index * 120,
+                60 + index * 25,
+                220 - index * 20,
+            )
+        }));
+        let mut alone = Vec::new();
+        for crop in &crops {
+            alone.extend(model.inference(std::slice::from_ref(crop))?);
+        }
+        assert_eq!(model.inference(&crops)?, alone);
+        Ok(())
+    }
 }

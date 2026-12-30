@@ -86,6 +86,10 @@ set of entities. A `Request` may also carry an `InpaintingMask` and an `OcrMask`
 for one page: the OCR stage blanks everything in a region's crop that the mask
 does not cover, so the model reads only what the user painted.
 
+OCR reads a page's crops in batches of similar size. The ignored test
+`a_batch_reads_like_one_crop_at_a_time` in `koharu-ml` checks, on a GPU, that a
+batch reads like one crop at a time.
+
 For each page, a stage starts only after its selected prerequisite commits.
 Pages enter in project order and the scheduler always selects the oldest ready
 page; there is no global wave barrier. On an accelerator, ready jobs share one
