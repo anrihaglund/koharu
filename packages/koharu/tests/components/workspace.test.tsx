@@ -541,6 +541,59 @@ describe('canvas interaction adapter', () => {
     )
   })
 
+  it('outlines and selects a hidden text box without offering to edit it', () => {
+    installProject()
+    queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({
+      ...page,
+      layers: [
+        {
+          type: 'group',
+          id: 'texts',
+          parent: 'page',
+          visibility: { visible: false, opacity: 1 },
+          name: 'Text',
+          role: 'text',
+        },
+        {
+          type: 'text',
+          id: 'element',
+          parent: 'texts',
+          geometry: layer.geometry,
+          angle_degrees: 0,
+          visibility: { visible: true, opacity: 1 },
+          content: {
+            id: 'content',
+            source: { text: 'Source', language: 'en' },
+            translation: { text: 'Rendered', language: null },
+            role: null,
+            source_region: null,
+          },
+          typography: null,
+          layout: 'paragraph',
+          automatic_region: null,
+        },
+      ],
+    }))
+    useKoharuStore.setState({
+      layerFrames: { element: { x: 30, y: 40, width: 50, height: 20, angle_degrees: 0 } },
+    })
+    const surface = renderWorkspace()
+    const box = () => document.querySelector<HTMLElement>('[data-element="element"]')!
+
+    fireEvent.pointerMove(surface, { pointerId: 9, clientX: 50, clientY: 60 })
+    expect(box().style.border).toContain('var(--canvas-selection)')
+
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 9, clientX: 50, clientY: 60 })
+    fireEvent.pointerMove(surface, { pointerId: 9, clientX: 70, clientY: 80 })
+    fireEvent.pointerUp(surface, { pointerId: 9, clientX: 70, clientY: 80 })
+
+    expect(useKoharuStore.getState().selectedLayers).toEqual(['element'])
+    expect(screen.getByTestId('selection-controls')).toBeInTheDocument()
+    expect(document.querySelector('[data-resize-handle]')).toBeNull()
+    expect(document.querySelector('[data-warp-point]')).toBeNull()
+    expect(canvas.beginTransform).not.toHaveBeenCalled()
+  })
+
   it('bends a selected text layer live by dragging a warp point and saves it once', async () => {
     installProject()
     queryClient.setQueryData(pageKey, (page: { layers: Layer[] }) => ({

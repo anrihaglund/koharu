@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 
 import { SelectionControls } from '@/components/editor/SelectionControls'
 import { effectiveLayerVisibility, expandLayerSelection, isTextLayer } from '@/lib/document'
-import { controlFrame, cssFrame, selectableLayer, type Camera } from '@/lib/geometry'
+import { controlFrame, cssFrame, drawnLayer, selectableLayer, type Camera } from '@/lib/geometry'
 import { useKoharuStore } from '@/lib/store'
 import { identityWarp } from '@/lib/warp'
 import type {
@@ -69,10 +69,12 @@ export function CanvasOverlay({
   const layers = useMemo(
     () =>
       page.layers.flatMap((layer) => {
-        const visibility = effectiveLayerVisibility(page.layers, layer)
-        if (!visibility.visible || visibility.opacity <= 0) return []
+        // A text box is outlined even while its text is hidden, at full strength.
+        const drawn = drawnLayer(page.layers, layer)
+        if (!drawn && !isTextLayer(layer)) return []
         const frame = previews[layer.id] ?? controlFrame(layer, frames)
-        return frame ? [{ layer, frame, opacity: visibility.opacity }] : []
+        const opacity = drawn ? effectiveLayerVisibility(page.layers, layer).opacity : 1
+        return frame ? [{ layer, frame, drawn, opacity }] : []
       }),
     [page.layers, previews, frames],
   )
@@ -86,7 +88,9 @@ export function CanvasOverlay({
     : layers.find(({ layer }) => selectedIds.has(layer.id) && selectableLayer(layer))
   // Every selected text layer shows its warp grid: the saved mesh, or a flat one to start from.
   const warp =
-    selectedTextLayer && selectionControl?.layer.id === selectedTextLayer.id
+    selectedTextLayer &&
+    selectionControl?.drawn &&
+    selectionControl.layer.id === selectedTextLayer.id
       ? (warpPreview ?? selectedTextLayer.typography?.warp ?? identityWarp())
       : null
   const scale = camera.zoom / window.devicePixelRatio
@@ -146,7 +150,7 @@ export function CanvasOverlay({
           camera={camera}
           edgesOnly={Boolean(selectedTextLayer)}
           warp={warp}
-          outlineOnly={outlineOnly}
+          outlineOnly={outlineOnly || !selectionControl.drawn}
           onTransformStart={onTransformStart}
           onTransformFrame={onTransformFrame}
           onTransformEnd={onTransformEnd}

@@ -207,14 +207,11 @@ impl Desktop {
             };
         };
         let (width, height) = frame.size();
+        // Hidden layers keep their frames: the editor outlines a hidden text box in place.
         let element_frames = frame
             .layers()
             .iter()
             .filter(|layer| layer.entity() != frame.page())
-            .filter(|layer| {
-                let presentation = layer.presentation();
-                presentation.visible && presentation.opacity > 0.0
-            })
             .filter_map(|layer| {
                 let value = layer.element_frame()?;
                 Some(TransformFrame {

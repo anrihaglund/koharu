@@ -14,6 +14,7 @@ import { expandLayerSelection, isGroupLayer, selectedText } from '@/lib/document
 import {
   controlFrame,
   draftFrame,
+  drawnLayer,
   hitTestLayers,
   pagePoint,
   physicalPoint,
@@ -629,7 +630,8 @@ export function CanvasWorkspace() {
   const framesFor = (layers: string[]): TransformFrame[] =>
     expandLayerSelection(page?.layers ?? [], layers).flatMap((id) => {
       const layer = page?.layers.find((candidate) => candidate.id === id)
-      const frame = layer && selectableLayer(layer) ? controlFrame(layer, layerFrames) : null
+      const movable = layer && selectableLayer(layer) && drawnLayer(page!.layers, layer)
+      const frame = movable ? controlFrame(layer, layerFrames) : null
       return frame ? [{ element: id, frame }] : []
     })
 
@@ -867,7 +869,8 @@ export function CanvasWorkspace() {
                   ? selected
                   : [target.id]
               selectLayers(next)
-              if (!next.includes(target.id)) return
+              // A hidden text box is only selected: there is nothing to drag.
+              if (!next.includes(target.id) || !drawnLayer(page.layers, target)) return
               const originals = framesFor(next)
               if (!originals.length) return
               gesture.current = { kind: 'move', pointer: event.pointerId, start: point, originals }

@@ -62,6 +62,12 @@ export function selectableLayer(layer: Layer): boolean {
   return layer.type === 'text' || layer.type === 'image'
 }
 
+/** Whether the canvas draws the layer's pixels, which it must to move or warp it. */
+export function drawnLayer(layers: Layer[], layer: Layer): boolean {
+  const { visible, opacity } = effectiveLayerVisibility(layers, layer)
+  return visible && opacity > 0
+}
+
 export function layerFrame(layer: Layer): Frame | null {
   const points =
     layer.type === 'text' || layer.type === 'image' || layer.type === 'artwork'
@@ -143,6 +149,7 @@ export function controlFrame(
   return frame && validFrame(frame) ? frame : layerFrame(layer)
 }
 
+/** The top layer under the point. A text box is found even while its text is hidden. */
 export function hitTestLayers(
   layers: Layer[],
   point: Point,
@@ -150,8 +157,7 @@ export function hitTestLayers(
 ): Layer | null {
   for (let index = layers.length - 1; index >= 0; index -= 1) {
     const layer = layers[index]
-    const visibility = effectiveLayerVisibility(layers, layer)
-    if (!selectableLayer(layer) || !visibility.visible || visibility.opacity <= 0) continue
+    if (!selectableLayer(layer) || !(isTextLayer(layer) || drawnLayer(layers, layer))) continue
     const frame = controlFrame(layer, frames)
     if (frame && frameContains(frame, point)) return layer
   }
