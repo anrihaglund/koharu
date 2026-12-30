@@ -2,7 +2,7 @@ use std::{hint::black_box, path::PathBuf, time::Duration};
 
 use anyhow::Result;
 use criterion::Criterion;
-use koharu_ml::hayai_ocr::HayaiOcr;
+use koharu_ml::charspot::CharSpot;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -14,7 +14,7 @@ async fn main() -> Result<()> {
 
     koharu_ml::init().await?;
     let image = image::open(&input)?;
-    let model = HayaiOcr::load(koharu_ml::Device::default()).await?;
+    let model = CharSpot::load(koharu_ml::Device::default()).await?;
 
     let warmup = model.inference(std::slice::from_ref(&image))?;
     assert_eq!(warmup, ["対策委員会です!"]);
@@ -25,13 +25,13 @@ async fn main() -> Result<()> {
         .warm_up_time(Duration::from_secs(3))
         .measurement_time(Duration::from_secs(10))
         .configure_from_args();
-    let benchmark = format!("hayai_ocr/inference/{}x{}", image.width(), image.height());
+    let benchmark = format!("charspot/inference/{}x{}", image.width(), image.height());
 
     criterion.bench_function(&benchmark, |bencher| {
         bencher.iter(|| {
             let text = model
                 .inference(std::slice::from_ref(black_box(&image)))
-                .expect("Hayai OCR inference failed");
+                .expect("CharSpot inference failed");
             black_box(text);
         });
     });

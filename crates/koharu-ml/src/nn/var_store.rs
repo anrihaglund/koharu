@@ -26,6 +26,7 @@ pub struct VarStore {
 pub struct Path<'a> {
     path: Vec<String>,
     var_store: &'a VarStore,
+    kind: Kind,
 }
 
 impl VarStore {
@@ -46,6 +47,7 @@ impl VarStore {
         Path {
             path: vec![],
             var_store: self,
+            kind: self.kind,
         }
     }
 
@@ -134,6 +136,15 @@ impl<'a> Path<'a> {
         Path {
             path,
             var_store: self.var_store,
+            kind: self.kind,
+        }
+    }
+
+    /// This prefix declaring its weights in `kind` rather than the store's.
+    pub fn with_kind(&self, kind: Kind) -> Path<'a> {
+        Path {
+            kind,
+            ..self.clone()
         }
     }
 
@@ -141,8 +152,9 @@ impl<'a> Path<'a> {
         self.var_store.device
     }
 
+    /// The kind `var` declares weights in.
     pub fn kind(&self) -> Kind {
-        self.var_store.kind
+        self.kind
     }
 
     /// The full name of `name` under this prefix.
@@ -158,7 +170,7 @@ impl<'a> Path<'a> {
         }
     }
 
-    /// Declares the weight `name` of shape `dims` in the store's kind. It
+    /// Declares the weight `name` of shape `dims` in this prefix's kind. It
     /// holds nothing meaningful until `VarStore::load` fills it.
     pub fn var(&self, name: &str, dims: &[i64]) -> Result<Tensor> {
         self.var_with_kind(name, dims, self.kind())

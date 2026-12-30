@@ -6,8 +6,8 @@ mod backend;
 mod image;
 mod nn;
 
-pub mod hayai_ocr;
-pub mod koharu_layout_highres;
+pub mod charspot;
+pub mod koharu_layout_3;
 pub mod lama;
 
 pub use backend::{empty_cache, make_current};

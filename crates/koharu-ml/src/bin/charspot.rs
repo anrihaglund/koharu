@@ -2,10 +2,10 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::Parser;
-use koharu_ml::hayai_ocr::HayaiOcr;
+use koharu_ml::charspot::CharSpot;
 
 #[derive(Debug, Parser)]
-#[command(about = "Run Hayai OCR text recognition")]
+#[command(about = "Run CharSpot OCR on a crop of one text box")]
 struct Cli {
     #[arg(short, long, value_name = "FILE")]
     input: PathBuf,
@@ -21,7 +21,7 @@ async fn main() -> Result<()> {
     let image = image::open(cli.input)?;
 
     koharu_ml::init().await?;
-    let model = HayaiOcr::load(koharu_ml::device(cli.cpu)).await?;
+    let model = CharSpot::load(koharu_ml::device(cli.cpu)).await?;
     println!("{}", model.inference(&[image])?.join("\n"));
     Ok(())
 }

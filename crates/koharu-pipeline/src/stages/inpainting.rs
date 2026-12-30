@@ -10,14 +10,13 @@ use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use async_trait::async_trait;
 use image::{
     DynamicImage, ExtendedColorType, GenericImageView as _, GrayImage, ImageBuffer,
-    ImageEncoder as _, Luma, Rgb, RgbImage, Rgba, RgbaImage,
+    ImageEncoder as _, Luma, RgbImage, Rgba, RgbaImage,
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use imageproc::region_labelling::{Connectivity, connected_components};
-use koharu_ml::lama::{InpaintRequest, LaMa};
+use koharu_ml::lama::{HALO_RADIUS, InpaintRequest, Inpainted, LaMa};
 use koharu_scene::{
-    AssetInput, AssetMetadata, AssetRole, At, BubbleRegion, EntityOrigin, Geometry, Origin,
-    RasterLayer, RasterLayerKind, Region, RegionSpec,
+    AssetInput, AssetMetadata, AssetRole, At, EntityOrigin, Origin, RasterLayer, RasterLayerKind,
 };
 
 const PRODUCER: &str = "dev.koharu.pipeline.inpainting";
@@ -53,11 +52,13 @@ impl Processor {
             let model = model
                 .lock()
                 .map_err(|_| anyhow!("LaMa model lock is poisoned"))?;
-            model.inference(
-                &DynamicImage::ImageRgb8(image),
-                &mask,
-                &InpaintRequest::default(),
-            )
+            Ok(model
+                .inference(
+                    &DynamicImage::ImageRgb8(image),
+                    &mask,
+                    &InpaintRequest::default(),
+                )?
+                .image)
         })
         .await
     }
@@ -128,30 +129,19 @@ impl Model {
         if prepared.mask.as_raw().iter().all(|value| *value == 0) {
             return finish(input.scene.edit());
         }
-        let mask = prepared.mask.clone();
         let original = prepared.original.clone();
         let cleanup = prepared.cleanup.take();
         let cleanup_entity = prepared.cleanup_entity;
         let model = self.0.clone();
         let device = self.1.clone();
-        let image = tokio_rayon::spawn(move || -> Result<DynamicImage> {
+        let inpainted = tokio_rayon::spawn(move || -> Result<Inpainted> {
             koharu_ml::make_current(&device);
             let model = model
                 .lock()
                 .map_err(|_| anyhow!("LaMa model lock is poisoned"))?;
-            inpaint_tiled(
-                &prepared.image,
-                &prepared.mask,
-                &prepared.text_mask,
-                &prepared.flat_fill_regions,
-                |image, mask| {
-                    Ok(DynamicImage::ImageRgb8(model.inference(
-                        image,
-                        mask,
-                        &InpaintRequest::default(),
-                    )?))
-                },
-            )
+            inpaint_tiled(&prepared.image, &prepared.mask, |image, mask| {
+                model.inference(image, mask, &InpaintRequest::default())
+            })
         })
         .await?;
         let model_name = "lama";
@@ -167,8 +157,8 @@ impl Model {
             edit.observe::<RasterLayer>(entity)?;
             edit.observe_assets(entity)?;
         }
-        let image = image.to_rgba8();
-        if image.dimensions() != original.dimensions() || image.dimensions() != mask.dimensions() {
+        let Inpainted { image, painted } = inpainted;
+        if image.dimensions() != original.dimensions() {
             bail!("inpainted image dimensions do not match page {page}");
         }
         let mut overlay = if manual {
@@ -177,11 +167,11 @@ impl Model {
             RgbaImage::new(image.width(), image.height())
         };
         for (x, y, target) in overlay.enumerate_pixels_mut() {
-            if mask.get_pixel(x, y)[0] < 127 {
+            if painted.get_pixel(x, y)[0] == 0 {
                 continue;
             }
             let generated = image.get_pixel(x, y);
-            // Keep the complete cleanup mask opaque. Transparent texels next to
+            // Keep every generated pixel opaque. Transparent texels next to
             // edited pixels let linear canvas sampling reveal the artwork below.
             *target = Rgba([generated[0], generated[1], generated[2], 255]);
         }
@@ -240,63 +230,12 @@ impl Model {
     }
 }
 
-#[derive(Clone, Debug)]
-struct FlatFillRegion {
-    bounds: [u32; 4],
-    polygon: Vec<(f32, f32)>,
-}
-
-fn flat_fill_regions(input: &StageInput, width: u32, height: u32) -> Result<Vec<FlatFillRegion>> {
-    let mut regions = Vec::new();
-    for entity in input.scene.descendants(input.page)? {
-        let id = entity.id();
-        let is_bubble = input
-            .scene
-            .component::<Region>(id)?
-            .is_some_and(|region| region.kind == BubbleRegion::kind());
-        if !is_bubble {
-            continue;
-        }
-        let Some(geometry) = input.scene.component::<Geometry>(id)? else {
-            continue;
-        };
-        let polygon = geometry
-            .points
-            .iter()
-            .map(|point| (point.x as f32, point.y as f32))
-            .collect::<Vec<_>>();
-        if polygon.len() < 3 {
-            continue;
-        }
-        let (mut left, mut top) = (f32::INFINITY, f32::INFINITY);
-        let (mut right, mut bottom) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-        for &(x, y) in &polygon {
-            left = left.min(x);
-            top = top.min(y);
-            right = right.max(x);
-            bottom = bottom.max(y);
-        }
-        let bounds = [
-            left.floor().clamp(0.0, width as f32) as u32,
-            top.floor().clamp(0.0, height as f32) as u32,
-            right.ceil().clamp(0.0, width as f32) as u32,
-            bottom.ceil().clamp(0.0, height as f32) as u32,
-        ];
-        if bounds[2] > bounds[0] && bounds[3] > bounds[1] {
-            regions.push(FlatFillRegion { bounds, polygon });
-        }
-    }
-    Ok(regions)
-}
-
 struct InpaintInput {
     image: Arc<DynamicImage>,
     original: Arc<DynamicImage>,
     cleanup_entity: Option<koharu_scene::EntityId>,
     cleanup: Option<RgbaImage>,
     mask: GrayImage,
-    text_mask: GrayImage,
-    flat_fill_regions: Vec<FlatFillRegion>,
 }
 
 async fn prepare(input: &StageInput) -> Result<InpaintInput> {
@@ -341,7 +280,6 @@ async fn prepare(input: &StageInput) -> Result<InpaintInput> {
         original.clone()
     };
     let mut mask = GrayImage::new(source.width(), source.height());
-    let mut text_mask = GrayImage::new(source.width(), source.height());
     if let Some(transient) = &input.inpainting_mask {
         let layer = image::load_from_memory(&transient.png)?.to_luma8();
         if layer.dimensions() != mask.dimensions() {
@@ -358,9 +296,6 @@ async fn prepare(input: &StageInput) -> Result<InpaintInput> {
                 for (target, source) in mask.iter_mut().zip(layer.as_raw()) {
                     *target = (*target).max(*source);
                 }
-                if role == "text-mask" {
-                    text_mask = layer;
-                }
             }
         }
     }
@@ -372,26 +307,20 @@ async fn prepare(input: &StageInput) -> Result<InpaintInput> {
                 || f64::from(y) >= bounds.y + bounds.height
             {
                 *pixel = Luma([0]);
-                text_mask.put_pixel(x, y, Luma([0]));
             }
         }
     }
-    let flat_fill_regions = flat_fill_regions(input, source.width(), source.height())?;
     Ok(InpaintInput {
         image: source,
         original,
         cleanup_entity,
         cleanup,
         mask,
-        text_mask,
-        flat_fill_regions,
     })
 }
 
 const TILE_SIZE: u32 = 512;
 const TILE_CONTEXT: u32 = 128;
-const UNIFORM_BACKGROUND_MIN_PIXELS: usize = 16;
-const FLAT_FILL_EDGE_MARGIN: f32 = 3.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct InpaintTile {
@@ -406,86 +335,41 @@ struct MaskComponent {
     bounds: [u32; 4],
 }
 
-// BallonsTranslator avoids model inference for a text block when the non-text
-// pixels inside its balloon are nearly uniform, and otherwise sends an enlarged
-// block crop to the inpainter:
-// https://github.com/dmMaze/BallonsTranslator/blob/4bcc635c19f6c63a902872cf77b3d554e14ed1b7/ballontranslator/modules/inpaint/base.py#L168-L200
-// Koharu uses the detected bubble polygons as those blocks. Uniform bubbles are
-// filled first; only the remaining mask is split into bounded model crops.
+/// Inpaints the masked pixels of `image` in bounded model crops.
 fn inpaint_tiled(
     image: &DynamicImage,
     mask: &GrayImage,
-    text_mask: &GrayImage,
-    flat_fill_regions: &[FlatFillRegion],
-    mut inference: impl FnMut(&DynamicImage, &GrayImage) -> Result<DynamicImage>,
-) -> Result<DynamicImage> {
+    mut inference: impl FnMut(&DynamicImage, &GrayImage) -> Result<Inpainted>,
+) -> Result<Inpainted> {
     ensure!(
-        image.dimensions() == mask.dimensions() && mask.dimensions() == text_mask.dimensions(),
-        "image and mask dimensions differ: image={:?}, mask={:?}, text_mask={:?}",
+        image.dimensions() == mask.dimensions(),
+        "image and mask dimensions differ: image={:?}, mask={:?}",
         image.dimensions(),
-        mask.dimensions(),
-        text_mask.dimensions()
+        mask.dimensions()
     );
 
-    let mut output = image.to_rgb8();
-    let mut pending_mask = mask.clone();
-    fill_uniform_regions(&mut output, &mut pending_mask, text_mask, flat_fill_regions);
-    let (component_labels, tiles) = inpaint_tiles(&pending_mask);
+    let mut output = Inpainted {
+        image: image.to_rgb8(),
+        painted: GrayImage::new(mask.width(), mask.height()),
+    };
+    let (component_labels, tiles) = inpaint_tiles(mask);
     for tile in &tiles {
         let [left, top, right, bottom] = tile.crop;
         let crop_width = right - left;
         let crop_height = bottom - top;
         let crop_image =
-            image::imageops::crop_imm(&output, left, top, crop_width, crop_height).to_image();
-        let crop_mask = crop_tile_mask(&pending_mask, tile);
+            image::imageops::crop_imm(&output.image, left, top, crop_width, crop_height).to_image();
+        let crop_mask = crop_tile_mask(mask, tile);
 
         let generated = inference(&DynamicImage::ImageRgb8(crop_image), &crop_mask)?;
-        let generated = if generated.dimensions() == (crop_width, crop_height) {
-            generated.to_rgb8()
-        } else {
-            generated
-                .resize_exact(
-                    crop_width,
-                    crop_height,
-                    image::imageops::FilterType::Lanczos3,
-                )
-                .to_rgb8()
-        };
+        ensure!(
+            generated.image.dimensions() == (crop_width, crop_height)
+                && generated.painted.dimensions() == (crop_width, crop_height),
+            "inpainting changed the crop's dimensions"
+        );
         composite_generated(&mut output, &component_labels, tile, &generated);
     }
-    Ok(DynamicImage::ImageRgb8(output))
-}
-
-fn fill_uniform_regions(
-    output: &mut RgbImage,
-    pending_mask: &mut GrayImage,
-    text_mask: &GrayImage,
-    regions: &[FlatFillRegion],
-) {
-    for region in regions {
-        let [left, top, right, bottom] = region.bounds;
-        let mut targets = Vec::new();
-        for y in top..bottom {
-            for x in left..right {
-                if pending_mask.get_pixel(x, y)[0] >= 127
-                    && text_mask.get_pixel(x, y)[0] >= 127
-                    && point_in_polygon((x as f32 + 0.5, y as f32 + 0.5), &region.polygon)
-                {
-                    targets.push((x, y));
-                }
-            }
-        }
-        if targets.is_empty() {
-            continue;
-        }
-        let Some(color) = uniform_region_color(output, pending_mask, region) else {
-            continue;
-        };
-        for (x, y) in targets {
-            output.put_pixel(x, y, color);
-            pending_mask.put_pixel(x, y, Luma([0]));
-        }
-    }
+    Ok(output)
 }
 
 fn inpaint_tiles(mask: &GrayImage) -> (ImageBuffer<Luma<u32>, Vec<u32>>, Vec<InpaintTile>) {
@@ -639,124 +523,28 @@ fn crop_tile_mask(mask: &GrayImage, tile: &InpaintTile) -> GrayImage {
     crop
 }
 
-fn uniform_region_color(
-    image: &RgbImage,
-    mask: &GrayImage,
-    region: &FlatFillRegion,
-) -> Option<Rgb<u8>> {
-    let [left, top, right, bottom] = region.bounds;
-    let mut channels = [Vec::new(), Vec::new(), Vec::new()];
-    for y in top..bottom {
-        for x in left..right {
-            let point = (x as f32 + 0.5, y as f32 + 0.5);
-            if mask.get_pixel(x, y)[0] >= 127
-                || !point_in_polygon(point, &region.polygon)
-                || polygon_edge_distance_squared(point, &region.polygon)
-                    < FLAT_FILL_EDGE_MARGIN * FLAT_FILL_EDGE_MARGIN
-            {
-                continue;
-            }
-            let pixel = image.get_pixel(x, y);
-            for channel in 0..3 {
-                channels[channel].push(pixel[channel]);
-            }
-        }
-    }
-    if channels[0].len() < UNIFORM_BACKGROUND_MIN_PIXELS {
-        return None;
-    }
-
-    let medians = channels.each_mut().map(|values| median(values));
-    let deviations = std::array::from_fn::<_, 3, _>(|channel| {
-        standard_deviation(&channels[channel], f64::from(medians[channel]))
-    });
-    let mean_deviation = deviations.iter().sum::<f64>() / deviations.len() as f64;
-    let channel_spread = (deviations
-        .iter()
-        .map(|deviation| (deviation - mean_deviation).powi(2))
-        .sum::<f64>()
-        / deviations.len() as f64)
-        .sqrt();
-    let threshold = if channel_spread > 1.0 { 7.0 } else { 10.0 };
-    (deviations.iter().copied().fold(0.0, f64::max) < threshold).then_some(Rgb(medians))
-}
-
-fn point_in_polygon(point: (f32, f32), polygon: &[(f32, f32)]) -> bool {
-    let mut inside = false;
-    let mut previous = polygon[polygon.len() - 1];
-    for &current in polygon {
-        if (current.1 > point.1) != (previous.1 > point.1) {
-            let intersection_x = (previous.0 - current.0) * (point.1 - current.1)
-                / (previous.1 - current.1)
-                + current.0;
-            if point.0 < intersection_x {
-                inside = !inside;
-            }
-        }
-        previous = current;
-    }
-    inside
-}
-
-fn polygon_edge_distance_squared(point: (f32, f32), polygon: &[(f32, f32)]) -> f32 {
-    let mut minimum = f32::INFINITY;
-    let mut start = polygon[polygon.len() - 1];
-    for &end in polygon {
-        let segment = (end.0 - start.0, end.1 - start.1);
-        let length_squared = segment.0 * segment.0 + segment.1 * segment.1;
-        let projection = if length_squared > 0.0 {
-            ((point.0 - start.0) * segment.0 + (point.1 - start.1) * segment.1) / length_squared
-        } else {
-            0.0
-        }
-        .clamp(0.0, 1.0);
-        let closest = (
-            start.0 + segment.0 * projection,
-            start.1 + segment.1 * projection,
-        );
-        let dx = point.0 - closest.0;
-        let dy = point.1 - closest.1;
-        minimum = minimum.min(dx * dx + dy * dy);
-        start = end;
-    }
-    minimum
-}
-
-fn median(values: &mut [u8]) -> u8 {
-    values.sort_unstable();
-    let middle = values.len() / 2;
-    if values.len().is_multiple_of(2) {
-        ((u16::from(values[middle - 1]) + u16::from(values[middle])) / 2) as u8
-    } else {
-        values[middle]
-    }
-}
-
-fn standard_deviation(values: &[u8], center: f64) -> f64 {
-    (values
-        .iter()
-        .map(|value| (f64::from(*value) - center).powi(2))
-        .sum::<f64>()
-        / values.len() as f64)
-        .sqrt()
-}
-
+/// Takes from a tile's crop its components and the halo around them.
 fn composite_generated(
-    output: &mut RgbImage,
+    output: &mut Inpainted,
     labels: &ImageBuffer<Luma<u32>, Vec<u32>>,
     tile: &InpaintTile,
-    generated: &RgbImage,
+    generated: &Inpainted,
 ) {
-    let [left, top, _, _] = tile.crop;
+    let [left, top, right, bottom] = tile.crop;
     let [core_left, core_top, core_right, core_bottom] = tile.core;
-    for y in core_top..core_bottom {
-        for x in core_left..core_right {
-            if tile
-                .components
-                .binary_search(&labels.get_pixel(x, y)[0])
-                .is_ok()
-            {
-                output.put_pixel(x, y, *generated.get_pixel(x - left, y - top));
+    let reach = u32::from(HALO_RADIUS);
+    for y in core_top.saturating_sub(reach).max(top)..(core_bottom + reach).min(bottom) {
+        for x in core_left.saturating_sub(reach).max(left)..(core_right + reach).min(right) {
+            let label = labels.get_pixel(x, y)[0];
+            let own = (core_left..core_right).contains(&x)
+                && (core_top..core_bottom).contains(&y)
+                && tile.components.binary_search(&label).is_ok();
+            let halo = label == 0 && generated.painted.get_pixel(x - left, y - top)[0] != 0;
+            if own || halo {
+                output
+                    .image
+                    .put_pixel(x, y, *generated.image.get_pixel(x - left, y - top));
+                output.painted.put_pixel(x, y, Luma([u8::MAX]));
             }
         }
     }
@@ -765,7 +553,7 @@ fn composite_generated(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::ImageFormat;
+    use image::{ImageFormat, Rgb};
 
     #[tokio::test]
     async fn transient_inpainting_mask_replaces_persistent_page_masks() {
@@ -823,7 +611,6 @@ mod tests {
         let prepared = prepare(&input).await.unwrap();
         assert_eq!(prepared.mask.get_pixel(3, 4), &Luma([255]));
         assert_eq!(prepared.mask.get_pixel(0, 0), &Luma([0]));
-        assert!(prepared.text_mask.pixels().all(|pixel| pixel[0] == 0));
     }
 
     #[tokio::test]
@@ -904,97 +691,33 @@ mod tests {
         assert!(!processor.skip(&regional).unwrap());
     }
 
-    fn rectangle_region([left, top, right, bottom]: [u32; 4]) -> FlatFillRegion {
-        FlatFillRegion {
-            bounds: [left, top, right, bottom],
-            polygon: vec![
-                (left as f32, top as f32),
-                (right as f32, top as f32),
-                (right as f32, bottom as f32),
-                (left as f32, bottom as f32),
-            ],
+    fn filled(tile: &DynamicImage, mask: &GrayImage) -> Inpainted {
+        Inpainted {
+            image: RgbImage::from_pixel(tile.width(), tile.height(), Rgb([1, 2, 3])),
+            painted: mask.clone(),
         }
     }
 
     #[test]
-    fn uniform_mask_background_is_filled_without_inference() {
-        let mut image = RgbImage::from_pixel(96, 96, Rgb([240, 241, 242]));
-        let mut mask = GrayImage::new(96, 96);
-        for y in 40..56 {
-            for x in 32..64 {
-                image.put_pixel(x, y, Rgb([20, 20, 20]));
-                mask.put_pixel(x, y, Luma([u8::MAX]));
-            }
-        }
-        let mut calls = 0;
+    fn halo_pixels_around_a_component_are_kept() {
+        let image = RgbImage::from_pixel(400, 400, Rgb([20, 40, 60]));
+        let mut mask = GrayImage::new(400, 400);
+        mask.put_pixel(200, 200, Luma([u8::MAX]));
 
-        let output = inpaint_tiled(
-            &DynamicImage::ImageRgb8(image),
-            &mask,
-            &mask,
-            &[rectangle_region([0, 0, 96, 96])],
-            |_, _| {
-                calls += 1;
-                Ok(DynamicImage::new_rgb8(1, 1))
-            },
-        )
-        .unwrap()
-        .to_rgb8();
+        let output = inpaint_tiled(&DynamicImage::ImageRgb8(image), &mask, |tile, mask| {
+            let mut generated = filled(tile, mask);
+            // One pixel left of the component, within the crop.
+            generated
+                .painted
+                .put_pixel(TILE_CONTEXT - 1, TILE_CONTEXT, Luma([u8::MAX]));
+            Ok(generated)
+        })
+        .unwrap();
 
-        assert_eq!(calls, 0);
-        assert_eq!(output.get_pixel(48, 48), &Rgb([240, 241, 242]));
-    }
-
-    #[test]
-    fn uniform_bubbles_are_filled_independently_inside_one_textured_tile() {
-        let mut image = RgbImage::new(200, 100);
-        for (x, y, pixel) in image.enumerate_pixels_mut() {
-            *pixel = if (x + y).is_multiple_of(2) {
-                Rgb([20, 80, 140])
-            } else {
-                Rgb([220, 80, 120])
-            };
-        }
-        for y in 10..90 {
-            for x in 10..90 {
-                image.put_pixel(x, y, Rgb([245, 245, 245]));
-            }
-            for x in 110..190 {
-                image.put_pixel(x, y, Rgb([250, 240, 220]));
-            }
-        }
-        let mut mask = GrayImage::new(200, 100);
-        for y in 40..60 {
-            for x in 30..60 {
-                image.put_pixel(x, y, Rgb([10, 10, 10]));
-                mask.put_pixel(x, y, Luma([u8::MAX]));
-            }
-            for x in 135..165 {
-                image.put_pixel(x, y, Rgb([10, 10, 10]));
-                mask.put_pixel(x, y, Luma([u8::MAX]));
-            }
-        }
-        let mut calls = 0;
-
-        let output = inpaint_tiled(
-            &DynamicImage::ImageRgb8(image),
-            &mask,
-            &mask,
-            &[
-                rectangle_region([10, 10, 90, 90]),
-                rectangle_region([110, 10, 190, 90]),
-            ],
-            |_, _| {
-                calls += 1;
-                Ok(DynamicImage::new_rgb8(1, 1))
-            },
-        )
-        .unwrap()
-        .to_rgb8();
-
-        assert_eq!(calls, 0);
-        assert_eq!(output.get_pixel(45, 50), &Rgb([245, 245, 245]));
-        assert_eq!(output.get_pixel(150, 50), &Rgb([250, 240, 220]));
+        assert_eq!(output.image.get_pixel(199, 200), &Rgb([1, 2, 3]));
+        assert_eq!(output.painted.get_pixel(199, 200), &Luma([u8::MAX]));
+        assert_eq!(output.image.get_pixel(198, 200), &Rgb([20, 40, 60]));
+        assert_eq!(output.painted.get_pixel(198, 200), &Luma([0]));
     }
 
     #[test]
@@ -1008,26 +731,16 @@ mod tests {
         }
         let mut calls = 0;
 
-        let output = inpaint_tiled(
-            &DynamicImage::ImageRgb8(image),
-            &mask,
-            &mask,
-            &[],
-            |tile, tile_mask| {
-                calls += 1;
-                assert_eq!(
-                    tile_mask.pixels().filter(|pixel| pixel[0] >= 127).count(),
-                    25 * 25
-                );
-                Ok(DynamicImage::ImageRgb8(RgbImage::from_pixel(
-                    tile.width(),
-                    tile.height(),
-                    Rgb([1, 2, 3]),
-                )))
-            },
-        )
+        let output = inpaint_tiled(&DynamicImage::ImageRgb8(image), &mask, |tile, mask| {
+            calls += 1;
+            assert_eq!(
+                mask.pixels().filter(|pixel| pixel[0] >= 127).count(),
+                25 * 25
+            );
+            Ok(filled(tile, mask))
+        })
         .unwrap()
-        .to_rgb8();
+        .image;
 
         assert_eq!(calls, 1);
         assert_eq!(output.get_pixel(500, 500), &Rgb([1, 2, 3]));
@@ -1084,24 +797,14 @@ mod tests {
         mask.put_pixel(1100, 600, Luma([u8::MAX]));
         let mut calls = 0;
 
-        let output = inpaint_tiled(
-            &DynamicImage::ImageRgb8(image),
-            &mask,
-            &mask,
-            &[],
-            |tile, _| {
-                calls += 1;
-                assert!(tile.width() <= TILE_CONTEXT * 2 + 1);
-                assert!(tile.height() <= TILE_CONTEXT * 2 + 1);
-                Ok(DynamicImage::ImageRgb8(RgbImage::from_pixel(
-                    tile.width(),
-                    tile.height(),
-                    Rgb([1, 2, 3]),
-                )))
-            },
-        )
+        let output = inpaint_tiled(&DynamicImage::ImageRgb8(image), &mask, |tile, mask| {
+            calls += 1;
+            assert!(tile.width() <= TILE_CONTEXT * 2 + 1);
+            assert!(tile.height() <= TILE_CONTEXT * 2 + 1);
+            Ok(filled(tile, mask))
+        })
         .unwrap()
-        .to_rgb8();
+        .image;
 
         assert_eq!(calls, 2);
         assert_eq!(output.get_pixel(10, 10), &Rgb([1, 2, 3]));

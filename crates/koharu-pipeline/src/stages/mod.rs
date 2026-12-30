@@ -9,7 +9,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use koharu_scene::{Edit, EntityId, Generation, Patch, ProducerId, Snapshot};
 
-pub use detection::KoharuLayoutHighresConfig;
+pub use detection::KoharuLayout3Config;
 
 use crate::{Bounds, ImageCache, InpaintingMask, OcrMask, PipelineConfig, Stage};
 
@@ -182,8 +182,8 @@ mod tests {
         assert_eq!(
             Stage::ALL.map(|stage| stages.model(stage)),
             [
-                "koharu-layout-highres",
-                "hayai-ocr",
+                "koharu-layout-3",
+                "manga-ocr-charspot",
                 "openai-compatible",
                 "lama",
             ]

@@ -30,7 +30,7 @@ async fn main() -> Result<()> {
 
     let model = LaMa::load(koharu_ml::device(cli.cpu)).await?;
     let inpainted = model.inference(&image, &mask, &InpaintRequest::default())?;
-    inpainted.save(cli.output)?;
+    inpainted.image.save(cli.output)?;
 
     Ok(())
 }

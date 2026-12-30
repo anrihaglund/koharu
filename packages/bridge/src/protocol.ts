@@ -12,7 +12,7 @@ export const commands = {
 	active_page: EntityId | null,
 	can_undo: boolean,
 	can_redo: boolean,
-} | null>) => __TAURI_INVOKE<StartupState>("subscribe", { onCanvas: mapChannel(onCanvas, (v) => ({...v,revision:v.revision==null?v.revision:v.revision})), onJob, onDownload, onResources: mapChannel(onResources, (v) => ({...v,devices:v.devices.map(i=>({...i,memory_budget:i.memory_budget==null?i.memory_budget:i.memory_budget,memory_used:i.memory_used==null?i.memory_used:i.memory_used,utilization:i.utilization==null?i.utilization:i.utilization}))})), onProject }).then((v) => (({...v,preferences:({...v.preferences,pipeline:({...v.preferences.pipeline,processor:({...v.preferences.pipeline.processor,"koharu-layout-highres":v.preferences.pipeline.processor["koharu-layout-highres"]==null?v.preferences.pipeline.processor["koharu-layout-highres"]:({...v.preferences.pipeline.processor["koharu-layout-highres"],text_threshold:v.preferences.pipeline.processor["koharu-layout-highres"].text_threshold==null?v.preferences.pipeline.processor["koharu-layout-highres"].text_threshold:v.preferences.pipeline.processor["koharu-layout-highres"].text_threshold,onomatopoeia_threshold:v.preferences.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold==null?v.preferences.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold:v.preferences.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold})})})}),jobs:v.jobs.map(i=>i),canvas:({...v.canvas,revision:v.canvas.revision==null?v.canvas.revision:v.canvas.revision})}) as typeof v)),
+} | null>) => __TAURI_INVOKE<StartupState>("subscribe", { onCanvas: mapChannel(onCanvas, (v) => ({...v,revision:v.revision==null?v.revision:v.revision})), onJob, onDownload, onResources: mapChannel(onResources, (v) => ({...v,devices:v.devices.map(i=>({...i,memory_budget:i.memory_budget==null?i.memory_budget:i.memory_budget,memory_used:i.memory_used==null?i.memory_used:i.memory_used,utilization:i.utilization==null?i.utilization:i.utilization}))})), onProject }).then((v) => (({...v,preferences:({...v.preferences,pipeline:({...v.preferences.pipeline,processor:({...v.preferences.pipeline.processor,"koharu-layout-3":v.preferences.pipeline.processor["koharu-layout-3"]==null?v.preferences.pipeline.processor["koharu-layout-3"]:({...v.preferences.pipeline.processor["koharu-layout-3"],text_threshold:v.preferences.pipeline.processor["koharu-layout-3"].text_threshold==null?v.preferences.pipeline.processor["koharu-layout-3"].text_threshold:v.preferences.pipeline.processor["koharu-layout-3"].text_threshold,onomatopoeia_threshold:v.preferences.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold==null?v.preferences.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold:v.preferences.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold})})})}),jobs:v.jobs.map(i=>i),canvas:({...v.canvas,revision:v.canvas.revision==null?v.canvas.revision:v.canvas.revision})}) as typeof v)),
 	getProject: () => __TAURI_INVOKE<{
 	name: string,
 	revision: Revision,
@@ -86,8 +86,8 @@ export const commands = {
 	getThumbnail: (page: EntityId) => __TAURI_INVOKE<ThumbnailBytes>("get_thumbnail", { page }),
 	getFonts: () => __TAURI_INVOKE<FontFamily[]>("get_fonts"),
 	getFontPreview: (familyName: string) => __TAURI_INVOKE<FontPreviewBytes>("get_font_preview", { familyName }),
-	savePreferences: (pipeline: PipelineConfig, providers: ProviderPreferences, typesetting: TypesettingConfig, shortcuts: ShortcutsConfig) => __TAURI_INVOKE<Preferences>("save_preferences", { pipeline: ({...pipeline,processor:({...pipeline.processor,"koharu-layout-highres":pipeline.processor["koharu-layout-highres"]==null?pipeline.processor["koharu-layout-highres"]:({...pipeline.processor["koharu-layout-highres"],text_threshold:pipeline.processor["koharu-layout-highres"].text_threshold==null?pipeline.processor["koharu-layout-highres"].text_threshold:pipeline.processor["koharu-layout-highres"].text_threshold,onomatopoeia_threshold:pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold==null?pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold:pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold})})}), providers, typesetting, shortcuts }).then((v) => (({...v,pipeline:({...v.pipeline,processor:({...v.pipeline.processor,"koharu-layout-highres":v.pipeline.processor["koharu-layout-highres"]==null?v.pipeline.processor["koharu-layout-highres"]:({...v.pipeline.processor["koharu-layout-highres"],text_threshold:v.pipeline.processor["koharu-layout-highres"].text_threshold==null?v.pipeline.processor["koharu-layout-highres"].text_threshold:v.pipeline.processor["koharu-layout-highres"].text_threshold,onomatopoeia_threshold:v.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold==null?v.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold:v.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold})})})}) as typeof v)),
-	getPreferences: () => __TAURI_INVOKE<Preferences>("get_preferences").then((v) => (({...v,pipeline:({...v.pipeline,processor:({...v.pipeline.processor,"koharu-layout-highres":v.pipeline.processor["koharu-layout-highres"]==null?v.pipeline.processor["koharu-layout-highres"]:({...v.pipeline.processor["koharu-layout-highres"],text_threshold:v.pipeline.processor["koharu-layout-highres"].text_threshold==null?v.pipeline.processor["koharu-layout-highres"].text_threshold:v.pipeline.processor["koharu-layout-highres"].text_threshold,onomatopoeia_threshold:v.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold==null?v.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold:v.pipeline.processor["koharu-layout-highres"].onomatopoeia_threshold})})})}) as typeof v)),
+	savePreferences: (pipeline: PipelineConfig, providers: ProviderPreferences, typesetting: TypesettingConfig, shortcuts: ShortcutsConfig) => __TAURI_INVOKE<Preferences>("save_preferences", { pipeline: ({...pipeline,processor:({...pipeline.processor,"koharu-layout-3":pipeline.processor["koharu-layout-3"]==null?pipeline.processor["koharu-layout-3"]:({...pipeline.processor["koharu-layout-3"],text_threshold:pipeline.processor["koharu-layout-3"].text_threshold==null?pipeline.processor["koharu-layout-3"].text_threshold:pipeline.processor["koharu-layout-3"].text_threshold,onomatopoeia_threshold:pipeline.processor["koharu-layout-3"].onomatopoeia_threshold==null?pipeline.processor["koharu-layout-3"].onomatopoeia_threshold:pipeline.processor["koharu-layout-3"].onomatopoeia_threshold})})}), providers, typesetting, shortcuts }).then((v) => (({...v,pipeline:({...v.pipeline,processor:({...v.pipeline.processor,"koharu-layout-3":v.pipeline.processor["koharu-layout-3"]==null?v.pipeline.processor["koharu-layout-3"]:({...v.pipeline.processor["koharu-layout-3"],text_threshold:v.pipeline.processor["koharu-layout-3"].text_threshold==null?v.pipeline.processor["koharu-layout-3"].text_threshold:v.pipeline.processor["koharu-layout-3"].text_threshold,onomatopoeia_threshold:v.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold==null?v.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold:v.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold})})})}) as typeof v)),
+	getPreferences: () => __TAURI_INVOKE<Preferences>("get_preferences").then((v) => (({...v,pipeline:({...v.pipeline,processor:({...v.pipeline.processor,"koharu-layout-3":v.pipeline.processor["koharu-layout-3"]==null?v.pipeline.processor["koharu-layout-3"]:({...v.pipeline.processor["koharu-layout-3"],text_threshold:v.pipeline.processor["koharu-layout-3"].text_threshold==null?v.pipeline.processor["koharu-layout-3"].text_threshold:v.pipeline.processor["koharu-layout-3"].text_threshold,onomatopoeia_threshold:v.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold==null?v.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold:v.pipeline.processor["koharu-layout-3"].onomatopoeia_threshold})})})}) as typeof v)),
 	getTranslationModels: () => __TAURI_INVOKE<Model[]>("get_translation_models"),
 	getCanvasManifest: (generation: CanvasGeneration) => __TAURI_INVOKE<CanvasBytes>("get_canvas_manifest", { generation }),
 	getCanvasResource: (generation: CanvasGeneration, resource: string) => __TAURI_INVOKE<CanvasBytes>("get_canvas_resource", { generation, resource }),
@@ -156,8 +156,8 @@ export type CredentialInput = {
 };
 
 export type DetectionModel = {
-	model: "koharu-layout-highres",
-} & KoharuLayoutHighresConfig;
+	model: "koharu-layout-3",
+} & KoharuLayout3Config;
 
 export type DeviceResources = {
 	name: string,
@@ -291,7 +291,7 @@ export type KeyBindings = {
 	toggle_cleanup?: string,
 };
 
-export type KoharuLayoutHighresConfig = {
+export type KoharuLayout3Config = {
 	/**
 	 *  Whether onomatopoeia get text layers, as dialogue does. A drawn region
 	 *  takes them either way.
@@ -342,7 +342,7 @@ export type ModifierShortcut = {
 	enabled?: boolean,
 };
 
-export type OcrModel = { model: "hayai-ocr" };
+export type OcrModel = { model: "manga-ocr-charspot" };
 
 export type OpenAiCompatibleConfig = {
 	base_url?: string | null,
@@ -402,7 +402,7 @@ export type Preferences = {
 };
 
 export type ProcessorConfig = {
-	"koharu-layout-highres"?: KoharuLayoutHighresConfig | null,
+	"koharu-layout-3"?: KoharuLayout3Config | null,
 };
 
 export type ProjectInfo = {

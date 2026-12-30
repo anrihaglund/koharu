@@ -29,7 +29,7 @@ pub use request::{InpaintingMask, OcrMask, Operation, Request, StopToken};
 pub use resources::{DeviceResources, ResourceSnapshot};
 pub use scope::{Bounds, Scope};
 pub use stage::Stage;
-pub use stages::KoharuLayoutHighresConfig;
+pub use stages::KoharuLayout3Config;
 
 use images::ImageCache;
 use model_cell::ModelCell;

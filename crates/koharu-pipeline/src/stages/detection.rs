@@ -1,5 +1,4 @@
 use std::{
-    cmp::Ordering,
     collections::{BTreeMap, VecDeque},
     io::Cursor,
     sync::{Arc, Mutex},
@@ -12,19 +11,14 @@ use image::{
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use imageproc::{
-    contours::{BorderType, find_contours_with_threshold},
     distance_transform::{Norm, distance_transform},
-    geometry::{approximate_polygon_dp, arc_length, contour_area},
     morphology::{close, dilate},
 };
-use koharu_ml::koharu_layout_highres::{
-    KoharuLayoutHighres, Layout, Options as HighresThresholdOverrides,
-};
+use koharu_ml::koharu_layout_3::{Kind, KoharuLayout3, Layout, Options as ThresholdOverrides};
 use koharu_scene::{
-    AssetInput, AssetMetadata, AssetRole, At, BubbleRegion, DetectionAnalysis, DetectionLabel,
-    EntityId, EntityOrigin, FitsTo, FlowsIn, Generation, Geometry, Inside, Origin, PanelRegion,
-    Point, RecognizedFrom, Region, RegionKind, RegionSpec, RemovePolicy, TextLayout,
-    TextLayoutKind, TextRegion, TextRole, Typography, WritingMode,
+    AssetInput, AssetMetadata, AssetRole, At, DetectionAnalysis, DetectionLabel, EntityId,
+    EntityOrigin, FitsTo, Generation, Geometry, Origin, Point, RecognizedFrom, Region, RegionSpec,
+    RemovePolicy, TextLayout, TextLayoutKind, TextRegion, TextRole, Typography, WritingMode,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -33,8 +27,8 @@ use specta::Type;
 use super::{StageInput, StageProcessor, finish, generation};
 use crate::{DetectionModel, ModelCell};
 
-const HIGHRES_MODEL_ID: &str = "mayocream/koharu-layout-highres";
-const HIGHRES_MODEL_NAME: &str = "koharu-layout-highres";
+const LAYOUT_MODEL_ID: &str = "anrihaglund/koharu-layout-3-rc";
+const LAYOUT_MODEL_NAME: &str = "koharu-layout-3";
 const PRODUCER: &str = "dev.koharu.pipeline.detection";
 const ANGLE_SNAP_DEGREES: f32 = 3.0;
 const ANGLE_SEARCH_HALF_STEPS: i32 = 90;
@@ -46,11 +40,10 @@ const COLOR_CLUSTER_MIN_DISTANCE_SQUARED: u32 = 32 * 32;
 const COLOR_CLUSTER_COUNT: usize = 4;
 const MIN_EXTREME_COLOR_PIXELS: u32 = 4;
 const MIN_MEASURED_STROKE_WIDTH: u8 = 2;
-const DIALOGUE_MASK_CONTAINMENT_THRESHOLD: f32 = 0.9;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default)]
-pub struct KoharuLayoutHighresConfig {
+pub struct KoharuLayout3Config {
     /// Whether onomatopoeia get text layers, as dialogue does. A drawn region
     /// takes them either way.
     pub onomatopoeia: bool,
@@ -82,7 +75,7 @@ impl Processor {
                 *value = None;
             }
         };
-        let DetectionModel::KoharuLayoutHighres(settings) = &mut config;
+        let DetectionModel::KoharuLayout3(settings) = &mut config;
         for (name, value) in [
             ("text", &mut settings.text_threshold),
             ("onomatopoeia", &mut settings.onomatopoeia_threshold),
@@ -101,7 +94,7 @@ impl Processor {
 #[async_trait]
 impl StageProcessor for Processor {
     fn model(&self) -> &'static str {
-        HIGHRES_MODEL_NAME
+        LAYOUT_MODEL_NAME
     }
 
     fn skip(&self, input: &StageInput) -> Result<bool> {
@@ -152,8 +145,8 @@ impl StageProcessor for Processor {
 }
 
 struct Model {
-    network: Arc<Mutex<KoharuLayoutHighres>>,
-    options: HighresThresholdOverrides,
+    network: Arc<Mutex<KoharuLayout3>>,
+    options: ThresholdOverrides,
     onomatopoeia: bool,
     dilation: Option<u8>,
     /// Kept for `make_current`: libtorch picks its attention kernel by the
@@ -161,27 +154,23 @@ struct Model {
     device: koharu_ml::Device,
 }
 
-/// The detections of a page in a common shape, ready for the scene writer.
-/// `bubbles` runs parallel to `detections`: the index of the bubble holding
-/// each detection, as associated by the highres layout, or `None` when the
-/// association is left to the mask-containment fallback.
+/// The detections of a page in a common shape, in reading order, ready for the
+/// scene writer.
 struct PageDetections {
     detections: Vec<Detection>,
-    bubbles: Vec<Option<usize>>,
     image_width: u32,
     image_height: u32,
 }
 
 impl Model {
     async fn load(device: koharu_ml::Device, config: &DetectionModel) -> Result<Self> {
-        let DetectionModel::KoharuLayoutHighres(config) = config;
-        let network = KoharuLayoutHighres::load(device.clone()).await?;
+        let DetectionModel::KoharuLayout3(config) = config;
+        let network = KoharuLayout3::load(device.clone()).await?;
         Ok(Self {
             network: Arc::new(Mutex::new(network)),
-            options: HighresThresholdOverrides {
+            options: ThresholdOverrides {
                 text: config.text_threshold,
                 onomatopoeia: config.onomatopoeia_threshold,
-                ..Default::default()
             },
             onomatopoeia: config.onomatopoeia,
             dilation: config.dilation,
@@ -224,7 +213,6 @@ impl Model {
             // stage fills it.
             tracing::info!("no text found in the region; using the drawn box as the text");
             output.detections.push(detection);
-            output.bubbles.push(None);
         }
         apply_onomatopoeia(&mut output, self.onomatopoeia || input.region.is_some());
         build_patch(
@@ -232,7 +220,7 @@ impl Model {
             &image,
             output,
             self.dilation,
-            &generation(PRODUCER, HIGHRES_MODEL_ID)?,
+            &generation(PRODUCER, LAYOUT_MODEL_ID)?,
         )
         .await
     }
@@ -240,7 +228,7 @@ impl Model {
     async fn detect(
         &self,
         image: Arc<DynamicImage>,
-        options: HighresThresholdOverrides,
+        options: ThresholdOverrides,
     ) -> Result<PageDetections> {
         let network = Arc::clone(&self.network);
         let device = self.device.clone();
@@ -249,9 +237,9 @@ impl Model {
             let network = network
                 .lock()
                 .map_err(|_| anyhow!("layout model lock is poisoned"))?;
-            let rgb = image.to_rgb8();
-            let layout = network.inference(&image, &options)?.layout(&rgb);
-            Ok(page_detections_from_layout(layout))
+            Ok(page_detections_from_layout(
+                network.inference(&image, &options)?,
+            ))
         })
         .await
     }
@@ -263,19 +251,15 @@ const RELAXED_TEXT_THRESHOLDS: [f32; 4] = [0.25, 0.15, 0.08, 0.04];
 
 /// `options` with the text and onomatopoeia floors lowered to `floor`, or `None` when
 /// both already sit at or below it, so the run would repeat an earlier one.
-fn relaxed_options(
-    options: HighresThresholdOverrides,
-    floor: f32,
-) -> Option<HighresThresholdOverrides> {
+fn relaxed_options(options: ThresholdOverrides, floor: f32) -> Option<ThresholdOverrides> {
     let at_or_below = |threshold: Option<f32>| threshold.is_some_and(|value| value <= floor);
     if at_or_below(options.text) && at_or_below(options.onomatopoeia) {
         return None;
     }
     let lowered = |threshold: Option<f32>| Some(threshold.map_or(floor, |value| value.min(floor)));
-    Some(HighresThresholdOverrides {
+    Some(ThresholdOverrides {
         text: lowered(options.text),
         onomatopoeia: lowered(options.onomatopoeia),
-        ..options
     })
 }
 
@@ -297,7 +281,7 @@ fn region_detection(
     }
     let (width, height) = ((right - left) as u32, (bottom - top) as u32);
     Some(Detection {
-        label: "text".to_owned(),
+        kind: Kind::Text,
         score: 1.0,
         bbox: [left as f32, top as f32, right as f32, bottom as f32],
         mask: Mask {
@@ -307,102 +291,58 @@ fn region_detection(
             height,
             pixels: vec![255; width as usize * height as usize],
         },
-        area: width * height,
     })
 }
 
-/// Whether any lettering (text or onomatopoeia) touches `region`.
+/// Whether any lettering touches `region`.
 fn has_lettering_in(output: &PageDetections, region: crate::Bounds) -> bool {
-    output.detections.iter().any(|detection| {
-        matches!(detection.label.as_str(), "text" | "onomatopoeia")
-            && intersects(detection.bbox, region)
-    })
+    output
+        .detections
+        .iter()
+        .any(|detection| intersects(detection.bbox, region))
 }
 
-/// Flattens the highres layout into the common detection shape: bubbles and
-/// panels as page regions, then the lettering in reading order. Each
-/// detection keeps its layout bubble index, so the dialogue links follow the
-/// layout's own glyph containment instead of re-deriving it.
 fn page_detections_from_layout(layout: Layout) -> PageDetections {
-    let to_mask = |mask: &koharu_ml::koharu_layout_highres::Mask| Mask {
-        x: mask.x,
-        y: mask.y,
-        width: mask.width,
-        height: mask.height,
-        pixels: mask.pixels.clone(),
-    };
-    let area = |mask: &koharu_ml::koharu_layout_highres::Mask| {
-        mask.pixels.iter().filter(|&&pixel| pixel != 0).count() as u32
-    };
-    let mut detections = Vec::new();
-    let mut bubbles = Vec::new();
-    for bubble in &layout.bubbles {
-        detections.push(Detection {
-            label: "bubble".to_owned(),
-            score: bubble.score,
-            bbox: bubble.bbox,
-            mask: to_mask(&bubble.mask),
-            area: area(&bubble.mask),
-        });
-        bubbles.push(None);
-    }
-    for panel in &layout.panels {
-        detections.push(Detection {
-            label: "panel".to_owned(),
-            score: panel.score,
-            bbox: panel.bbox,
-            mask: to_mask(&panel.mask),
-            area: area(&panel.mask),
-        });
-        bubbles.push(None);
-    }
-    for lettering in &layout.lettering {
-        let label = match lettering.kind {
-            koharu_ml::koharu_layout_highres::Kind::Text => "text",
-            koharu_ml::koharu_layout_highres::Kind::Onomatopoeia => "onomatopoeia",
-        };
-        detections.push(Detection {
-            label: label.to_owned(),
-            score: lettering.score,
-            bbox: lettering.bbox,
-            mask: to_mask(&lettering.mask),
-            area: area(&lettering.mask),
-        });
-        bubbles.push(lettering.bubble);
-    }
+    let detections = layout
+        .lettering
+        .into_iter()
+        .map(|lettering| {
+            let mask = lettering.mask;
+            Detection {
+                kind: lettering.kind,
+                score: lettering.score,
+                bbox: lettering.bbox,
+                mask: Mask {
+                    x: mask.x,
+                    y: mask.y,
+                    width: mask.width,
+                    height: mask.height,
+                    pixels: mask.pixels,
+                },
+            }
+        })
+        .collect();
     PageDetections {
-        bubbles,
         detections,
         image_width: layout.width,
         image_height: layout.height,
     }
 }
 
-/// Makes the found onomatopoeia ordinary text, or drops it.
+/// Drops the found onomatopoeia unless they are kept, as ordinary text.
 fn apply_onomatopoeia(output: &mut PageDetections, keep: bool) {
-    let (detections, bubbles) = std::mem::take(&mut output.detections)
-        .into_iter()
-        .zip(std::mem::take(&mut output.bubbles))
-        .filter(|(detection, _)| keep || detection.label != "onomatopoeia")
-        .map(|(mut detection, bubble)| {
-            if detection.label == "onomatopoeia" {
-                detection.label = "text".to_owned();
-            }
-            (detection, bubble)
-        })
-        .unzip();
-    output.detections = detections;
-    output.bubbles = bubbles;
+    output
+        .detections
+        .retain(|detection| keep || detection.kind == Kind::Text);
 }
 
-/// One object the detector found on a page, in a detector-agnostic shape.
+/// One piece of lettering on a page.
 #[derive(Clone, Debug)]
 struct Detection {
-    label: String,
+    kind: Kind,
     score: f32,
     bbox: [f32; 4],
     mask: Mask,
-    area: u32,
 }
 
 /// A 0/255 instance mask cropped to the non-zero extent it covers, in page
@@ -432,35 +372,6 @@ impl Mask {
             .get(local_y as usize * self.width as usize + local_x as usize)
             .is_some_and(|value| *value != 0)
     }
-}
-
-struct DetectedRegion<'a> {
-    entity: EntityId,
-    mask: &'a Mask,
-    area: u32,
-}
-
-struct DetectedText<'a> {
-    entity: EntityId,
-    mask: &'a Mask,
-    bounds: [f32; 4],
-    content: EntityId,
-    layer: EntityId,
-    /// The layout's bubble holding this text, when the detector associated
-    /// one. `None` falls back to the mask-containment search.
-    bubble: Option<usize>,
-}
-
-enum RegionOutput<'a> {
-    Bubble(DetectedRegion<'a>),
-    Text(DetectedText<'a>),
-    Other,
-}
-
-#[derive(Default)]
-struct PageRegions<'a> {
-    bubbles: Vec<DetectedRegion<'a>>,
-    texts: Vec<DetectedText<'a>>,
 }
 
 #[derive(Clone, Copy)]
@@ -527,7 +438,6 @@ async fn write_page(
 ) -> Result<()> {
     let PageDetections {
         mut detections,
-        mut bubbles,
         image_width,
         image_height,
     } = output;
@@ -536,99 +446,27 @@ async fn write_page(
         height: image_height,
     };
     if let Some(region) = input.region {
-        (detections, bubbles) = crop_to_region(detections, bubbles, region);
+        detections.retain(|detection| intersects(detection.bbox, region));
     }
     let image = image.to_rgb8();
-    let regions = write_regions(
-        &input.scene,
-        edit,
-        page,
-        &image,
-        &detections,
-        &bubbles,
-        generation,
-    )
-    .context("failed to write detected regions")?;
-    link_dialogue_regions(edit, &regions, generation)
-        .context("failed to associate detected text with dialogue regions")?;
+    write_regions(&input.scene, edit, page, &image, &detections, generation)
+        .context("failed to write detected regions")?;
     write_masks(input, edit, page, &detections, size, dilation)
         .await
         .context("failed to write detection masks")
 }
 
-/// Keeps the detections that touch `region`. The bubble indices run parallel to the
-/// detections and refer to ranks in the bubble sub-list, so they are remapped over
-/// what is kept.
-fn crop_to_region(
-    detections: Vec<Detection>,
-    bubbles: Vec<Option<usize>>,
-    region: crate::Bounds,
-) -> (Vec<Detection>, Vec<Option<usize>>) {
-    let original_ranks: Vec<Option<usize>> = retained_bubble_ranks(&detections).collect();
-    let kept: Vec<usize> = detections
-        .iter()
-        .enumerate()
-        .filter(|(_, detection)| intersects(detection.bbox, region))
-        .map(|(index, _)| index)
-        .collect();
-    let mut new_rank = 0usize;
-    let mut remap = std::collections::HashMap::new();
-    for &index in &kept {
-        if detections[index].label == "bubble" {
-            remap.insert(original_ranks[index].expect("bubble has a rank"), new_rank);
-            new_rank += 1;
-        }
-    }
-    let cropped_bubbles = kept
-        .iter()
-        .map(|&index| {
-            if detections[index].label == "bubble" {
-                // A bubble detection holds no bubble reference of its own.
-                return None;
-            }
-            // A kept lettering follows its bubble only when that bubble also
-            // survived the filter; otherwise the containment search takes over.
-            bubbles[index].and_then(|rank| remap.get(&rank).copied())
-        })
-        .collect();
-    let cropped = kept
-        .iter()
-        .map(|&index| detections[index].clone())
-        .collect();
-    (cropped, cropped_bubbles)
-}
-
-/// Each bubble detection's rank among the bubble detections, in order.
-fn retained_bubble_ranks(detections: &[Detection]) -> impl Iterator<Item = Option<usize>> + '_ {
-    let mut rank = 0usize;
-    detections.iter().map(move |detection| {
-        if detection.label == "bubble" {
-            let current = rank;
-            rank += 1;
-            Some(current)
-        } else {
-            None
-        }
-    })
-}
-
-fn write_regions<'a>(
+fn write_regions(
     snapshot: &koharu_scene::Snapshot,
     edit: &mut koharu_scene::Edit,
     page: EntityId,
     image: &RgbImage,
-    detections: &'a [Detection],
-    bubbles: &'a [Option<usize>],
+    detections: &[Detection],
     generation: &Generation,
-) -> Result<PageRegions<'a>> {
-    let mut regions = PageRegions::default();
+) -> Result<()> {
     let inferred = detections
         .par_iter()
-        .map(|detection| {
-            (detection.label == "text")
-                .then(|| infer_typography(image, detection))
-                .flatten()
-        })
+        .map(|detection| infer_typography(image, detection))
         .collect::<Vec<_>>();
     let text_group = snapshot.page(page)?.text_group()?;
     let managed_text_group = if let Some(group) = text_group {
@@ -640,46 +478,33 @@ fn write_regions<'a>(
         None
     };
     for (index, (detection, inferred)) in detections.iter().zip(inferred).enumerate() {
-        let bubble = bubbles.get(index).copied().flatten();
-        match write_region(edit, page, detection, inferred, bubble, generation)
-            .with_context(|| format!("failed to write {} detection {index}", detection.label))?
-        {
-            RegionOutput::Bubble(bubble) => regions.bubbles.push(bubble),
-            RegionOutput::Text(text) => {
-                if let Some(group) = managed_text_group {
-                    edit.move_entity(text.layer, Some(group), At::End)
-                        .context("failed to place the detected text layer in its group")?;
-                }
-                regions.texts.push(text);
-            }
-            RegionOutput::Other => {}
+        let layer = write_region(edit, page, detection, inferred, generation)
+            .with_context(|| format!("failed to write detection {index}"))?;
+        if let Some(group) = managed_text_group {
+            edit.move_entity(layer, Some(group), At::End)
+                .context("failed to place the detected text layer in its group")?;
         }
     }
-    Ok(regions)
+    Ok(())
 }
 
-fn write_region<'a>(
+/// Writes a detection's region and the text read from it, and returns the
+/// text's layer.
+fn write_region(
     edit: &mut koharu_scene::Edit,
     page: EntityId,
-    detection: &'a Detection,
+    detection: &Detection,
     inferred: Option<InferredTypography>,
-    bubble: Option<usize>,
     generation: &Generation,
-) -> Result<RegionOutput<'a>> {
+) -> Result<EntityId> {
     let entity = edit
         .add_entity(page, At::End)
         .context("failed to create a detected region")?;
-    let kind = region_kind(&detection.label)?;
-    let geometry = if detection.label == "bubble" {
-        mask_geometry(&detection.mask).unwrap_or_else(|| rectangle_geometry(detection.bbox))
-    } else if detection.label == "text" {
-        inferred.map_or_else(
-            || rectangle_geometry(detection.bbox),
-            |typography| rotated_rectangle_geometry(detection.bbox, typography.angle_degrees),
-        )
-    } else {
-        rectangle_geometry(detection.bbox)
-    };
+    let kind = TextRegion::kind();
+    let geometry = inferred.map_or_else(
+        || rectangle_geometry(detection.bbox),
+        |typography| rotated_rectangle_geometry(detection.bbox, typography.angle_degrees),
+    );
     edit.set(entity, &geometry)
         .context("failed to set detected region geometry")?;
     edit.set(
@@ -687,7 +512,7 @@ fn write_region<'a>(
         &Region {
             origin: Origin::Generated(generation.clone()),
             kind: kind.clone(),
-            label: Some(detection.label.clone()),
+            label: Some("text".to_owned()),
         },
     )
     .context("failed to set detected region metadata")?;
@@ -702,17 +527,6 @@ fn write_region<'a>(
         },
     )
     .context("failed to set detection analysis")?;
-    if detection.label != "text" {
-        return Ok(if detection.label == "bubble" {
-            RegionOutput::Bubble(DetectedRegion {
-                entity,
-                mask: &detection.mask,
-                area: detection.area,
-            })
-        } else {
-            RegionOutput::Other
-        });
-    }
 
     let content = edit.add_text_content(page, At::End)?;
     let layer = edit.add_text_layer(
@@ -725,8 +539,14 @@ fn write_region<'a>(
             angle_degrees: None,
         },
     )?;
-    write_text_role(edit, content, "dev.koharu.text.free-text", generation)
-        .context("failed to set the detected text role")?;
+    edit.set(
+        content,
+        &TextRole {
+            origin: Origin::Generated(generation.clone()),
+            role: "dev.koharu.text.free-text".to_owned(),
+        },
+    )
+    .context("failed to set the detected text role")?;
     edit.set(
         layer,
         &Typography {
@@ -749,67 +569,8 @@ fn write_region<'a>(
     .context("failed to set detected typography")?;
     edit.relate::<RecognizedFrom>(content, entity)
         .context("failed to associate detected text content with its region")?;
-
-    Ok(RegionOutput::Text(DetectedText {
-        entity,
-        mask: &detection.mask,
-        bounds: detection.bbox,
-        content,
-        layer,
-        bubble,
-    }))
-}
-
-fn link_dialogue_regions(
-    edit: &mut koharu_scene::Edit,
-    regions: &PageRegions<'_>,
-    generation: &Generation,
-) -> Result<()> {
-    for text in &regions.texts {
-        // The highres layout associates its lettering with bubbles by glyph
-        // containment as it builds; other detectors fall back to a search.
-        let bubble = text
-            .bubble
-            .and_then(|index| regions.bubbles.get(index))
-            .or_else(|| containing_bubble(&regions.bubbles, text));
-        if let Some(bubble) = bubble {
-            edit.relate::<Inside>(text.entity, bubble.entity)?;
-            edit.relate::<FlowsIn>(text.layer, bubble.entity)?;
-            write_text_role(edit, text.content, "dev.koharu.text.dialogue", generation)?;
-        } else {
-            edit.relate::<FitsTo>(text.layer, text.entity)?;
-        }
-    }
-    Ok(())
-}
-
-fn containing_bubble<'regions, 'detections>(
-    bubbles: &'regions [DetectedRegion<'detections>],
-    text: &DetectedText<'detections>,
-) -> Option<&'regions DetectedRegion<'detections>> {
-    bubbles
-        .iter()
-        .filter(|bubble| {
-            mask_containment(bubble.mask, text.mask, text.bounds)
-                >= DIALOGUE_MASK_CONTAINMENT_THRESHOLD
-        })
-        .min_by_key(|bubble| bubble.area)
-}
-
-fn write_text_role(
-    edit: &mut koharu_scene::Edit,
-    entity: EntityId,
-    role: &str,
-    generation: &Generation,
-) -> Result<()> {
-    edit.set(
-        entity,
-        &TextRole {
-            origin: Origin::Generated(generation.clone()),
-            role: role.to_owned(),
-        },
-    )?;
-    Ok(())
+    edit.relate::<FitsTo>(layer, entity)?;
+    Ok(layer)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -837,7 +598,7 @@ struct MaskPixel {
 
 // BallonsTranslator normalizes vertical-line angles relative to upright text:
 // https://github.com/dmMaze/BallonsTranslator/blob/4bcc635c19f6c63a902872cf77b3d554e14ed1b7/ballontranslator/utils/textblock.py#L576-L608
-// RF-DETR provides foreground pixels rather than line quadrilaterals, so
+// The detector provides foreground pixels rather than line quadrilaterals, so
 // projection-profile sharpness supplies the line axis. Whole-block PCA is
 // deliberately avoided because a tall multiline horizontal block otherwise
 // looks vertical.
@@ -1652,52 +1413,7 @@ fn rotated_rectangle_geometry(
     }
 }
 
-fn mask_geometry(mask: &Mask) -> Option<Geometry> {
-    let origin = (mask.x, mask.y);
-    let mask = GrayImage::from_raw(mask.width, mask.height, mask.pixels.clone())?;
-    let mut padded = GrayImage::new(mask.width() + 2, mask.height() + 2);
-    image::imageops::replace(&mut padded, &mask, 1, 1);
-    let contours = find_contours_with_threshold::<i32>(&padded, 0);
-    let contour = contours
-        .iter()
-        .filter(|contour| contour.border_type == BorderType::Outer)
-        .max_by(|left, right| {
-            contour_area(&left.points)
-                .partial_cmp(&contour_area(&right.points))
-                .unwrap_or(Ordering::Equal)
-        })?;
-    if contour.points.len() < 3 {
-        return None;
-    }
-
-    let epsilon = (arc_length(&contour.points, true) * 0.001).max(f64::EPSILON);
-    let points = approximate_polygon_dp(&contour.points, epsilon, true)
-        .into_iter()
-        .map(|point| Point {
-            x: f64::from(point.x - 1) + f64::from(origin.0),
-            y: f64::from(point.y - 1) + f64::from(origin.1),
-        })
-        .collect::<Vec<_>>();
-    (points.len() >= 3).then_some(Geometry {
-        origin: Origin::User,
-        points,
-    })
-}
-
 async fn write_masks(
-    input: &StageInput,
-    edit: &mut koharu_scene::Edit,
-    page: EntityId,
-    detections: &[Detection],
-    size: ImageSize,
-    dilation: Option<u8>,
-) -> Result<()> {
-    write_mask(input, edit, page, detections, size, dilation).await?;
-    edit.remove_asset(page, &AssetRole::new("bubble-mask")?)?;
-    Ok(())
-}
-
-async fn write_mask(
     input: &StageInput,
     edit: &mut koharu_scene::Edit,
     page: EntityId,
@@ -1709,9 +1425,9 @@ async fn write_mask(
         let radius = ((size.width.max(size.height) as f32 / 1024.0) * 6.0)
             .round()
             .clamp(1.0, 255.0) as u8;
-        closed_mask_for(detections, "text", size, radius)
+        closed_mask_for(detections, size, radius)
     } else {
-        mask_for(detections, "text", size)
+        mask_for(detections, size)
     };
     if let Some(pixels) = dilation.filter(|&pixels| pixels > 0) {
         mask = dilate(&mask, Norm::LInf, pixels);
@@ -1775,33 +1491,17 @@ async fn preserve_mask_outside_region(
     Ok(())
 }
 
-fn region_kind(label: &str) -> Result<RegionKind> {
-    RegionKind::new(match label {
-        "text" => TextRegion::KIND,
-        "bubble" => BubbleRegion::KIND,
-        "panel" => PanelRegion::KIND,
-        _ => "dev.koharu.region.unknown",
-    })
-    .map_err(Into::into)
-}
-
-fn mask_for(detections: &[Detection], label: &str, size: ImageSize) -> GrayImage {
+fn mask_for(detections: &[Detection], size: ImageSize) -> GrayImage {
     let mut mask = GrayImage::new(size.width, size.height);
-    for detection in detections.iter().filter(|value| value.label == label) {
+    for detection in detections {
         stamp_mask(&mut mask, &detection.mask, 0, 0);
     }
     mask
 }
 
-fn closed_mask_for(
-    detections: &[Detection],
-    label: &str,
-    size: ImageSize,
-    radius: u8,
-) -> GrayImage {
+fn closed_mask_for(detections: &[Detection], size: ImageSize, radius: u8) -> GrayImage {
     let masks = detections
         .iter()
-        .filter(|detection| detection.label == label)
         .map(|detection| &detection.mask)
         .filter(|mask| valid_mask(mask) && mask.width > 0 && mask.height > 0)
         .collect::<Vec<_>>();
@@ -1958,51 +1658,6 @@ fn intersects([left, top, right, bottom]: [f32; 4], region: crate::Bounds) -> bo
         && bottom > region.y as f32
 }
 
-fn mask_containment(container: &Mask, value: &Mask, bounds: [f32; 4]) -> f32 {
-    if !valid_mask(container) || !valid_mask(value) {
-        return 0.0;
-    }
-
-    if !bounds.iter().all(|value| value.is_finite()) {
-        return 0.0;
-    }
-    let value_right = value.x.saturating_add(value.width);
-    let value_bottom = value.y.saturating_add(value.height);
-    let left = bounds[0]
-        .floor()
-        .max(value.x as f32)
-        .min(value_right as f32) as u32;
-    let top = bounds[1]
-        .floor()
-        .max(value.y as f32)
-        .min(value_bottom as f32) as u32;
-    let right = bounds[2].ceil().max(value.x as f32).min(value_right as f32) as u32;
-    let bottom = bounds[3]
-        .ceil()
-        .max(value.y as f32)
-        .min(value_bottom as f32) as u32;
-    if left >= right || top >= bottom {
-        return 0.0;
-    }
-
-    let mut value_area = 0usize;
-    let mut intersection = 0usize;
-    for y in top..bottom {
-        for x in left..right {
-            if !value.contains(x, y) {
-                continue;
-            }
-            value_area += 1;
-            intersection += usize::from(container.contains(x, y));
-        }
-    }
-    if value_area == 0 {
-        0.0
-    } else {
-        intersection as f32 / value_area as f32
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use image::{Rgb, RgbImage};
@@ -2011,25 +1666,24 @@ mod tests {
         morphology::{close, dilate},
     };
     use koharu_scene::{
-        At, BubbleRegion, EntityId, FitsTo, FlowsIn, Geometry, Inside, Origin, PageDraft,
-        RecognizedFrom, Region, RemovePolicy, Session, TextLayout, TextLayoutKind, TextRegion,
-        Typography, WritingMode,
+        At, EntityId, Geometry, Origin, PageDraft, RecognizedFrom, Region, RemovePolicy, Session,
+        TextLayout, TextLayoutKind, TextRegion, Typography, WritingMode,
     };
 
+    use koharu_ml::koharu_layout_3::Kind;
+
     use super::{
-        DIALOGUE_MASK_CONTAINMENT_THRESHOLD, DetectedRegion, DetectedText, Detection,
-        DetectionModel, HighresThresholdOverrides, ImageSize, Mask, MaskPixel, PageDetections,
-        PageRegions, Processor, RegionOutput, StageInput, StageProcessor, apply_onomatopoeia,
-        closed_mask_for, color_palette, crop_to_region, generation, has_lettering_in,
-        infer_typography, link_dialogue_regions, mask_containment, mask_for, mask_geometry,
+        Detection, DetectionModel, ImageSize, Mask, MaskPixel, PageDetections, Processor,
+        StageInput, StageProcessor, ThresholdOverrides, apply_onomatopoeia, closed_mask_for,
+        color_palette, generation, has_lettering_in, infer_typography, mask_for,
         normalize_text_color, region_detection, relaxed_options, write_region,
     };
-    use crate::stages::KoharuLayoutHighresConfig;
+    use crate::stages::KoharuLayout3Config;
 
     #[test]
     fn out_of_range_thresholds_fall_back_to_the_model_defaults() {
         let processor = Processor::new(
-            DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig {
+            DetectionModel::KoharuLayout3(KoharuLayout3Config {
                 text_threshold: Some(15.0),
                 onomatopoeia_threshold: Some(f32::NAN),
                 ..Default::default()
@@ -2037,7 +1691,7 @@ mod tests {
             koharu_ml::Device::cpu(),
         );
 
-        let DetectionModel::KoharuLayoutHighres(settings) = &processor.config;
+        let DetectionModel::KoharuLayout3(settings) = &processor.config;
         assert_eq!(settings.text_threshold, None);
         assert_eq!(settings.onomatopoeia_threshold, None);
     }
@@ -2086,7 +1740,7 @@ mod tests {
             None,
         );
         Processor::new(
-            DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig::default()),
+            DetectionModel::KoharuLayout3(KoharuLayout3Config::default()),
             koharu_ml::Device::cpu(),
         )
         .skip(&input)
@@ -2123,131 +1777,6 @@ mod tests {
         assert!(!detection_skips(snapshot, page));
     }
 
-    #[tokio::test]
-    async fn joined_text_uses_balloon_flow_semantics() {
-        let mut session = Session::memory().await.unwrap();
-        let bubble_mask = Mask {
-            x: 0,
-            y: 0,
-            width: 1,
-            height: 1,
-            pixels: vec![u8::MAX],
-        };
-        let text_mask = bubble_mask.clone();
-        let generation = generation(super::PRODUCER, super::HIGHRES_MODEL_ID).unwrap();
-        let mut ids = None;
-        let patch = session
-            .snapshot()
-            .patch(|edit| {
-                let page = edit.add_page(PageDraft::new("page", 100.0, 100.0), At::End)?;
-                let bubble = edit.add_analysis_region::<BubbleRegion>(
-                    page,
-                    At::End,
-                    &Geometry::rectangle(10.0, 10.0, 80.0, 80.0),
-                    None,
-                )?;
-                let region = edit.add_analysis_region::<TextRegion>(
-                    page,
-                    At::End,
-                    &Geometry::rectangle(30.0, 30.0, 20.0, 20.0),
-                    None,
-                )?;
-                let content = edit.add_text_content(page, At::End)?;
-                let layer = edit.add_text_layer(
-                    page,
-                    At::End,
-                    content,
-                    &TextLayout {
-                        origin: Origin::User,
-                        kind: TextLayoutKind::Paragraph,
-                        angle_degrees: None,
-                    },
-                )?;
-                link_dialogue_regions(
-                    edit,
-                    &PageRegions {
-                        bubbles: vec![DetectedRegion {
-                            entity: bubble,
-                            mask: &bubble_mask,
-                            area: 1,
-                        }],
-                        texts: vec![DetectedText {
-                            entity: region,
-                            mask: &text_mask,
-                            bounds: [0.0, 0.0, 1.0, 1.0],
-                            bubble: None,
-                            content,
-                            layer,
-                        }],
-                    },
-                    &generation,
-                )
-                .unwrap();
-                ids = Some((bubble, region, layer));
-                Ok(())
-            })
-            .unwrap();
-        let snapshot = session.commit(patch).await.unwrap().snapshot;
-        let (bubble, region, layer) = ids.unwrap();
-
-        assert_eq!(
-            snapshot
-                .relation_from::<FlowsIn>(layer)
-                .unwrap()
-                .unwrap()
-                .value()
-                .target,
-            bubble
-        );
-        assert!(snapshot.relation_from::<FitsTo>(layer).unwrap().is_none());
-        assert_eq!(
-            snapshot
-                .relations_from_as::<Inside>(region)
-                .next()
-                .unwrap()
-                .value()
-                .target,
-            bubble
-        );
-    }
-
-    #[test]
-    fn bubble_geometry_follows_the_instance_mask_polygon() {
-        let width = 9;
-        let height = 9;
-        let mut pixels = vec![0; width * height];
-        for y in 0..height {
-            for x in 0..width {
-                if x.abs_diff(4) + y.abs_diff(4) <= 4 {
-                    pixels[y * width + x] = u8::MAX;
-                }
-            }
-        }
-
-        let geometry = mask_geometry(&Mask {
-            x: 10,
-            y: 20,
-            width: width as u32,
-            height: height as u32,
-            pixels,
-        })
-        .unwrap();
-
-        assert!(geometry.points.len() >= 4);
-        assert!(
-            geometry
-                .points
-                .iter()
-                .all(|point| !(point.x == 10.0 && point.y == 20.0))
-        );
-        assert!(
-            geometry
-                .points
-                .iter()
-                .any(|point| point.x == 14.0 && point.y == 20.0)
-        );
-    }
-
     fn masked_text(
         local_width: f64,
         local_height: f64,
@@ -2276,10 +1805,9 @@ mod tests {
         (
             image,
             Detection {
-                label: "text".to_owned(),
+                kind: Kind::Text,
                 score: 1.0,
                 bbox: [0.0, 0.0, width as f32, height as f32],
-                area: pixels.iter().filter(|value| **value != 0).count() as u32,
                 mask: Mask {
                     x: 0,
                     y: 0,
@@ -2319,10 +1847,9 @@ mod tests {
         (
             image,
             Detection {
-                label: "text".to_owned(),
+                kind: Kind::Text,
                 score: 1.0,
                 bbox: [left as f32, top as f32, right as f32, bottom as f32],
-                area: pixels.iter().filter(|value| **value != 0).count() as u32,
                 mask: Mask {
                     x: 0,
                     y: 0,
@@ -2334,9 +1861,9 @@ mod tests {
         )
     }
 
-    fn detection_at(label: &str, bbox: [f32; 4]) -> Detection {
+    fn detection_at(kind: Kind, bbox: [f32; 4]) -> Detection {
         Detection {
-            label: label.to_owned(),
+            kind,
             score: 1.0,
             bbox,
             mask: Mask {
@@ -2344,28 +1871,25 @@ mod tests {
                 y: 0,
                 width: 0,
                 height: 0,
-                pixels: Vec::new().into(),
+                pixels: Vec::new(),
             },
-            area: 0,
         }
     }
 
     #[test]
     fn a_region_run_retries_only_where_it_lowers_the_floors() {
-        let defaults = HighresThresholdOverrides::default();
+        let defaults = ThresholdOverrides::default();
         let lowered = relaxed_options(defaults, 0.25).unwrap();
         assert_eq!(
             (lowered.text, lowered.onomatopoeia),
             (Some(0.25), Some(0.25))
         );
-        assert_eq!((lowered.bubble, lowered.panel), (None, None));
 
         // A floor the person already set below the step is kept, and a step that
         // would not lower anything is skipped.
-        let strict = HighresThresholdOverrides {
+        let strict = ThresholdOverrides {
             text: Some(0.1),
             onomatopoeia: Some(0.6),
-            ..defaults
         };
         let lowered = relaxed_options(strict, 0.25).unwrap();
         assert_eq!(
@@ -2384,7 +1908,7 @@ mod tests {
             height: 30.0,
         };
         let detection = region_detection(region, 100, 200).unwrap();
-        assert_eq!(detection.label, "text");
+        assert_eq!(detection.kind, Kind::Text);
         assert_eq!(detection.bbox, [90.0, 0.0, 100.0, 20.0]);
         assert_eq!(
             (
@@ -2397,7 +1921,6 @@ mod tests {
         );
         assert_eq!(detection.mask.pixels.len(), 200);
         assert!(detection.mask.pixels.iter().all(|pixel| *pixel == 255));
-        assert_eq!(detection.area, 200);
 
         let outside = crate::Bounds {
             x: 150.0,
@@ -2409,82 +1932,37 @@ mod tests {
     }
 
     #[test]
-    fn onomatopoeia_become_text_or_are_dropped() {
+    fn onomatopoeia_are_kept_or_dropped() {
         let found = || PageDetections {
             detections: vec![
-                detection_at("text", [0.0, 0.0, 10.0, 10.0]),
-                detection_at("onomatopoeia", [20.0, 0.0, 30.0, 10.0]),
+                detection_at(Kind::Text, [0.0, 0.0, 10.0, 10.0]),
+                detection_at(Kind::Onomatopoeia, [20.0, 0.0, 30.0, 10.0]),
             ],
-            bubbles: vec![None, None],
             image_width: 40,
             image_height: 10,
         };
-        for (keep, expected) in [(true, vec!["text", "text"]), (false, vec!["text"])] {
+        for (keep, expected) in [(true, 2), (false, 1)] {
             let mut output = found();
             apply_onomatopoeia(&mut output, keep);
-            let labels: Vec<_> = output.detections.iter().map(|d| d.label.as_str()).collect();
-            assert_eq!(labels, expected);
-            assert_eq!(output.bubbles.len(), expected.len());
+            assert_eq!(output.detections.len(), expected);
         }
     }
 
     #[test]
     fn lettering_is_only_found_where_it_touches_the_region() {
         let output = PageDetections {
-            detections: vec![
-                detection_at("bubble", [0.0, 0.0, 100.0, 100.0]),
-                detection_at("text", [300.0, 300.0, 320.0, 320.0]),
-            ],
-            bubbles: vec![None, None],
+            detections: vec![detection_at(Kind::Text, [300.0, 300.0, 320.0, 320.0])],
             image_width: 400,
             image_height: 400,
         };
-        let region = |x: f64| crate::Bounds {
+        let region = |x: f64, y: f64| crate::Bounds {
             x,
-            y: 0.0,
+            y,
             width: 50.0,
             height: 50.0,
         };
-        assert!(!has_lettering_in(&output, region(0.0)));
-        let around_text = crate::Bounds {
-            x: 290.0,
-            y: 290.0,
-            width: 50.0,
-            height: 50.0,
-        };
-        assert!(has_lettering_in(&output, around_text));
-    }
-
-    #[test]
-    fn cropping_to_a_region_keeps_bubble_links_and_does_not_index_past_the_kept_list() {
-        // Sixteen detections, with only the last three touching the region: the kept
-        // list is far shorter than the original indices that point into it.
-        let mut detections = (0..13)
-            .map(|index| {
-                detection_at(
-                    "text",
-                    [index as f32 * 10.0, 0.0, index as f32 * 10.0 + 5.0, 5.0],
-                )
-            })
-            .collect::<Vec<_>>();
-        detections.push(detection_at("bubble", [500.0, 500.0, 600.0, 600.0]));
-        detections.push(detection_at("text", [510.0, 510.0, 520.0, 520.0]));
-        detections.push(detection_at("text", [0.0, 700.0, 10.0, 710.0]));
-        let mut bubbles = vec![None; 16];
-        bubbles[14] = Some(0);
-        bubbles[15] = Some(0);
-        let region = crate::Bounds {
-            x: 490.0,
-            y: 490.0,
-            width: 200.0,
-            height: 200.0,
-        };
-
-        let (kept, bubbles) = crop_to_region(detections, bubbles, region);
-
-        assert_eq!(kept.len(), 2);
-        assert_eq!(kept[0].label, "bubble");
-        assert_eq!(bubbles, vec![None, Some(0)]);
+        assert!(!has_lettering_in(&output, region(0.0, 0.0)));
+        assert!(has_lettering_in(&output, region(290.0, 290.0)));
     }
 
     fn region_masked_text(fill: [u8; 3], background: [u8; 3]) -> (RgbImage, Detection) {
@@ -2508,10 +1986,9 @@ mod tests {
         (
             image,
             Detection {
-                label: "text".to_owned(),
+                kind: Kind::Text,
                 score: 1.0,
                 bbox: [left as f32, top as f32, right as f32, bottom as f32],
-                area: pixels.iter().filter(|value| **value != 0).count() as u32,
                 mask: Mask {
                     x: 0,
                     y: 0,
@@ -2560,10 +2037,9 @@ mod tests {
         (
             image,
             Detection {
-                label: "text".to_owned(),
+                kind: Kind::Text,
                 score: 1.0,
                 bbox: [left as f32, top as f32, right as f32, bottom as f32],
-                area: pixels.iter().filter(|value| **value != 0).count() as u32,
                 mask: Mask {
                     x: 0,
                     y: 0,
@@ -2590,16 +2066,11 @@ mod tests {
         let page = page.unwrap();
         let (image, detection) = outlined_text(3, [0, 0, 0], [255, 255, 255]);
         let inferred = infer_typography(&image, &detection);
-        let generation = generation(super::PRODUCER, super::HIGHRES_MODEL_ID).unwrap();
+        let generation = generation(super::PRODUCER, super::LAYOUT_MODEL_ID).unwrap();
         let mut layer = None;
         let patch = snapshot
             .patch(|edit| {
-                let output =
-                    write_region(edit, page, &detection, inferred, None, &generation).unwrap();
-                let RegionOutput::Text(text) = output else {
-                    panic!("expected a text region");
-                };
-                layer = Some(text.layer);
+                layer = Some(write_region(edit, page, &detection, inferred, &generation).unwrap());
                 Ok(())
             })
             .unwrap();
@@ -2615,115 +2086,15 @@ mod tests {
     }
 
     #[test]
-    fn text_mask_excludes_onomatopoeia() {
-        let detection = |label: &str, x: u32, value: u8| Detection {
-            label: label.to_owned(),
-            score: 1.0,
-            bbox: [x as f32, 0.0, x as f32 + 1.0, 1.0],
-            area: u32::from(value != 0),
-            mask: Mask {
-                x,
-                y: 0,
-                width: 1,
-                height: 1,
-                pixels: vec![value],
-            },
-        };
-        let detections = vec![
-            detection("bubble", 0, 0),
-            detection("onomatopoeia", 0, 255),
-            detection("text", 1, 255),
-            detection("onomatopoeia", 3, 255),
-        ];
-
-        let mask = mask_for(
-            &detections,
-            "text",
-            ImageSize {
-                width: 4,
-                height: 1,
-            },
-        );
-
-        assert_eq!(mask.as_raw(), &[0, 255, 0, 0]);
-    }
-
-    #[test]
-    fn bubble_membership_uses_detected_ink_instead_of_text_box_corners() {
-        let mask = |pixels| Mask {
-            x: 0,
-            y: 0,
-            width: 5,
-            height: 5,
-            pixels,
-        };
-        let bubble = mask(vec![
-            0, 0, 1, 0, 0, //
-            0, 1, 1, 1, 0, //
-            1, 1, 1, 1, 1, //
-            0, 1, 1, 1, 0, //
-            0, 0, 1, 0, 0,
-        ]);
-        let dialogue = mask(vec![
-            0, 0, 0, 0, 0, //
-            0, 0, 1, 0, 0, //
-            0, 1, 0, 1, 0, //
-            0, 0, 1, 0, 0, //
-            0, 0, 0, 0, 0,
-        ]);
-        let crossing = mask(vec![
-            0, 0, 0, 0, 0, //
-            0, 0, 0, 0, 0, //
-            0, 0, 0, 1, 1, //
-            0, 0, 0, 1, 1, //
-            0, 0, 0, 1, 1,
-        ]);
-
-        let bounds = [0.0, 0.0, 5.0, 5.0];
-        assert_eq!(mask_containment(&bubble, &dialogue, bounds), 1.0);
-        assert!(mask_containment(&bubble, &crossing, bounds) < DIALOGUE_MASK_CONTAINMENT_THRESHOLD);
-    }
-
-    #[test]
-    fn mask_containment_accepts_independent_local_extents() {
-        let valid = Mask {
-            x: 5,
-            y: 5,
-            width: 2,
-            height: 2,
-            pixels: vec![1; 4],
-        };
-        let malformed = Mask {
-            x: 5,
-            y: 5,
-            width: 2,
-            height: 2,
-            pixels: vec![1; 3],
-        };
-        let different_size = Mask {
-            x: 5,
-            y: 5,
-            width: 1,
-            height: 1,
-            pixels: vec![1],
-        };
-
-        let bounds = [5.0, 5.0, 7.0, 7.0];
-        assert_eq!(mask_containment(&valid, &malformed, bounds), 0.0);
-        assert_eq!(mask_containment(&valid, &different_size, bounds), 1.0);
-    }
-
-    #[test]
     fn local_mask_morphology_matches_the_full_page_operation() {
         let size = ImageSize {
             width: 64,
             height: 48,
         };
         let local = |x, y, width, height, pixels: Vec<u8>| Detection {
-            label: "text".to_owned(),
+            kind: Kind::Text,
             score: 1.0,
             bbox: [x as f32, y as f32, (x + width) as f32, (y + height) as f32],
-            area: pixels.iter().filter(|value| **value != 0).count() as u32,
             mask: Mask {
                 x,
                 y,
@@ -2739,10 +2110,10 @@ mod tests {
             local(52, 40, 4, 3, vec![255; 12]),
         ];
         let radius = 3;
-        let page = mask_for(&detections, "text", size);
+        let page = mask_for(&detections, size);
         let expected = close(&dilate(&page, Norm::L2, radius), Norm::L2, radius);
 
-        assert_eq!(closed_mask_for(&detections, "text", size, radius), expected);
+        assert_eq!(closed_mask_for(&detections, size, radius), expected);
     }
 
     #[test]
@@ -2767,10 +2138,9 @@ mod tests {
                     .map(|_| if next() % 3 == 0 { 0 } else { u8::MAX })
                     .collect::<Vec<_>>();
                 detections.push(Detection {
-                    label: "text".to_owned(),
+                    kind: Kind::Text,
                     score: 1.0,
                     bbox: [x as f32, y as f32, (x + width) as f32, (y + height) as f32],
-                    area: pixels.iter().filter(|pixel| **pixel != 0).count() as u32,
                     mask: Mask {
                         x,
                         y,
@@ -2781,10 +2151,10 @@ mod tests {
                 });
             }
             let radius = (case % 5 + 1) as u8;
-            let page = mask_for(&detections, "text", size);
+            let page = mask_for(&detections, size);
             let expected = close(&dilate(&page, Norm::L2, radius), Norm::L2, radius);
             assert_eq!(
-                closed_mask_for(&detections, "text", size, radius),
+                closed_mask_for(&detections, size, radius),
                 expected,
                 "case {case}, radius {radius}"
             );
@@ -2838,10 +2208,9 @@ mod tests {
             }
         }
         let detection = Detection {
-            label: "text".to_owned(),
+            kind: Kind::Text,
             score: 1.0,
             bbox: [0.0, 0.0, width as f32, height as f32],
-            area: pixels.iter().filter(|value| **value != 0).count() as u32,
             mask: Mask {
                 x: 0,
                 y: 0,

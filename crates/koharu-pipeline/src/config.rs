@@ -3,7 +3,7 @@ use koharu_translator::GenerationConfig;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use specta::Type;
 
-use crate::stages::KoharuLayoutHighresConfig;
+use crate::stages::KoharuLayout3Config;
 
 #[derive(Clone, Debug, PartialEq, Type)]
 pub struct PipelineConfig {
@@ -31,10 +31,10 @@ impl Default for PipelineFile {
     fn default() -> Self {
         Self {
             detection: ModelSelection {
-                model: "koharu-layout-highres".to_owned(),
+                model: "koharu-layout-3".to_owned(),
             },
             ocr: ModelSelection {
-                model: "hayai-ocr".to_owned(),
+                model: "manga-ocr-charspot".to_owned(),
             },
             translation: TranslationConfig::default(),
             inpainting: ModelSelection {
@@ -57,18 +57,18 @@ impl Serialize for PipelineConfig {
         S: Serializer,
     {
         let detection = match &self.detection {
-            DetectionModel::KoharuLayoutHighres(_) => "koharu-layout-highres",
+            DetectionModel::KoharuLayout3(_) => "koharu-layout-3",
         };
         let ocr = match &self.ocr {
-            OcrModel::HayaiOcr => "hayai-ocr",
+            OcrModel::CharSpot => "manga-ocr-charspot",
         };
         let inpainting = match &self.inpainting {
             InpaintingModel::LaMa {} => "lama",
         };
         let mut processor = self.processor.clone();
-        let DetectionModel::KoharuLayoutHighres(config) = &self.detection;
+        let DetectionModel::KoharuLayout3(config) = &self.detection;
         processor
-            .koharu_layout_highres
+            .koharu_layout_3
             .get_or_insert_with(|| config.clone());
         PipelineFile {
             detection: ModelSelection {
@@ -94,11 +94,8 @@ impl<'de> Deserialize<'de> for PipelineConfig {
     {
         let file = PipelineFile::deserialize(deserializer)?;
         let detection = match file.detection.model.as_str() {
-            "koharu-layout-highres" => DetectionModel::KoharuLayoutHighres(
-                file.processor
-                    .koharu_layout_highres
-                    .clone()
-                    .unwrap_or_default(),
+            "koharu-layout-3" => DetectionModel::KoharuLayout3(
+                file.processor.koharu_layout_3.clone().unwrap_or_default(),
             ),
             // A saved configuration may name a model this build no longer
             // ships; refusing to start over one leaves the application
@@ -108,14 +105,14 @@ impl<'de> Deserialize<'de> for PipelineConfig {
                     model = %model,
                     "unsupported detection model; using the default"
                 );
-                DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig::default())
+                DetectionModel::KoharuLayout3(KoharuLayout3Config::default())
             }
         };
         let ocr = match file.ocr.model.as_str() {
-            "hayai-ocr" => OcrModel::HayaiOcr,
+            "manga-ocr-charspot" => OcrModel::CharSpot,
             model => {
                 tracing::warn!(model = %model, "unsupported OCR model; using the default");
-                OcrModel::HayaiOcr
+                OcrModel::CharSpot
             }
         };
         let inpainting = match file.inpainting.model.as_str() {
@@ -141,8 +138,8 @@ impl<'de> Deserialize<'de> for PipelineConfig {
 impl Default for PipelineConfig {
     fn default() -> Self {
         Self {
-            detection: DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig::default()),
-            ocr: OcrModel::HayaiOcr,
+            detection: DetectionModel::KoharuLayout3(KoharuLayout3Config::default()),
+            ocr: OcrModel::CharSpot,
             translation: TranslationConfig::default(),
             inpainting: InpaintingModel::LaMa {},
             processor: ProcessorConfig::default(),
@@ -163,10 +160,10 @@ impl PipelineConfig {
     }
 
     pub fn detection(&self) -> Result<DetectionModel> {
-        let DetectionModel::KoharuLayoutHighres(config) = &self.detection;
-        Ok(DetectionModel::KoharuLayoutHighres(
+        let DetectionModel::KoharuLayout3(config) = &self.detection;
+        Ok(DetectionModel::KoharuLayout3(
             self.processor
-                .koharu_layout_highres
+                .koharu_layout_3
                 .clone()
                 .unwrap_or_else(|| config.clone()),
         ))
@@ -179,7 +176,7 @@ impl PipelineConfig {
     pub fn validate(&self) -> Result<()> {
         let _ = self.detection()?;
         let _ = self.inpainting()?;
-        if !matches!(self.ocr, OcrModel::HayaiOcr) {
+        if !matches!(self.ocr, OcrModel::CharSpot) {
             bail!("unsupported OCR model")
         }
         Ok(())
@@ -189,22 +186,22 @@ impl PipelineConfig {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default)]
 pub struct ProcessorConfig {
-    #[serde(rename = "koharu-layout-highres")]
-    pub koharu_layout_highres: Option<KoharuLayoutHighresConfig>,
+    #[serde(rename = "koharu-layout-3")]
+    pub koharu_layout_3: Option<KoharuLayout3Config>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(tag = "model")]
 pub enum DetectionModel {
-    #[serde(rename = "koharu-layout-highres")]
-    KoharuLayoutHighres(KoharuLayoutHighresConfig),
+    #[serde(rename = "koharu-layout-3")]
+    KoharuLayout3(KoharuLayout3Config),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(tag = "model")]
 pub enum OcrModel {
-    #[serde(rename = "hayai-ocr")]
-    HayaiOcr,
+    #[serde(rename = "manga-ocr-charspot")]
+    CharSpot,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
@@ -222,11 +219,8 @@ mod tests {
     fn defaults_select_one_processor_for_each_phase() {
         let config = PipelineConfig::default();
 
-        assert!(matches!(
-            config.detection,
-            DetectionModel::KoharuLayoutHighres(_)
-        ));
-        assert!(matches!(config.ocr, OcrModel::HayaiOcr));
+        assert!(matches!(config.detection, DetectionModel::KoharuLayout3(_)));
+        assert!(matches!(config.ocr, OcrModel::CharSpot));
         assert!(matches!(config.inpainting, InpaintingModel::LaMa {}));
     }
 
@@ -235,15 +229,15 @@ mod tests {
         let config: PipelineConfig = toml::from_str(
             r#"
                 [detection]
-                model = "koharu-layout-highres"
+                model = "koharu-layout-3"
 
                 [ocr]
-                model = "hayai-ocr"
+                model = "manga-ocr-charspot"
 
                 [inpainting]
                 model = "lama"
 
-                [processor."koharu-layout-highres"]
+                [processor."koharu-layout-3"]
                 text_threshold = 0.25
             "#,
         )
@@ -251,10 +245,10 @@ mod tests {
 
         assert!(matches!(
             config.detection(),
-            Ok(DetectionModel::KoharuLayoutHighres(config))
+            Ok(DetectionModel::KoharuLayout3(config))
                 if config.text_threshold == Some(0.25)
         ));
-        assert!(matches!(config.ocr, OcrModel::HayaiOcr));
+        assert!(matches!(config.ocr, OcrModel::CharSpot));
         assert!(matches!(config.inpainting(), Ok(InpaintingModel::LaMa {})));
     }
 
@@ -286,11 +280,8 @@ mod tests {
 
         // Models this build no longer ships fall back to the defaults
         // instead of refusing to start.
-        assert!(matches!(
-            config.detection,
-            DetectionModel::KoharuLayoutHighres(_)
-        ));
-        assert!(matches!(config.ocr, OcrModel::HayaiOcr));
+        assert!(matches!(config.detection, DetectionModel::KoharuLayout3(_)));
+        assert!(matches!(config.ocr, OcrModel::CharSpot));
         assert!(matches!(config.inpainting(), Ok(InpaintingModel::LaMa {})));
     }
 
@@ -299,9 +290,9 @@ mod tests {
         let config = toml::from_str::<PipelineConfig>(
             r#"
                 [detection]
-                model = "koharu-layout-highres"
+                model = "koharu-layout-3"
 
-                [processor."koharu-layout-highres"]
+                [processor."koharu-layout-3"]
                 text_threshold = 0.25
                 onomatopoeia_threshold = 0.35
                 onomatopoeia = true
@@ -312,7 +303,7 @@ mod tests {
 
         assert!(matches!(
             config.detection().unwrap(),
-            DetectionModel::KoharuLayoutHighres(config)
+            DetectionModel::KoharuLayout3(config)
                 if config.text_threshold == Some(0.25)
                     && config.onomatopoeia_threshold == Some(0.35)
                     && config.onomatopoeia
@@ -325,37 +316,37 @@ mod tests {
         let config = toml::from_str::<PipelineConfig>(
             r#"
                 [detection]
-                model = "koharu-layout-highres"
+                model = "koharu-layout-3"
 
-                [processor."koharu-layout-highres"]
+                [processor."koharu-layout-3"]
                 text_threshold = 0.6
             "#,
         )
         .unwrap();
 
-        let DetectionModel::KoharuLayoutHighres(profile) = config.detection().unwrap();
+        let DetectionModel::KoharuLayout3(profile) = config.detection().unwrap();
         assert_eq!(profile.text_threshold, Some(0.6));
     }
 
     #[test]
     fn serializes_model_profiles_under_processor() {
         let config = PipelineConfig {
-            detection: DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig {
+            detection: DetectionModel::KoharuLayout3(KoharuLayout3Config {
                 text_threshold: Some(0.25),
                 ..Default::default()
             }),
-            ocr: OcrModel::HayaiOcr,
+            ocr: OcrModel::CharSpot,
             translation: TranslationConfig::default(),
             inpainting: InpaintingModel::LaMa {},
             processor: ProcessorConfig::default(),
         };
         let document = toml::to_string(&config).unwrap();
-        assert!(document.contains("[detection]\nmodel = \"koharu-layout-highres\""));
-        assert!(document.contains("[processor.koharu-layout-highres]"));
+        assert!(document.contains("[detection]\nmodel = \"koharu-layout-3\""));
+        assert!(document.contains("[processor.koharu-layout-3]"));
         assert!(document.contains("[translation.model]"));
-        assert!(document.contains("model = \"hayai-ocr\""));
+        assert!(document.contains("model = \"manga-ocr-charspot\""));
 
         let restored = toml::from_str::<PipelineConfig>(&document).unwrap();
-        assert!(matches!(restored.ocr, OcrModel::HayaiOcr));
+        assert!(matches!(restored.ocr, OcrModel::CharSpot));
     }
 }

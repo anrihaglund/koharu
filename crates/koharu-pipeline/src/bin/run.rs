@@ -10,8 +10,8 @@ use anyhow::{Context as _, Result};
 use clap::{Parser, ValueEnum};
 use koharu_config::Config;
 use koharu_pipeline::{
-    Committer, DetectionModel, InpaintingModel, KoharuLayoutHighresConfig, OcrModel, Operation,
-    Pipeline, PipelineConfig, Progress, Request, Scope, StageOutput, TranslationConfig,
+    Committer, DetectionModel, InpaintingModel, KoharuLayout3Config, OcrModel, Operation, Pipeline,
+    PipelineConfig, Progress, Request, Scope, StageOutput, TranslationConfig,
 };
 use koharu_rasterizer::{RasterOptions, Rasterizer};
 use koharu_renderer::Renderer;
@@ -27,10 +27,10 @@ struct Arguments {
     #[arg(short, long, value_name = "OUTPUT")]
     output: PathBuf,
 
-    #[arg(long, value_enum, default_value = "koharu-layout-highres")]
+    #[arg(long, value_enum, default_value = "koharu-layout-3")]
     detection: DetectionChoice,
 
-    #[arg(long, value_enum, default_value = "hayai-ocr")]
+    #[arg(long, value_enum, default_value = "manga-ocr-charspot")]
     ocr: OcrChoice,
 
     #[arg(long, value_enum, default_value = "lama")]
@@ -58,14 +58,14 @@ impl Committer for SessionCommitter<'_> {
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum DetectionChoice {
-    #[value(name = "koharu-layout-highres")]
-    KoharuLayoutHighres,
+    #[value(name = "koharu-layout-3")]
+    KoharuLayout3,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum OcrChoice {
-    #[value(name = "hayai-ocr")]
-    HayaiOcr,
+    #[value(name = "manga-ocr-charspot")]
+    CharSpot,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -78,12 +78,12 @@ impl Arguments {
     fn pipeline_config(&self) -> PipelineConfig {
         PipelineConfig {
             detection: match self.detection {
-                DetectionChoice::KoharuLayoutHighres => {
-                    DetectionModel::KoharuLayoutHighres(KoharuLayoutHighresConfig::default())
+                DetectionChoice::KoharuLayout3 => {
+                    DetectionModel::KoharuLayout3(KoharuLayout3Config::default())
                 }
             },
             ocr: match self.ocr {
-                OcrChoice::HayaiOcr => OcrModel::HayaiOcr,
+                OcrChoice::CharSpot => OcrModel::CharSpot,
             },
             translation: TranslationConfig {
                 model: ModelSelection {
@@ -238,18 +238,18 @@ mod tests {
             "--output",
             "output.png",
             "--ocr",
-            "hayai-ocr",
+            "manga-ocr-charspot",
             "--detection",
-            "koharu-layout-highres",
+            "koharu-layout-3",
         ])
         .unwrap();
         assert!(matches!(
             arguments.pipeline_config().ocr,
-            OcrModel::HayaiOcr
+            OcrModel::CharSpot
         ));
         assert!(matches!(
             arguments.pipeline_config().detection,
-            DetectionModel::KoharuLayoutHighres(_)
+            DetectionModel::KoharuLayout3(_)
         ));
     }
 }

@@ -11,20 +11,20 @@ export type ModelStage = Exclude<Stage, 'translation'>
 export type ModelName = PipelineModel['model']
 
 export const modelOptions = {
-  detection: ['koharu-layout-highres'],
-  ocr: ['hayai-ocr'],
+  detection: ['koharu-layout-3'],
+  ocr: ['manga-ocr-charspot'],
   inpainting: ['lama'],
 } satisfies Record<ModelStage, ModelName[]>
 
 export const modelNames: Record<ModelName, string> = {
-  'koharu-layout-highres': 'Koharu Layout HighRes',
-  'hayai-ocr': 'Hayai OCR',
+  'koharu-layout-3': 'Koharu Layout 3',
+  'manga-ocr-charspot': 'Manga OCR CharSpot',
   lama: 'LaMa',
 }
 
 export function defaultModel(model: ModelName): PipelineModel {
   switch (model) {
-    case 'koharu-layout-highres':
+    case 'koharu-layout-3':
       return {
         model,
         onomatopoeia: false,
@@ -32,7 +32,7 @@ export function defaultModel(model: ModelName): PipelineModel {
         text_threshold: null,
         onomatopoeia_threshold: null,
       }
-    case 'hayai-ocr':
+    case 'manga-ocr-charspot':
     case 'lama':
       return { model }
   }
@@ -60,15 +60,15 @@ export function replaceStage(
         detection: model as DetectionModel,
         processor: {
           ...config.processor,
-          'koharu-layout-highres':
-            model.model === 'koharu-layout-highres'
+          'koharu-layout-3':
+            model.model === 'koharu-layout-3'
               ? {
                   onomatopoeia: model.onomatopoeia ?? false,
                   dilation: model.dilation ?? null,
                   text_threshold: model.text_threshold ?? null,
                   onomatopoeia_threshold: model.onomatopoeia_threshold ?? null,
                 }
-              : (config.processor?.['koharu-layout-highres'] ?? null),
+              : (config.processor?.['koharu-layout-3'] ?? null),
         },
       }
     case 'ocr':

@@ -164,8 +164,8 @@ pub(crate) async fn save_preferences(
 }
 
 fn remember_pipeline_profiles(config: &mut PipelineConfig) {
-    let koharu_pipeline::DetectionModel::KoharuLayoutHighres(settings) = &config.detection;
-    config.processor.koharu_layout_highres = Some(settings.clone());
+    let koharu_pipeline::DetectionModel::KoharuLayout3(settings) = &config.detection;
+    config.processor.koharu_layout_3 = Some(settings.clone());
 }
 
 #[tauri::command]

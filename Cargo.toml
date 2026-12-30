@@ -67,8 +67,6 @@ fs-err = { version = "3.3.3", features = ["tokio"] }
 blake3 = "1.8.9"
 dunce = "1.0.5"
 rayon = "1.12.0"
-# 1.0 dropped `onig` and `esaxx_fast`; `regex` (fancy-regex) covers the regex pre-tokenizers
-tokenizers = { version = "1.0.0", features = ["regex"] }
 strum = { version = "0.28.0", features = ["derive"] }
 sysinfo = { version = "0.40.5", features = ["system"] }
 rars = "0.13.6"

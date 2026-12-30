@@ -4,17 +4,17 @@ description: 'The processors for detection, OCR, and artwork reconstruction.'
 icon: 'eye'
 ---
 
-Open **Settings → Pipeline** to see the model for each stage. This build ships one model per stage: Koharu Layout HighRes for detection, Hayai OCR for OCR, and LaMa for inpainting. Models own their preprocessing and options; the [workflow](/en/guides/processing) stays the same.
+Open **Settings → Pipeline** to see the model for each stage. This build ships one model per stage: Koharu Layout 3 for detection, Manga OCR CharSpot for OCR, and LaMa-Halo for inpainting. Models own their preprocessing and options; the [workflow](/en/guides/processing) stays the same.
 
 ## Detection
 
-**Koharu Layout HighRes**, an RF-DETR Seg 2XL model, detects text, sound effects, speech bubbles, and panels, and produces segmentation data for later stages.
+**Koharu Layout 3** (release candidate) finds dialogue and hand-drawn sound effects and masks their ink. It does not detect speech bubbles or panels, so a translation is fitted to the box around the original lettering; widen the box when it sets too small.
 
 **Onomatopoeia** (off by default) gives sound effects text blocks, so they are read, translated, and cleaned like dialogue. A region you draw takes them either way. **Mask dilation** grows the text mask by that many pixels before cleaning. The text and onomatopoeia thresholds control how much evidence each class needs. Lower thresholds retain more uncertain regions and may increase false positives. Compare several representative pages before changing thresholds. Detection skips a page that already has text regions, so delete them to detect the page again with new thresholds.
 
 ## OCR
 
-**Hayai OCR** reads Chinese, Korean, Japanese, and English manga text from detected regions.
+**Manga OCR CharSpot** reads Japanese manga text, vertical or horizontal, from detected regions.
 
 <Note>
   OCR reads detected text regions. Check detection first when text is missing: changing the
@@ -24,7 +24,7 @@ Open **Settings → Pipeline** to see the model for each stage. This build ships
 
 ## Inpainting
 
-**LaMa** reconstructs the artwork beneath removed lettering. Paint a precise mask rather than a large one; see [cleanup](/en/guides/cleanup).
+**LaMa-Halo** reconstructs the artwork beneath removed lettering, and also repaints the faint halo it finds around the mask. Paint a precise mask rather than a large one; see [cleanup](/en/guides/cleanup).
 
 ## Loading and first runs
 

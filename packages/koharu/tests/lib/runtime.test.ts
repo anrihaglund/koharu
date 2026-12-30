@@ -26,8 +26,8 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 const preferences: Preferences = {
   pipeline: {
-    detection: { model: 'koharu-layout-highres' },
-    ocr: { model: 'hayai-ocr' },
+    detection: { model: 'koharu-layout-3' },
+    ocr: { model: 'manga-ocr-charspot' },
     translation: {
       model: {
         provider: 'openai-compatible',

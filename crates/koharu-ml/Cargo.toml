@@ -22,7 +22,6 @@ safetensors = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
-tokenizers = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
@@ -34,5 +33,5 @@ name = "lama"
 harness = false
 
 [[bench]]
-name = "hayai_ocr"
+name = "charspot"
 harness = false

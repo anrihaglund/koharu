@@ -257,7 +257,7 @@
       "processing": "Processing",
       "stages": {
         "detection": {
-          "description": "Find text, speech bubbles, and panels.",
+          "description": "Find dialogue and sound effects, and mask their ink.",
           "title": "Detector"
         },
         "inpainting": {

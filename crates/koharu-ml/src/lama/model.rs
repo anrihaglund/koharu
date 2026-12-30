@@ -1,4 +1,4 @@
-//! Inference-only port of LaMa's FFC generator.
+//! Inference-only port of LaMa's FFC generator, behind LaMa-Halo's detector.
 //!
 //! Original implementation:
 //! https://github.com/advimman/lama/blob/786f5936b27fb3dacd2b1ad799e4de968ea697e7/saicinpainting/training/modules/ffc.py#L49-L369
@@ -9,11 +9,15 @@ use crate::nn::{self, Module, ModuleT};
 use anyhow::Result;
 use koharu_torch::{Cuda, Device, Kind, Tensor};
 
-use super::config::FFCResNetGeneratorConfig;
+use super::{
+    config::FFCResNetGeneratorConfig,
+    halo::{HaloDetector, lock_monochrome},
+};
 
 #[derive(Debug)]
 pub(super) struct Model {
     vs: nn::VarStore,
+    halo: HaloDetector,
     generator: FFCResNetGenerator,
 }
 
@@ -24,8 +28,14 @@ impl Model {
         kind: Kind,
     ) -> Result<Self> {
         let vs = nn::VarStore::new(device, kind);
-        let generator = FFCResNetGenerator::new(&vs.root(), config)?;
-        Ok(Self { vs, generator })
+        // The detector runs in FP32 whatever the generator's precision.
+        let halo = HaloDetector::new(&(vs.root().with_kind(Kind::Float) / "halo_net"))?;
+        let generator = FFCResNetGenerator::new(&(&vs.root() / "backbone"), config)?;
+        Ok(Self {
+            vs,
+            halo,
+            generator,
+        })
     }
 
     pub(super) fn load(&mut self, path: impl AsRef<Path>) -> Result<()> {
@@ -33,14 +43,27 @@ impl Model {
         Ok(())
     }
 
-    pub(super) fn forward(&self, image: &Tensor, mask: &Tensor) -> koharu_torch::Result<Tensor> {
-        let image = image.to_kind(self.vs.kind())?;
-        let mask = mask.to_kind(self.vs.kind())?;
-        let inverse_mask = mask.ones_like(None, None)?.sub_tensor(&mask, 1)?;
-        let masked_image = image.mul_tensor(&inverse_mask)?;
-        let input = Tensor::cat(&[masked_image, mask.alias()?], 1)?;
-        let predicted = self.generator.forward(&input)?;
-        (predicted.mul_tensor(&mask)?).add_tensor(&inverse_mask.mul_tensor(&image)?, 1)
+    /// Inpaints an FP32 image in `0..=1` whose sides are multiples of 8, with
+    /// the inputs [`HaloDetector::forward`] takes. Returns the image and the
+    /// binary mask of the pixels it changed: `mask` and the halo around it.
+    pub(super) fn forward(
+        &self,
+        image: &Tensor,
+        mask: &Tensor,
+        distance: &Tensor,
+        ring: &Tensor,
+    ) -> koharu_torch::Result<(Tensor, Tensor)> {
+        let probability = self.halo.forward(image, mask, distance, ring)?;
+        let generator_mask = HaloDetector::generator_mask(&probability, mask, ring)?;
+        let painted = HaloDetector::composite_mask(&probability, mask)?;
+        let visible = image.mul_tensor(&generator_mask.neg()?.add_scalar(1.0, 1)?)?;
+        let input = Tensor::cat(&[visible, generator_mask], 1)?.to_kind(self.vs.kind())?;
+        let generated = self.generator.forward(&input)?.to_kind(Kind::Float)?;
+        let generated = lock_monochrome(generated, image, mask)?;
+        let output = generated
+            .mul_tensor(&painted)?
+            .add_tensor(&image.mul_tensor(&painted.neg()?.add_scalar(1.0, 1)?)?, 1)?;
+        Ok((output, painted))
     }
 }
 

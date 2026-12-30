@@ -6,11 +6,15 @@
 
 use anyhow::{Context, Result, anyhow, ensure};
 use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer};
-use image::{DynamicImage, GrayImage, RgbImage};
+use image::{DynamicImage, GrayImage, Luma, RgbImage};
 use imageproc::contours::{BorderType, find_contours_with_threshold};
+use imageproc::distance_transform::{
+    Norm, distance_transform, euclidean_squared_distance_transform,
+};
 use koharu_torch::{Device, Kind, MemoryFormat, Scalar, Tensor};
 
 use super::{
+    HALO_RADIUS, Inpainted,
     config::{HDStrategy, InpaintRequest},
     model::Model,
 };
@@ -31,7 +35,7 @@ impl InpaintModel {
         image: &DynamicImage,
         mask: &GrayImage,
         config: &InpaintRequest,
-    ) -> Result<RgbImage> {
+    ) -> Result<Inpainted> {
         let image = image.to_rgb8();
         ensure!(
             image.dimensions() == mask.dimensions(),
@@ -64,17 +68,24 @@ impl InpaintModel {
                     let crop_mask =
                         image::imageops::crop_imm(mask, left, top, right - left, bottom - top)
                             .to_image();
-                    crop_results.push((
-                        self.pad_forward(model, &crop_image, &crop_mask, config)?,
-                        crop_box,
-                    ));
+                    crop_results
+                        .push((self.pad_forward(model, &crop_image, &crop_mask)?, crop_box));
                 }
 
+                let mut painted = GrayImage::new(image.width(), image.height());
                 let mut result = image;
-                for (crop_result, [left, top, _, _]) in crop_results {
-                    image::imageops::replace(&mut result, &crop_result, left.into(), top.into());
+                for (crop, [left, top, _, _]) in crop_results {
+                    for (x, y, pixel) in crop.painted.enumerate_pixels() {
+                        if pixel[0] != 0 {
+                            result.put_pixel(left + x, top + y, *crop.image.get_pixel(x, y));
+                            painted.put_pixel(left + x, top + y, *pixel);
+                        }
+                    }
                 }
-                Ok(result)
+                Ok(Inpainted {
+                    image: result,
+                    painted,
+                })
             }
             HDStrategy::Resize
                 if image.width().max(image.height()) > config.hd_strategy_resize_limit =>
@@ -86,29 +97,27 @@ impl InpaintModel {
                 );
                 let resized_image = resize_rgb(&image, width, height)?;
                 let resized_mask = resize_gray(mask, width, height)?;
-                let resized_result =
-                    self.pad_forward(model, &resized_image, &resized_mask, config)?;
-                let mut result = resize_rgb(&resized_result, image.width(), image.height())?;
-                for (index, value) in mask.as_raw().iter().enumerate() {
-                    if *value < 127 {
-                        let offset = index * 3;
-                        result.as_flat_samples_mut().samples[offset..offset + 3]
-                            .copy_from_slice(&image.as_raw()[offset..offset + 3]);
+                let resized = self.pad_forward(model, &resized_image, &resized_mask)?;
+                let mut result = resize_rgb(&resized.image, image.width(), image.height())?;
+                let mut painted = resize_gray(&resized.painted, image.width(), image.height())?;
+                for ((x, y, painted), mask) in painted.enumerate_pixels_mut().zip(mask.pixels()) {
+                    if painted[0] >= 127 || mask[0] >= 127 {
+                        *painted = Luma([u8::MAX]);
+                    } else {
+                        *painted = Luma([0]);
+                        result.put_pixel(x, y, *image.get_pixel(x, y));
                     }
                 }
-                Ok(result)
+                Ok(Inpainted {
+                    image: result,
+                    painted,
+                })
             }
-            _ => self.pad_forward(model, &image, mask, config),
+            _ => self.pad_forward(model, &image, mask),
         }
     }
 
-    fn pad_forward(
-        &self,
-        model: &Model,
-        image: &RgbImage,
-        mask: &GrayImage,
-        config: &InpaintRequest,
-    ) -> Result<RgbImage> {
+    fn pad_forward(&self, model: &Model, image: &RgbImage, mask: &GrayImage) -> Result<Inpainted> {
         let width = image.width();
         let height = image.height();
         let image_tensor = Tensor::from_slice(image.as_raw())?
@@ -117,38 +126,96 @@ impl InpaintModel {
             .permute([2, 0, 1])?
             .unsqueeze(0)?
             .contiguous(MemoryFormat::Contiguous)?;
-        let mask_tensor = Tensor::from_slice(mask.as_raw())?
-            .view([i64::from(height), i64::from(width)])?
-            .to(self.device)?
-            .unsqueeze(0)?
-            .unsqueeze(0)?
-            .contiguous(MemoryFormat::Contiguous)?;
         let model_image =
             pad_img_to_modulo(image_tensor.to_kind(Kind::Float)?.div_scalar(255.0)?, 8)?;
-        let model_mask = pad_img_to_modulo(mask_tensor.gt_scalar(0.0)?.to_kind(Kind::Float)?, 8)?;
-        let output = model
-            .forward(&model_image, &model_mask)?
-            .narrow(2, 0, i64::from(height))?
-            .narrow(3, 0, i64::from(width))?
+        let halo = HaloInputs::new(mask, 8);
+        let shape = [1, 1, i64::from(halo.height), i64::from(halo.width)];
+        let tensor = |values: &[f32]| -> Result<Tensor> {
+            Ok(Tensor::from_slice(values)?.view(shape)?.to(self.device)?)
+        };
+        let (output, painted) = model.forward(
+            &model_image,
+            &tensor(&halo.mask)?,
+            &tensor(&halo.distance)?,
+            &tensor(&halo.ring)?,
+        )?;
+        let crop = |tensor: Tensor| -> Result<Tensor> {
+            Ok(tensor
+                .narrow(2, 0, i64::from(height))?
+                .narrow(3, 0, i64::from(width))?)
+        };
+        let output = crop(output)?
             .clamp(Some(Scalar::from(0.0)), Some(Scalar::from(1.0)))?
             .mul_scalar(255.0)?;
-        let output = output.to_kind(Kind::Uint8)?;
-        let output = if config.sd_keep_unmasked_area {
-            let alpha = mask_tensor.to_kind(Kind::Float)?.div_scalar(255.0)?;
-            output
-                .to_kind(Kind::Float)?
-                .mul_tensor(&alpha)?
-                .add_tensor(
-                    &image_tensor
-                        .to_kind(Kind::Float)?
-                        .mul_tensor(&alpha.ones_like(None, None)?.sub_tensor(&alpha, 1)?)?,
-                    1,
-                )?
-                .to_kind(Kind::Uint8)?
-        } else {
-            output
-        };
-        post_process(&output, width, height)
+        let painted = crop(painted)?;
+        // Unpainted pixels come from the bytes, as `x / 255 * 255` may round down.
+        let output = output
+            .mul_tensor(&painted)?
+            .add_tensor(
+                &image_tensor
+                    .to_kind(Kind::Float)?
+                    .mul_tensor(&painted.neg()?.add_scalar(1.0, 1)?)?,
+                1,
+            )?
+            .to_kind(Kind::Uint8)?;
+        Ok(Inpainted {
+            image: post_process(&output, width, height)?,
+            painted: GrayImage::from_raw(
+                width,
+                height,
+                to_bytes(&painted.mul_scalar(255.0)?.to_kind(Kind::Uint8)?)?,
+            )
+            .context("failed to convert the LaMa painted mask")?,
+        })
+    }
+}
+
+/// What the halo detector reads of a mask, padded on every side the image is.
+struct HaloInputs {
+    width: u32,
+    height: u32,
+    /// Binary.
+    mask: Vec<f32>,
+    /// `(d(mask) - d(!mask)) / 64` in `-1..=1`, where `d` is each pixel's
+    /// Euclidean distance to the nearest pixel outside the set.
+    distance: Vec<f32>,
+    /// The unmasked pixels within [`HALO_RADIUS`] of the mask.
+    ring: Vec<f32>,
+}
+
+impl HaloInputs {
+    fn new(mask: &GrayImage, modulo: u32) -> Self {
+        let width = ceil_modulo(mask.width(), modulo);
+        let height = ceil_modulo(mask.height(), modulo);
+        let inside = GrayImage::from_fn(width, height, |x, y| {
+            let x = symmetric_index(x, mask.width());
+            let y = symmetric_index(y, mask.height());
+            Luma([u8::from(mask.get_pixel(x, y)[0] > 0)])
+        });
+        let outside = GrayImage::from_fn(width, height, |x, y| {
+            Luma([u8::from(inside.get_pixel(x, y)[0] == 0)])
+        });
+        // Each transform measures to the nearest non-zero pixel.
+        let to_outside = euclidean_squared_distance_transform(&outside);
+        let to_inside = euclidean_squared_distance_transform(&inside);
+        let distance = to_outside
+            .pixels()
+            .zip(to_inside.pixels())
+            .map(|(outside, inside)| {
+                (((outside[0].sqrt() - inside[0].sqrt()) / 64.0) as f32).clamp(-1.0, 1.0)
+            })
+            .collect();
+        let ring = distance_transform(&inside, Norm::L1)
+            .pixels()
+            .map(|pixel| f32::from(u8::from((1..=HALO_RADIUS).contains(&pixel[0]))))
+            .collect();
+        Self {
+            width,
+            height,
+            mask: inside.pixels().map(|pixel| f32::from(pixel[0])).collect(),
+            distance,
+            ring,
+        }
     }
 }
 
@@ -291,14 +358,19 @@ fn crop_box(
 }
 
 fn post_process(tensor: &Tensor, width: u32, height: u32) -> Result<RgbImage> {
+    RgbImage::from_raw(width, height, to_bytes(tensor)?)
+        .context("failed to convert LaMa tensor to RGB image")
+}
+
+/// The bytes of a `[1, C, H, W]` tensor, channels interleaved.
+fn to_bytes(tensor: &Tensor) -> Result<Vec<u8>> {
     let tensor = tensor
         .squeeze_dim(0)?
         .permute([1, 2, 0])?
         .contiguous(MemoryFormat::Contiguous)?
         .to(Device::Cpu)?
         .view([-1])?;
-    let rgb = Vec::<u8>::try_from(&tensor)?;
-    RgbImage::from_raw(width, height, rgb).context("failed to convert LaMa tensor to RGB image")
+    Ok(Vec::<u8>::try_from(&tensor)?)
 }
 
 fn pad_img_to_modulo(tensor: Tensor, modulo: u32) -> Result<Tensor> {
@@ -345,5 +417,27 @@ fn symmetric_index(index: u32, length: u32) -> u32 {
         index
     } else {
         length * 2 - index - 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn halo_inputs_measure_from_the_padded_mask() {
+        let mut mask = GrayImage::new(30, 24);
+        mask.put_pixel(10, 8, Luma([u8::MAX]));
+        let halo = HaloInputs::new(&mask, 8);
+        assert_eq!((halo.width, halo.height), (32, 24));
+        let at = |x: u32, y: u32| (y * halo.width + x) as usize;
+
+        assert_eq!(halo.mask[at(10, 8)], 1.0);
+        assert_eq!(halo.distance[at(10, 8)], 1.0 / 64.0);
+        assert_eq!(halo.distance[at(13, 12)], -5.0 / 64.0);
+        assert_eq!(halo.ring[at(10, 8)], 0.0);
+        assert_eq!(halo.ring[at(16, 8)], 1.0);
+        assert_eq!(halo.ring[at(17, 8)], 0.0);
+        assert_eq!(halo.ring[at(14, 11)], 0.0);
     }
 }

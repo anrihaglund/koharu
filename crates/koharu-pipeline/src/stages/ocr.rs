@@ -5,7 +5,7 @@ use crate::{ModelCell, OcrModel, scope::geometry_extents};
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use async_trait::async_trait;
 use image::{DynamicImage, GrayImage, RgbImage};
-use koharu_ml::hayai_ocr::HayaiOcr;
+use koharu_ml::charspot::CharSpot;
 use koharu_scene::{
     Authored, EntityId, Geometry, LanguageTag, OcrAnalysis, Origin, RecognizedFrom, Region,
     RegionSpec, SourceText, TextDirection, TextRegion,
@@ -32,7 +32,7 @@ impl Processor {
 #[async_trait]
 impl StageProcessor for Processor {
     fn model(&self) -> &'static str {
-        "hayai-ocr"
+        "manga-ocr-charspot"
     }
 
     fn unload(&self) -> bool {
@@ -59,19 +59,19 @@ impl StageProcessor for Processor {
     }
 }
 
-struct Model(Arc<Mutex<HayaiOcr>>, koharu_ml::Device);
+struct Model(Arc<Mutex<CharSpot>>, koharu_ml::Device);
 
 impl Model {
     async fn load(device: koharu_ml::Device, config: &OcrModel) -> Result<Self> {
-        let OcrModel::HayaiOcr = config;
+        let OcrModel::CharSpot = config;
         Ok(Self(
-            Arc::new(Mutex::new(HayaiOcr::load(device.clone()).await?)),
+            Arc::new(Mutex::new(CharSpot::load(device.clone()).await?)),
             device,
         ))
     }
 
     async fn run(&self, input: StageInput) -> Result<koharu_scene::Patch> {
-        let model_name = "hayai-ocr";
+        let model_name = "manga-ocr-charspot";
         let page = input.page;
         let mut targets = Vec::new();
         let source = input
@@ -202,28 +202,8 @@ async fn infer_text<M: Send + 'static>(
         let model = model
             .lock()
             .map_err(|_| anyhow!("OCR model lock is poisoned"))?;
-        read_in_batches(targets, |images| inference(&model, images))
-    })
-    .await
-}
-
-/// How many crops the model reads together.
-const OCR_BATCH: usize = 8;
-
-/// Reads the crops in batches. A batch is padded to its largest crop, so crops of
-/// similar size go together.
-fn read_in_batches(
-    mut targets: Vec<OcrTarget>,
-    inference: impl Fn(&[DynamicImage]) -> Result<Vec<String>>,
-) -> Result<Vec<OcrResult>> {
-    targets
-        .sort_by_key(|target| u64::from(target.image.width()) * u64::from(target.image.height()));
-    let mut results = Vec::with_capacity(targets.len());
-    let mut targets = targets.into_iter().peekable();
-    while targets.peek().is_some() {
-        let (images, batch): (Vec<_>, Vec<_>) = targets
-            .by_ref()
-            .take(OCR_BATCH)
+        let (images, targets): (Vec<_>, Vec<_>) = targets
+            .into_iter()
             .map(|target| {
                 (
                     target.image,
@@ -236,24 +216,26 @@ fn read_in_batches(
                 )
             })
             .unzip();
-        let texts = inference(&images)?;
+        let texts = inference(&model, &images)?;
         ensure!(
             texts.len() == images.len(),
             "OCR returned {} texts for {} crops",
             texts.len(),
             images.len()
         );
-        results.extend(batch.into_iter().zip(texts).map(
-            |((content, region, geometry, previous), text)| OcrResult {
+        Ok(targets
+            .into_iter()
+            .zip(texts)
+            .map(|((content, region, geometry, previous), text)| OcrResult {
                 content,
                 region,
                 geometry,
                 previous,
                 text: normalize_ocr_text(text),
-            },
-        ));
-    }
-    Ok(results)
+            })
+            .collect())
+    })
+    .await
 }
 
 // Manga OCR can emit replacement-box glyphs for an isolated Japanese ellipsis.
@@ -335,49 +317,8 @@ fn crop(source: &DynamicImage, geometry: &Geometry) -> Result<(DynamicImage, u32
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-
-    use super::{OCR_BATCH, OcrTarget, keep_visible, normalize_ocr_text, read_in_batches};
+    use super::{keep_visible, normalize_ocr_text};
     use image::{DynamicImage, GrayImage, Luma, Rgb, RgbImage};
-    use koharu_scene::{EntityId, Geometry, Origin};
-
-    #[test]
-    fn every_crop_is_read_once_beside_crops_of_its_size() {
-        let targets = (1..=20u32)
-            .map(|index| OcrTarget {
-                content: EntityId::new(),
-                region: EntityId::new(),
-                geometry: Geometry {
-                    origin: Origin::User,
-                    points: Vec::new(),
-                },
-                previous: None,
-                // Widths out of order, so the batches have to be sorted.
-                image: DynamicImage::new_rgb8(1 + index * 7 % 20, 1),
-            })
-            .collect::<Vec<_>>();
-        let widths = targets
-            .iter()
-            .map(|target| (target.content, target.image.width()))
-            .collect::<std::collections::HashMap<_, _>>();
-        let batches = RefCell::new(Vec::new());
-        let results = read_in_batches(targets, |images| {
-            batches.borrow_mut().push(images.len());
-            Ok(images
-                .iter()
-                .map(|image| image.width().to_string())
-                .collect())
-        })
-        .unwrap();
-        assert_eq!(*batches.borrow(), [OCR_BATCH, OCR_BATCH, 4]);
-        assert_eq!(results.len(), 20);
-        let mut previous = 0;
-        for result in results {
-            assert_eq!(result.text, widths[&result.content].to_string());
-            assert!(widths[&result.content] >= previous);
-            previous = widths[&result.content];
-        }
-    }
 
     #[test]
     fn only_the_visible_area_survives_and_the_rest_takes_the_nearby_background() {

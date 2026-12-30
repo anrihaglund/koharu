@@ -131,8 +131,8 @@ const artworkLayer: Layer = {
 
 const preferences: Preferences = {
   pipeline: {
-    detection: { model: 'koharu-layout-highres' },
-    ocr: { model: 'hayai-ocr' },
+    detection: { model: 'koharu-layout-3' },
+    ocr: { model: 'manga-ocr-charspot' },
     translation: {
       model: {
         provider: 'openai-compatible',
@@ -1524,7 +1524,7 @@ describe('greenfield editor', () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({
           processor: expect.objectContaining({
-            'koharu-layout-highres': expect.objectContaining({ text_threshold: 0.42 }),
+            'koharu-layout-3': expect.objectContaining({ text_threshold: 0.42 }),
           }),
         }),
         preferences.providers,
@@ -1750,7 +1750,7 @@ describe('greenfield editor', () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({
           processor: expect.objectContaining({
-            'koharu-layout-highres': expect.objectContaining({ text_threshold: 1 }),
+            'koharu-layout-3': expect.objectContaining({ text_threshold: 1 }),
           }),
         }),
         preferences.providers,
@@ -1770,7 +1770,6 @@ describe('greenfield editor', () => {
     for (const name of ['Text threshold', 'Onomatopoeia threshold', 'Pixels']) {
       expect(screen.getByRole('spinbutton', { name })).toBeVisible()
     }
-    expect(screen.queryByRole('spinbutton', { name: 'Bubble threshold' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('switch', { name: 'Onomatopoeia' }))
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Pixels' }), {
       target: { value: '4' },
@@ -1779,7 +1778,7 @@ describe('greenfield editor', () => {
       expect(save).toHaveBeenLastCalledWith(
         expect.objectContaining({
           processor: expect.objectContaining({
-            'koharu-layout-highres': expect.objectContaining({ onomatopoeia: true, dilation: 4 }),
+            'koharu-layout-3': expect.objectContaining({ onomatopoeia: true, dilation: 4 }),
           }),
         }),
         preferences.providers,
@@ -1998,7 +1997,7 @@ describe('greenfield editor', () => {
           total: 4,
           page: 'page',
           stage: 'ocr',
-          model: 'hayai-ocr',
+          model: 'manga-ocr-charspot',
           error: null,
         },
       },
@@ -2019,7 +2018,7 @@ describe('greenfield editor', () => {
     expect(screen.getByText('25%')).toBeInTheDocument()
     // Separate elements, so a long label truncates without taking the model.
     expect(screen.getByText('Page 1: cover.png')).toBeInTheDocument()
-    expect(screen.getByText('hayai-ocr')).toBeInTheDocument()
+    expect(screen.getByText('manga-ocr-charspot')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(stop).toHaveBeenCalledWith('job'))
   })

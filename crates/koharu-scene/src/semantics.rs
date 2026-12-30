@@ -20,11 +20,6 @@ impl RegionSpec for BubbleRegion {
     const KIND: &'static str = "dev.koharu.region.bubble";
 }
 
-pub struct PanelRegion;
-impl RegionSpec for PanelRegion {
-    const KIND: &'static str = "dev.koharu.region.panel";
-}
-
 pub trait RelationSpec {
     const KIND: &'static str;
 

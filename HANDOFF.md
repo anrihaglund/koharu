@@ -16,7 +16,7 @@ Rust crates (`crates/`):
 - `koharu` (Tauri shell), `koharu-app` (commands, preferences, shortcuts, lifecycle), `koharu-desktop` (page frames for the webview, transform commits, the rasterizer shared by export and previews).
 - `koharu-scene` (project model, re-exports `Session`): pages with at most one managed Text group (created on demand, deletable, so use `PageRef::text_group() -> Option`), a Cleanup layer, `SourceText` with an `Origin` (user or generated), regions tagged with their producer.
 - `koharu-storage` (the `.khr` file), `koharu-pipeline` (`src/stages/`, `src/config.rs`, CLI `src/bin/run.rs`).
-- `koharu-ml` on `koharu-torch`/`-sys`: layout detection, OCR, LaMa. `koharu-translator`: OpenAI-compatible client.
+- `koharu-ml` on `koharu-torch`/`-sys`: `koharu_layout_3`, `charspot`, `lama`. `koharu-translator`: OpenAI-compatible client.
 - Also `-renderer`, `-rasterizer`, `-canvas` (`web.rs` is wasm32-only), `-psd`, `-config`, `-runtime` (downloads), `-secrets`, `-bindgen`.
 
 Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `lib/store.ts`, Base UI), `bridge` (generated `src/protocol.ts`, wasm canvas), `ui` (shadcn-style, double quotes, never formatted), `docs`. English only: one locale file loaded by `lib/i18n.ts`.
@@ -31,10 +31,11 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - Tests: `cargo test -p koharu-storage -p koharu-scene --lib`.
 
 ### Models and translation
-- Only `koharu-layout-highres`, `hayai-ocr` and LaMa. Translation only through an OpenAI-compatible server (default `http://127.0.0.1:1337/v1`, no model, reasoning/vision off), configured on the Pipeline settings page. Removed saved models/providers fall back to defaults.
+- One model per stage: `koharu-layout-3`, `manga-ocr-charspot` and `lama` (LaMa-Halo). Translation only through an OpenAI-compatible server (default `http://127.0.0.1:1337/v1`, no model, reasoning/vision off), configured on the Pipeline settings page. Removed saved models/providers fall back to defaults.
 - Japanese to English only (`Language`). RTL shaping and non-Latin font fallbacks remain.
-- Layout: port of upstream 0.92 (`mayocream/koharu-layout-highres` @ `68077eb09401a46e548190ff2786bd405113ea8b`) without `measure.rs`/`rooms.rs`; typography comes from `infer_typography`. The detection stage maps it to the single Text group. Options mirror upstream's without style detection: `onomatopoeia` (off drops SFX except in a drawn region), `dilation` (unset adds none, unlike upstream's 3 px) and the text/onomatopoeia thresholds, all always visible.
-- OCR: `hayai-ocr-v2.7-supernova` @ `b00317ed69fccee5f787187d913fcf8a96f37f65`.
+- The three are the owner's checkpoints, each pinned by revision in its module in `koharu-ml` and ported from the reference code named at the top of that module. **None has been compared with its reference on the same inputs** (only weight names and shapes match): do that before trusting boxes, masks or text, and before blaming the pipeline for them.
+- Layout 3 finds text and onomatopoeia only, no bubbles or panels: translations fit the text's own region. Bubble scene types and layout remain for projects that have them. `infer_typography` supplies typography. Options: `onomatopoeia` (off drops SFX except in a drawn region), `dilation` and the two thresholds.
+- LaMa-Halo's detector adds up to `HALO_RADIUS` pixels around the mask; inpainting keeps those painted pixels.
 - Translation retries transient HTTP errors, reads the first JSON object in a reply, asks once more on unusable or blank answers, and keeps the source text if a page fails.
 
 ### Editor
@@ -48,7 +49,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - Page rail: arrows only on the highlighted page; double-click "Edit page" is the only rename/delete route (no confirmation). `PageItem` height must equal `pageRowHeight` (72 px, 2 px gaps).
 - Page switching: prefetch (`Desktop::prepare_page`) has its own request counter so it can't cancel the shown page. Frame cache cap 768 MiB.
 - Start screen rename/copy close the open project first (its file is locked); copies keep the document id.
-- Detected regions (bubbles, text) are never drawn on the canvas, not even for the selected text fitted to one: visual clutter.
+- Detected regions (and older projects' bubbles) are never drawn on the canvas, not even for the selected text fitted to one: visual clutter.
 - Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup.
 - Brush size can change mid-stroke: every point carries a diameter (`BrushPoint`), and a segment has its end point's. Preview (`koharu-canvas`) and commits must agree; the text eraser splits a stroke into one `EraseStroke` per size (`brush_runs`).
 - Stroke previews are a mask (`koharu-rasterizer/src/brush.rs`) that only rasterizes new points, so long strokes don't lag: don't draw them as Vello paths. Only the text Brush (restore) still redraws its layer from the whole stroke.
@@ -86,7 +87,7 @@ Possible future ports, declined so far: `392cc516` (relaunch via Explorer when s
 ## Working notes
 
 - `protocol.ts`: regenerate with `cargo run -p koharu-app --bin generate`, never edit.
-- `model.rs` of the three models, the layout `processor.rs`, `koharu-torch` and `koharu-ml/src/nn` are upstream's files. Keep: `Model::new(.., device, kind)`, `backend::precision(device)` for the `VarStore`, `inference_mode`, no Vulkan, no `jit`/`vision`/optimizers.
+- `lama/model.rs`'s generator, `koharu-torch` and `koharu-ml/src/nn` are upstream's files. Keep: `backend::precision(device)` for the `VarStore`, `inference_mode`, no Vulkan, no `jit`/`vision`/optimizers. A layer the checkpoint runs in FP32 takes a path `with_kind(Kind::Float)`.
 - `cargo build` skips test code; after scripted edits run `cargo check`.
 - After changing the canvas API: `cargo build -p koharu-canvas --target wasm32-unknown-unknown`, then `bun run --filter @koharu/bridge build` (else stale typings). Do `take()` mutations before binding `frame` from `browser`.
 - Storage tests: drop every `Session`/blob handle before corrupting or reopening.
@@ -103,7 +104,7 @@ Rust 1.97 (Ubuntu `rustc-1.97`, `cargo-1.97`, `libstd-rust-1.97-dev-wasm32`, or 
 
 - Never run bare `cargo update` (`hf-hub` tracks git `main`, locked at `90ecc8b4`). Use `cargo update -p <name>` and `bun update --recursive`, then read the `Cargo.lock` diff.
 - All Tauri crates move as one alpha set (now `tauri` alpha.7, `tauri-runtime-cef` alpha.8), resolving `windows` 0.62.2; the fork's own code uses 0.101.
-- Held: `flate2` 1.2 (new on 2026-12-27 and pulls in the young `sirocco` backend; retry once settled), `specta`/`specta-typescript` (follow the `tauri-specta` fork tag), `tokenizers` 1.0.1 (its `tk-encode` needs `icu_normalizer ~2.3`; retry next release), `smallvec` 2.0 (major).
+- Held: `flate2` 1.2 (new on 2026-12-27 and pulls in the young `sirocco` backend; retry once settled), `specta`/`specta-typescript` (follow the `tauri-specta` fork tag), `smallvec` 2.0 (major).
 - `bindgen` 0.73.2 must resolve to `syn 3` (`test.bat` pin-syn). `cargo update -p` can move it, `cssparser-macros` and others back to an older version of a dependency; restore those lock lines.
 - `zip` 9 `name()` returns a `Result`; `postcard` has default features off.
 - Dropping a dependency's last use: remove it from the manifests and lock (`cargo machete`).
