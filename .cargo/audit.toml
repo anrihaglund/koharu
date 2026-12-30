@@ -1,4 +1,0 @@
-[advisories]
-# zbus 5.19.1 has the fix, but the advisory database only lists >= 6.9.0 as patched.
-# Remove this once `cargo audit` passes without it.
-ignore = ["RUSTSEC-2026-0724"]

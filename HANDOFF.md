@@ -107,7 +107,7 @@ Rust 1.97 (Ubuntu `rustc-1.97`, `cargo-1.97`, `libstd-rust-1.97-dev-wasm32`, or 
 - `bindgen` 0.73.2 must resolve to `syn 3` (`test.bat` pin-syn). `cargo update -p` can move it, `cssparser-macros` and others back to an older version of a dependency; restore those lock lines.
 - `zip` 9 `name()` returns a `Result`; `postcard` has default features off.
 - Dropping a dependency's last use: remove it from the manifests and lock (`cargo machete`).
-- Advisories: `bun audit --prod` is clean; `cargo audit` shows 7 "unmaintained" notices with no fix. `.cargo/audit.toml` ignores RUSTSEC-2026-0724 (fixed in `zbus` 5.19.1, which the database doesn't list yet; Linux-only here). Remove the file once it does. One dev-only npm advisory remains: `mint`'s `@mintlify/package-builder` pins a vulnerable `semver`. `sharp` and `js-yaml` (same package's pin) are set through `overrides`.
+- Advisories: `bun audit --prod` is clean; `cargo audit` shows 7 "unmaintained" notices with no fix. One dev-only npm advisory remains: `mint`'s `@mintlify/package-builder` pins a vulnerable `semver`. `sharp` and `js-yaml` (same package's pin) are set through `overrides`.
 - After a bump: `bun run test`, `tsc`, `lint`, storage/scene tests, translator check, pin checks.
 
 ## CI and release
