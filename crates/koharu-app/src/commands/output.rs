@@ -81,9 +81,10 @@ pub(crate) async fn export(
                             .rasterize(&frame.raster_frame()?, RasterOptions::default())?
                             .image;
                         let mut bytes = Vec::new();
+                        // `Best` takes three times as long for files about 1% smaller.
                         PngEncoder::new_with_quality(
                             &mut bytes,
-                            CompressionType::Best,
+                            CompressionType::Default,
                             FilterType::Adaptive,
                         )
                         .write_image(
