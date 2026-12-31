@@ -142,6 +142,20 @@ function renderWorkspace() {
 }
 
 describe('canvas interaction adapter', () => {
+  it('leaves a letter held with Ctrl, Meta or Alt alone', () => {
+    installProject()
+    renderWorkspace()
+
+    // Ctrl+Y is how much of Windows redoes, and Y is the texture brush.
+    fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'b', metaKey: true })
+    fireEvent.keyDown(window, { key: 'e', altKey: true })
+    expect(useKoharuStore.getState().tool).toBe('select')
+
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(useKoharuStore.getState().tool).toBe('draw')
+  })
+
   it('prefetches only after the authoritative canvas page and generation are active', async () => {
     installProject()
     queryClient.setQueryData(pagesKey, [

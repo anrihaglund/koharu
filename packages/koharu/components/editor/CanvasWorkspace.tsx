@@ -539,6 +539,9 @@ export function CanvasWorkspace() {
         requestCanvasFit()
         return
       }
+      // The letters below are shortcuts only on their own: held with a modifier they are
+      // other commands, such as Ctrl+Y for redo, which mustn't switch tools.
+      if (event.key !== 'Escape' && (event.ctrlKey || event.metaKey || event.altKey)) return
       if (
         shortcutEnabled.toggle_text &&
         page &&

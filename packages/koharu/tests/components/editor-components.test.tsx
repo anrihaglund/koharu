@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { TitleBar } from '@/components/app/TitleBar'
 import { WindowControls } from '@/components/app/WindowChrome'
+import { CommitTextarea } from '@/components/controls/CommitTextarea'
 import { ActivityCenter } from '@/components/editor/ActivityCenter'
 import { CanvasCommandBar } from '@/components/editor/CanvasCommandBar'
 import { Inspector } from '@/components/editor/Inspector'
@@ -908,6 +909,32 @@ describe('greenfield editor', () => {
     fireEvent.change(source, { target: { value: 'corrected OCR' } })
     fireEvent.blur(source)
     await waitFor(() => expect(save).toHaveBeenCalledWith('element', 'corrected OCR'))
+  })
+
+  it('commits text typed back to what it was before the save returns', () => {
+    vi.useFakeTimers()
+    const commit = vi.fn()
+    render(<CommitTextarea aria-label='Words' value='a' onCommit={commit} />)
+    const field = screen.getByLabelText('Words')
+
+    fireEvent.change(field, { target: { value: 'ab' } })
+    act(() => vi.advanceTimersByTime(400))
+    fireEvent.change(field, { target: { value: 'a' } })
+    act(() => vi.advanceTimersByTime(400))
+
+    // Before asserting, so that a failure leaves the other tests real timers.
+    vi.useRealTimers()
+    expect(commit.mock.calls).toEqual([['ab'], ['a']])
+  })
+
+  it('commits a pending edit when its field goes away', () => {
+    const commit = vi.fn()
+    const { unmount } = render(<CommitTextarea aria-label='Words' value='a' onCommit={commit} />)
+
+    fireEvent.change(screen.getByLabelText('Words'), { target: { value: 'ab' } })
+    unmount()
+
+    expect(commit.mock.calls).toEqual([['ab']])
   })
 
   it('focuses the translation field of a freshly created text layer', async () => {

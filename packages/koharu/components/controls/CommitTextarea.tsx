@@ -14,28 +14,30 @@ export function CommitTextarea({ value, delay = 360, onCommit, ...props }: Commi
   const [draft, setDraft] = useState(value)
   const timer = useRef<number | null>(null)
   const composing = useRef(false)
+  // What the document holds, or will once the last commit lands.
   const external = useRef(value)
+  const pending = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     external.current = value
     if (!composing.current && timer.current === null) setDraft(value)
   }, [value])
 
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current)
-    },
-    [],
-  )
+  // A field can go away without losing focus, as when the selection changes under it.
+  useEffect(() => () => pending.current?.(), [])
 
   const commit = (next: string) => {
     if (timer.current !== null) window.clearTimeout(timer.current)
     timer.current = null
-    if (next !== external.current) onCommit(next)
+    pending.current = null
+    if (next === external.current) return
+    external.current = next
+    onCommit(next)
   }
 
   const schedule = (next: string) => {
     if (timer.current !== null) window.clearTimeout(timer.current)
+    pending.current = () => commit(next)
     timer.current = window.setTimeout(() => commit(next), delay)
   }
 
