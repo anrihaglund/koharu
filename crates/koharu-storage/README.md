@@ -28,7 +28,10 @@ is exactly one file.
 Legacy `.khrproj` folders (two alternating `state-*.khr` slots plus sharded
 blob files) are read only by `legacy.rs`. Opening one converts it to a `.khr`
 file and renames the folder to `<name>.khrproj.backup`. Nothing writes the old
-layout.
+layout. The conversion takes the newest snapshot whose blobs are all present,
+and fails, leaving the folder, if there is none or a blob cannot be read. It
+writes `<name>.khr.converting` and renames it into place; a `.khr` without a
+state beside its folder is redone.
 
 ## Ownership
 
@@ -82,7 +85,9 @@ IDs, and rejects bytes that the state does not reference.
 
 ## Publication
 
-Only one save per open project publishes at a time. A save validates document
+Only one save per open project publishes at a time. Cancelling a save or a
+collection does not interrupt it: the blocking task keeps the writer lock until
+it finishes, and a save advances the durable head there. A save validates document
 ownership, requires a revision newer than the durable head, and then writes the
 missing blobs and the state in one SQLite transaction. The in-memory durable
 head advances only after the transaction commits, so a failed save leaves the

@@ -492,6 +492,26 @@ async fn an_interrupted_legacy_conversion_does_not_block_the_folder() {
     );
 }
 
+/// The application opens the `.khr` whenever there is one, so a half-written
+/// file has to be redone from that path too.
+#[tokio::test]
+async fn opening_a_half_converted_file_converts_its_folder() {
+    use crate::{legacy::Slot, sqlite::Database};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("half.khrproj");
+    let file = session_file(root.path(), "half");
+    let document = DocumentId::new();
+    write_legacy_slot(&folder, Slot::A, document, 1, b"state", Vec::new());
+    drop(Database::create(&file, document).unwrap());
+    fs::write(root.path().join("half.khr.converting"), b"partial").unwrap();
+
+    let session = Session::open(&file).await.unwrap();
+    assert_eq!(session.revision(), Revision::new(1));
+    assert!(folder.with_file_name("half.khrproj.backup").is_dir());
+    assert!(!root.path().join("half.khr.converting").exists());
+}
+
 /// Dropping a `save` future does not stop its blocking task, which still
 /// commits. The session must not then collect what that commit references.
 #[tokio::test]

@@ -27,7 +27,9 @@ struct Inner {
     file: PathBuf,
     blobs: Arc<BlobStore>,
     head: RwLock<Head>,
-    writer: Mutex<()>,
+    /// Held by the blocking task that writes, not by the future awaiting it:
+    /// cancelling that future does not stop the write.
+    writer: Arc<Mutex<()>>,
 }
 
 /// One open project. Clones share the same writer lock and durable head.
@@ -203,7 +205,7 @@ impl Session {
             return Err(Error::invalid("state blobs belong to another session"));
         }
 
-        let _writer = self.inner.writer.lock().await;
+        let writer = self.inner.writer.clone().lock_owned().await;
         let current = self.inner.head.read().clone();
         if state.revision <= current.stored.revision {
             return Err(Error::RevisionConflict {
@@ -212,12 +214,14 @@ impl Session {
             });
         }
 
-        let store = self.inner.blobs.clone();
+        let inner = self.inner.clone();
         let document = state.document;
         let revision = state.revision;
         let payload = state.payload.clone();
         let blobs = state.blobs.clone();
-        let stored = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
+            let _writer = writer;
+            let store = &inner.blobs;
             let writes = store.missing_writes(&blobs, &current.stored.blobs)?;
             let stored = StoredHead {
                 document,
@@ -232,14 +236,13 @@ impl Session {
                 &stored.blobs,
                 &writes,
             )?;
-            Ok::<_, Error>(stored)
+            // With the commit, so the head never lags behind the file.
+            inner.head.write().stored = Arc::new(stored);
+            Ok::<_, Error>(())
         })
         .await
         .context("project save task failed")??;
 
-        self.inner.head.write().clone_from(&Head {
-            stored: Arc::new(stored),
-        });
         let durable = self
             .inner
             .blobs
@@ -271,10 +274,11 @@ impl Session {
     }
 
     async fn collect(&self, compact: bool) -> Result<GcReport> {
-        let _writer = self.inner.writer.lock().await;
+        let writer = self.inner.writer.clone().lock_owned().await;
         let stored = self.inner.head.read().stored.clone();
         let store = self.inner.blobs.clone();
         tokio::task::spawn_blocking(move || {
+            let _writer = writer;
             let saved: BTreeSet<BlobId> = stored.blobs.iter().copied().collect();
             let (blobs, bytes) = store.collect(saved)?;
             if compact {
@@ -319,19 +323,24 @@ fn create_project(
             head: RwLock::new(Head {
                 stored: Arc::new(stored),
             }),
-            writer: Mutex::new(()),
+            writer: Arc::default(),
         }),
     })
 }
 
 fn open_project(path: PathBuf, temporary: Option<TempDir>) -> Result<Session> {
-    let (file, temporary) = if path.is_dir() {
-        // A pre-container project folder: convert it to a single file in
-        // place, keeping the folder as a `.backup`.
-        let file = convert_folder(&path)?;
-        (file, temporary)
+    // A pre-container project folder is converted to a single file beside it.
+    // A `.khr` whose folder is still there goes the same way, because a
+    // conversion may have stopped half way through writing it.
+    let file = if path.is_dir() {
+        convert_folder(&path)?
     } else {
-        (path, temporary)
+        let folder = path.with_extension("khrproj");
+        if path.extension().is_some_and(|extension| extension == "khr") && folder.is_dir() {
+            convert_folder(&folder)?
+        } else {
+            path
+        }
     };
     let database = Db::open(&file)?;
     // Builds that locked through a sidecar file left an empty one behind.
@@ -347,7 +356,7 @@ fn open_project(path: PathBuf, temporary: Option<TempDir>) -> Result<Session> {
             head: RwLock::new(Head {
                 stored: Arc::new(stored),
             }),
-            writer: Mutex::new(()),
+            writer: Arc::default(),
         }),
     })
 }
@@ -363,11 +372,14 @@ fn convert_folder(folder: &Path) -> Result<PathBuf> {
     let name = folder_name.strip_suffix(".khrproj").unwrap_or(folder_name);
     let file = folder.with_file_name(format!("{name}.khr"));
     if file.try_exists()? {
-        // Already converted by an earlier attempt.
-        return Ok(file);
+        // Already converted, unless that stopped before writing the state:
+        // such a file holds nothing of the project.
+        if Db::open(&file)?.head()?.is_some() {
+            return Ok(file);
+        }
+        fs::remove_file(&file)?;
     }
 
-    // Highest valid legacy revision wins, mirroring the old open order.
     let mut candidates = Vec::new();
     let mut first_error = None;
     for slot in [legacy::Slot::A, legacy::Slot::B] {
@@ -380,28 +392,50 @@ fn convert_folder(folder: &Path) -> Result<PathBuf> {
         }
     }
     candidates.sort_by_key(|state| std::cmp::Reverse(state.revision));
-    let stored = candidates
-        .into_iter()
-        .next()
-        .ok_or_else(|| first_error.unwrap_or(Error::NotAProject))?;
+    // There are two slots so that a torn newest one can be skipped: as the
+    // folder's opener did, take the newest whose blobs are all there. Any
+    // other read failure may pass, so it fails the conversion instead of
+    // settling on an older revision.
+    let mut selected = None;
+    for state in candidates {
+        let writes = state
+            .blobs
+            .iter()
+            .map(|id| Ok((*id, Bytes::from(legacy::read_blob(folder, *id)?))))
+            .collect::<Result<Vec<_>>>();
+        match writes {
+            Ok(writes) => {
+                selected = Some((state, writes));
+                break;
+            }
+            Err(error @ Error::BlobNotFound(_)) => {
+                first_error.get_or_insert(error);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    let (stored, writes) = selected.ok_or_else(|| first_error.unwrap_or(Error::NotAProject))?;
 
-    let database = Db::create(&file, stored.document)?;
-    let writes = stored
-        .blobs
-        .iter()
-        .filter_map(|id| {
-            legacy::read_blob(folder, *id)
-                .ok()
-                .map(|bytes| (*id, Bytes::from(bytes)))
+    // Written under another name and renamed into place once complete.
+    let staged = folder.with_file_name(format!("{name}.khr.converting"));
+    if staged.try_exists()? {
+        fs::remove_file(&staged)?;
+    }
+    let result = Db::create(&staged, stored.document)
+        // The database closes with the closure, before the rename.
+        .and_then(|database| {
+            database.save_head(
+                stored.document,
+                stored.revision,
+                &stored.payload,
+                &stored.blobs,
+                &writes,
+            )
         })
-        .collect::<Vec<_>>();
-    let result = database.save_head(
-        stored.document,
-        stored.revision,
-        &stored.payload,
-        &stored.blobs,
-        &writes,
-    );
+        .and_then(|()| fs::rename(&staged, &file).map_err(Error::from));
+    if result.is_err() {
+        fs::remove_file(&staged).ok();
+    }
     result.with_context(|| format!("failed to write {}", file.display()))?;
 
     let backup = folder.with_file_name(format!("{name}.khrproj.backup"));

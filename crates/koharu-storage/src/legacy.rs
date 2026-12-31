@@ -89,5 +89,8 @@ fn validate(state: &StoredState) -> Result<()> {
 pub(crate) fn read_blob(root: &Path, id: BlobId) -> Result<Vec<u8>> {
     let name = id.to_string();
     let path = root.join("blobs").join(&name[..2]).join(name);
-    fs::read(path).map_err(Error::Io)
+    fs::read(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => Error::BlobNotFound(id),
+        _ => Error::Io(error),
+    })
 }
