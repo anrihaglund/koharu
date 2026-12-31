@@ -1000,6 +1000,46 @@ async fn cross_page_subtree_move_preserves_identity_components_relations_and_und
 }
 
 #[tokio::test]
+async fn hiding_an_entity_does_not_block_undoing_it() {
+    let mut session = Session::memory().await.unwrap();
+    let visibility = |visible| Visibility {
+        origin: Origin::User,
+        visible,
+        opacity: 1.0,
+    };
+    // One entity is created without a visibility and one with it.
+    let mut ids = None;
+    let create = session
+        .snapshot()
+        .patch(|edit| {
+            let page = edit.add_page(PageDraft::new("page", 10.0, 10.0), At::End)?;
+            let plain = edit.add_entity(page, At::End)?;
+            let shown = edit.add_entity(page, At::End)?;
+            edit.set(shown, &visibility(true))?;
+            ids = Some([plain, shown]);
+            Ok(())
+        })
+        .unwrap();
+    let created = session.commit(create).await.unwrap();
+    let entities = ids.unwrap();
+    let hide = session
+        .snapshot()
+        .patch(|edit| {
+            for entity in entities {
+                edit.set(entity, &visibility(false))?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    session.commit_unrecorded(hide).await.unwrap();
+
+    let undone = session.undo(created.revision).await.unwrap().snapshot;
+    for entity in entities {
+        assert!(undone.entity(entity).is_err());
+    }
+}
+
+#[tokio::test]
 async fn relations_are_records_with_typed_adjacency() {
     let mut session = Session::memory().await.unwrap();
     let kind = RelationKind::new("dev.koharu.test.reading-order").unwrap();

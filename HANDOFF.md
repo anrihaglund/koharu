@@ -41,7 +41,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 ### Editor
 - File-only menu bar (project open only; the start screen has a gear). Undo/redo/select-all/delete are keyboard-only. Scope defaults to `project` (also in `tests/setup.ts`).
 - Shortcuts: `ShortcutsConfig` (`[shortcuts]` in `~/.koharu/config.toml`). Alt+wheel pans, Shift+wheel sizes brushes (Rust defaults and `defaultGestures` stay in step). Settings lists only Tools and Toggles and asks before stealing a key; the rest is `config.toml`-only on purpose.
-- Layers: only text layers expand; no eye/lock icons (Q/W), opacity or reorder controls (`moveLayer` stays in the backend). All but the original artwork are deletable.
+- Layers: only text layers expand; no eye/lock icons (Q/W), opacity or reorder controls (`moveLayer` stays in the backend). All but the original artwork are deletable. Q/W are not edits: `commit_unrecorded` keeps them out of history, undo ignores `Visibility`, and opening a project shows both layers again.
 - Stop cancels stage tasks at once (`execution.rs` runs them in a `JoinSet`; `StopToken::cancelled`), never a commit. Work already on a rayon thread finishes unused.
 - The runtime downloads after the window is up (`start_runtime` in `koharu-app`), so torch is not loaded at startup: load models on `koharu_ml::ready`, never a `device()` kept from before (ROCm's index is probed during start). A dropped download reports itself finished.
 - `ActivityCenter` sits in `KoharuApp` (all views).
@@ -51,11 +51,11 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - Export (`commands/output.rs`) keeps only as many pages in flight as can be encoded at once, and stages a folder export in `.koharu-export-*` inside the destination until every page has succeeded.
 - Start screen rename/copy close the open project first (its file is locked); copies keep the document id.
 - Detected regions (and older projects' bubbles) are never drawn on the canvas, not even for the selected text fitted to one: visual clutter.
-- Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup.
+- Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup. A box needs a 12 px drag on both sides; until its translation field has focus, typed keys are held in `typeahead` and inserted there.
 - Brush size can change mid-stroke: every point carries a diameter (`BrushPoint`), and a segment has its end point's. Preview (`koharu-canvas`) and commits must agree; the text eraser splits a stroke into one `EraseStroke` per size (`brush_runs`).
 - Stroke previews are a mask (`koharu-rasterizer/src/brush.rs`) that only rasterizes new points, so long strokes don't lag: don't draw them as Vello paths. Only the text Brush (restore) still redraws its layer from the whole stroke.
 - Strokes queue (`useStrokeSaves.ts`): one released while another saves or a model works on it is kept, saved in order, and followed by undo/redo. So stroke commands take the stroke's `page`, not an expected revision; `beginStroke` refuses a canvas showing another page, model commands return only when their job ends, and each preview stays until `settleStroke`'s revision is shown.
-- OCR Brush (`o`, `add_ocr_brush`): the stroke becomes a page mask; a user-owned OCR box is fitted around it, then OCR + translation (never detection) read only painted pixels (`ocr_mask`) and inpainting cleans only those.
+- OCR Brush (`o`, `add_ocr_brush`): the stroke becomes a page mask; a user-owned OCR box is fitted around it, then OCR + translation (never detection) read only painted pixels (`ocr_mask`) and inpainting cleans only those. One stroke and its jobs are one undo step (`record_into`).
 - Inspector: Bold/Italic/Direction apply to all selected texts. Border width 0 is off; picking a colour or texture sets `DEFAULT_BORDER_WIDTH` (0.5, mirrored in `Project::set_text_fill`). Favourite fonts are in `TypesettingConfig` but not in Settings pickers (autosave would clobber them). Recent colours live in the `meta` table (not undoable).
 - Sizing: point text ignores its frame (resizing stores an explicit size); paragraph text auto-fits up to `FIT_CEILING`. Setting a size manually must also flip `auto_fit`.
 
@@ -64,6 +64,7 @@ Stored as typography extensions (`dev.koharu.text.*`), each edit one undo step. 
 - Texture fill (`fill`, `stroke-fill`): `image:<nonce>` plus PNG assets (≤1024 px), centred on the frame at page scale. PSD ignores them.
 - Warp (`warp`, 4×4 dots, `TextWarp`): one Bezier patch on purpose (an interpolating surface moved text against the drag). The maths exists twice and must match: `koharu-rasterizer/src/warp.rs` and `packages/koharu/lib/warp.ts`. Renderer, `element_frame` and preview must all use the text's `rendered_bounds` (`cargo test -p koharu-renderer --lib warp`). Commit once on release, not per drag step. Warped runs are unhinted outlines; image fills don't bend. Text boxes resize from a ring outside the box so dots stay draggable.
 - Eraser (`erase`, one selected text): Eraser cuts glyphs/border, Brush restores. Strokes are relative to the layout frame's centre, so they move and rotate but don't scale or follow text edits or warp. Capped at 64 KiB; only Reset or undo frees it. PSD editable text is not erased.
+- Letter spacing (`tracking`, -300..1000) is in thousandths of the font size, in layout and PSD text alike.
 - Inspector reset (`reset_text`) clears warp and erasing and restores auto geometry or uprights a user box.
 
 ### Texture brush (`texture_brush`, `y`; `koharu-app/src/commands/texture.rs`)

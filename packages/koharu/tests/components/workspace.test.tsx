@@ -924,8 +924,15 @@ describe('canvas interaction adapter', () => {
       .mockResolvedValue({ revision: 3, layer: 'box-text' })
     const surface = renderWorkspace()
 
-    fireEvent.pointerDown(surface, { button: 0, pointerId: 13, clientX: 30, clientY: 40 })
-    fireEvent.pointerUp(surface, { pointerId: 13, clientX: 30, clientY: 40 })
+    // A click, a click that slid a little and a drag along one line.
+    for (const [clientX, clientY] of [
+      [30, 40],
+      [36, 46],
+      [130, 44],
+    ]) {
+      fireEvent.pointerDown(surface, { button: 0, pointerId: 13, clientX: 30, clientY: 40 })
+      fireEvent.pointerUp(surface, { pointerId: 13, clientX, clientY })
+    }
     expect(box).not.toHaveBeenCalled()
 
     fireEvent.pointerDown(surface, { button: 0, pointerId: 14, clientX: 40, clientY: 50 })
@@ -939,6 +946,28 @@ describe('canvas interaction adapter', () => {
       height: 60,
       angle_degrees: 0,
     })
+  })
+
+  it('keeps what is typed while a new text box is made, instead of running shortcuts', async () => {
+    installProject()
+    useKoharuStore.setState({ tool: 'text' })
+    vi.spyOn(commands, 'addTextBox').mockReturnValue(new Promise(() => {}))
+    const surface = renderWorkspace()
+
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 14, clientX: 40, clientY: 50 })
+    fireEvent.pointerMove(surface, { pointerId: 14, clientX: 140, clientY: 110 })
+    fireEvent.pointerUp(surface, { pointerId: 14, clientX: 140, clientY: 110 })
+    for (const key of ['D', 'o', 'x', 'Backspace', ' ', 'v']) {
+      fireEvent.keyDown(surface, { key, code: key === ' ' ? 'Space' : '' })
+    }
+    expect(useKoharuStore.getState().tool).toBe('text')
+    expect(useKoharuStore.getState().typeahead).toBe('Do v')
+
+    // Escape gives up, and shortcuts work again.
+    fireEvent.keyDown(surface, { key: 'Escape' })
+    fireEvent.keyDown(surface, { key: 'v' })
+    expect(useKoharuStore.getState().typeahead).toBeNull()
+    expect(useKoharuStore.getState().tool).toBe('select')
   })
 
   it('previews a stroke made with the OCR brush as an inpaint stroke, then reads and cleans just that stroke', async () => {

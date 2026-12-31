@@ -24,8 +24,8 @@ pub use erase::{EraseStroke, TEXT_ERASE_EXTENSION, TextErasure};
 pub use groups::{Group, TextGroup};
 pub use layers::{
     FontStyle, RasterLayer, RasterLayerKind, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE,
-    TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TextAlignment, TextLayout, TextLayoutKind,
-    Typography, WritingMode,
+    TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TEXT_TRACKING_EXTENSION, TextAlignment,
+    TextLayout, TextLayoutKind, Typography, WritingMode,
 };
 pub use provenance::{Authored, Generation, Origin};
 pub use spatial::{Geometry, Point, Visibility};

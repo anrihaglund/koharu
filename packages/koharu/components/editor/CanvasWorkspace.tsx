@@ -54,6 +54,8 @@ import {
 import { Button } from '@koharu/ui/components/button'
 
 const BRUSH_DIAMETER_STEP = 4
+// The shortest side, on screen, a drag needs to make a text box: less is a click.
+const MIN_TEXT_BOX_DRAG = 12
 
 const canvasCursors = {
   select: undefined,
@@ -469,6 +471,13 @@ export function CanvasWorkspace() {
       }
       if (editable(event.target)) return
       const state = useKoharuStore.getState()
+      if (state.typeahead !== null) {
+        if (event.key !== 'Escape') {
+          holdTypedKey(event, state.typeahead)
+          return
+        }
+        useKoharuStore.setState({ typeahead: null, translationFocus: null })
+      }
       const { gestures, shortcutEnabled } = state
       const modifierHeld = (modifier: ShortcutModifier, event: KeyboardEvent): boolean =>
         modifier === 'ctrl'
@@ -608,11 +617,15 @@ export function CanvasWorkspace() {
       spaceHeld.current = false
       cancelGesture()
     }
+    // Pressing anywhere gives up on typing into a box that is not there yet.
+    const press = () => useKoharuStore.setState({ typeahead: null })
 
+    window.addEventListener('pointerdown', press, true)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
     return () => {
+      window.removeEventListener('pointerdown', press, true)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', blur)
@@ -711,14 +724,18 @@ export function CanvasWorkspace() {
     } else if (current.kind === 'text') {
       // A text box exists only as a dragged area; a click never creates one.
       const { zoom } = useKoharuStore.getState().camera
-      const dragged = current.frame.width >= 4 / zoom || current.frame.height >= 4 / zoom
+      const smallest = (MIN_TEXT_BOX_DRAG * window.devicePixelRatio) / zoom
+      const dragged = current.frame.width >= smallest && current.frame.height >= smallest
       setDraft(null)
       if (!dragged) return
-      void call(commands.addTextBox, current.frame).then((result) => {
-        selectLayers([result.layer])
-        requestTranslationFocus(result.layer)
-        return refresh(projectKey, pagesKey, pageKey)
-      })
+      useKoharuStore.setState({ typeahead: '' })
+      void call(commands.addTextBox, current.frame)
+        .then((result) => {
+          selectLayers([result.layer])
+          requestTranslationFocus(result.layer)
+          return refresh(projectKey, pagesKey, pageKey)
+        })
+        .catch(() => useKoharuStore.setState({ typeahead: null }))
     } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
       strokeUpdates.commit()
       try {
@@ -1215,6 +1232,25 @@ export function CanvasWorkspace() {
       </div>
     </main>
   )
+}
+
+/** A key pressed before the new text box can take it: text for it, never a shortcut. */
+function holdTypedKey(event: KeyboardEvent, typed: string) {
+  // AltGr reads as Ctrl+Alt, but types a character.
+  if ((event.ctrlKey || event.metaKey || event.altKey) && !event.getModifierState('AltGraph')) {
+    if (!event.altKey) event.preventDefault()
+    return
+  }
+  event.preventDefault()
+  const next =
+    event.key === 'Backspace'
+      ? typed.slice(0, -1)
+      : event.key === 'Enter'
+        ? `${typed}\n`
+        : event.key.length === 1
+          ? typed + event.key
+          : typed
+  useKoharuStore.setState({ typeahead: next })
 }
 
 function hexToRgba(hex: string): [number, number, number, number] {

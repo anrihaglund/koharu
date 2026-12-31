@@ -214,7 +214,6 @@ pub(crate) async fn set_visibility(
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
         let commit = project.set_visibility(layers, visible, opacity).await?;
-        project.record_commit(&commit);
         (commit, project.active_page())
     };
     let canvas = synchronize_canvas(&desktop, &commit, page).await?;

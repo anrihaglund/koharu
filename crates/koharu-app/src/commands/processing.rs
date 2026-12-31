@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 
 use anyhow::{Context as _, Result};
 use koharu_pipeline::{Committer, Progress, RunStatus, StageOutput, StopToken};
-use koharu_scene::Snapshot;
+use koharu_scene::{Revision, Snapshot};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -161,6 +161,29 @@ pub(crate) async fn process(
     processing: State<'_, Processing>,
     job_channel: State<'_, JobChannel>,
 ) -> std::result::Result<JobId, Error> {
+    start(
+        handle,
+        scope,
+        operation,
+        None,
+        project,
+        processing,
+        job_channel,
+    )
+    .await
+}
+
+/// [`process`], with what the job commits added to the undo step that holds `undo_step`
+/// instead of making steps of its own.
+pub(super) async fn start(
+    handle: AppHandle<CefRuntime>,
+    scope: koharu_pipeline::Scope,
+    operation: koharu_pipeline::Operation,
+    undo_step: Option<Revision>,
+    project: State<'_, CurrentProject>,
+    processing: State<'_, Processing>,
+    job_channel: State<'_, JobChannel>,
+) -> std::result::Result<JobId, Error> {
     // Masks belong to the one request that follows them: take them first, so a refused or
     // failed start can never leave one behind for a later job.
     let inpainting_mask = processing.inpainting_mask.lock().take();
@@ -221,6 +244,7 @@ pub(crate) async fn process(
 
         struct PipelineCommitter {
             handle: AppHandle<CefRuntime>,
+            undo_step: Option<Revision>,
         }
 
         #[async_trait::async_trait]
@@ -233,7 +257,10 @@ pub(crate) async fn process(
                     let Some(commit) = project.commit_rebased(output.patch).await? else {
                         return Ok(project.snapshot());
                     };
-                    project.record_commit(&commit);
+                    match self.undo_step {
+                        Some(first) => project.record_into(first, &commit),
+                        None => project.record_commit(&commit),
+                    }
                     let page = project.active_page();
                     (commit, page)
                 };
@@ -248,6 +275,7 @@ pub(crate) async fn process(
 
         let mut committer = PipelineCommitter {
             handle: task_handle.clone(),
+            undo_step,
         };
         let result = pipeline.execute(snapshot, request, &mut committer).await;
         let (stopped, error) = match result {

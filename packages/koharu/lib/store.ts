@@ -144,6 +144,9 @@ interface KoharuStore {
   canvasSize: [number, number]
   fitCanvasRequest: number
   translationFocus: EntityId | null
+  /** What was typed while a new text box was being made, kept for its translation field;
+   * null when no box is being made. Shortcuts wait while it is not null. */
+  typeahead: string | null
   layerFrames: Record<EntityId, Frame>
   selectedLayers: EntityId[]
   selectedPages: EntityId[]
@@ -213,6 +216,7 @@ export const useKoharuStore = create<KoharuStore>()((set) => ({
   canvasSize: [0, 0],
   fitCanvasRequest: 0,
   translationFocus: null,
+  typeahead: null,
   layerFrames: {},
   selectedLayers: [],
   selectedPages: [],
@@ -244,7 +248,7 @@ export const useKoharuStore = create<KoharuStore>()((set) => ({
     })),
   requestCanvasFit: () => set((state) => ({ fitCanvasRequest: state.fitCanvasRequest + 1 })),
   requestTranslationFocus: (translationFocus) => set({ translationFocus }),
-  clearTranslationFocus: () => set({ translationFocus: null }),
+  clearTranslationFocus: () => set({ translationFocus: null, typeahead: null }),
   setShortcutEnabled: (action, enabled) =>
     set((state) => ({ shortcutEnabled: { ...state.shortcutEnabled, [action]: enabled } })),
   setGesture: (name, patch) =>

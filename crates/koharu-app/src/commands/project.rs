@@ -10,10 +10,10 @@ use koharu_scene::{
     Point as ScenePoint, Presents, RasterLayer as SceneRasterLayer, RasterLayerKind,
     RecognizedFrom, Region as SceneRegion, RegionSpec, RemovePolicy, Revision, Session, Snapshot,
     SourceText as SceneSourceText, TEXT_ERASE_EXTENSION, TEXT_FILL_EXTENSION, TEXT_FILL_ROLE,
-    TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TEXT_WARP_EXTENSION, TextErasure,
-    TextGroup as SceneTextGroup, TextLayout as SceneTextLayout, TextLayoutKind, TextRegion,
-    TextWarp, Translation as SceneTranslation, Typography as SceneTypography,
-    Visibility as SceneVisibility,
+    TEXT_STROKE_FILL_EXTENSION, TEXT_STROKE_FILL_ROLE, TEXT_TRACKING_EXTENSION,
+    TEXT_WARP_EXTENSION, TextErasure, TextGroup as SceneTextGroup, TextLayout as SceneTextLayout,
+    TextLayoutKind, TextRegion, TextWarp, Translation as SceneTranslation,
+    Typography as SceneTypography, Visibility as SceneVisibility,
 };
 use serde::Serialize;
 use specta::Type;
@@ -163,6 +163,8 @@ pub struct Typography {
     pub stroke_width: Option<f32>,
     pub alignment: Option<koharu_scene::TextAlignment>,
     pub writing_mode: Option<koharu_scene::WritingMode>,
+    /// Extra space after every letter, in thousandths of the font size.
+    pub tracking: i32,
     /// Whether an image paints the text. Read-only: edits never change it.
     #[serde(default)]
     pub fill_image: bool,
@@ -408,7 +410,31 @@ impl Project {
                 tracing::warn!(project = %name, %error, "garbage collection on open failed");
             }
         }
-        Ok(Self::new(session, name))
+        let mut project = Self::new(session, name);
+        project.show_toggled_layers().await?;
+        Ok(project)
+    }
+
+    /// Hiding the text or the cleanup layer lasts until the project is closed: it
+    /// opens with both shown.
+    async fn show_toggled_layers(&mut self) -> Result<()> {
+        let snapshot = self.snapshot();
+        let mut hidden = Vec::new();
+        for page in snapshot.pages() {
+            for layer in snapshot.children(page.id())? {
+                let toggled = snapshot.component::<SceneTextGroup>(layer)?.is_some()
+                    || snapshot
+                        .component::<SceneRasterLayer>(layer)?
+                        .is_some_and(|raster| raster.kind == RasterLayerKind::Cleanup);
+                if toggled && !Self::layer_visibility(&snapshot, layer)?.visible {
+                    hidden.push(layer);
+                }
+            }
+        }
+        if !hidden.is_empty() {
+            self.set_visibility(hidden, Some(true), None).await?;
+        }
+        Ok(())
     }
 
     /// Ends the project: forgets its undo history, then collects the blobs
@@ -774,10 +800,16 @@ impl Project {
             .map(|update| {
                 let content = Self::text_content(&snapshot, update.layer)?;
                 // The inspector never sends extensions, so keep what the layer has (an image fill).
-                let extensions = snapshot
+                let mut extensions = snapshot
                     .component::<SceneTypography>(update.layer)?
                     .map(|existing| existing.extensions)
                     .unwrap_or_default();
+                match update.typography.tracking.clamp(TRACKING_MIN, TRACKING_MAX) {
+                    0 => extensions.remove(TEXT_TRACKING_EXTENSION),
+                    tracking => {
+                        extensions.insert(TEXT_TRACKING_EXTENSION.to_owned(), tracking.to_string())
+                    }
+                };
                 Ok((update, content, extensions))
             })
             .collect::<Result<Vec<_>>>()?;
@@ -1159,6 +1191,7 @@ impl Project {
         self.commit(patch).await
     }
 
+    /// Shows, hides or fades layers. It is not an edit: nothing undoes it.
     pub(crate) async fn set_visibility(
         &mut self,
         layers: Vec<EntityId>,
@@ -1187,7 +1220,7 @@ impl Project {
             }
             Ok(())
         })?;
-        self.commit(patch).await
+        Ok(self.session.commit_unrecorded(patch).await?)
     }
 
     pub(crate) async fn delete_layers(&mut self, layers: Vec<EntityId>) -> Result<Commit> {
@@ -1534,6 +1567,21 @@ impl Project {
         }
     }
 
+    /// Adds a commit to the undo step that holds `first`, so that everything one action
+    /// did comes back at once. Edits made while the action ran keep their own steps.
+    pub(crate) fn record_into(&mut self, first: Revision, commit: &Commit) {
+        if commit.changes.to == commit.changes.from {
+            return;
+        }
+        match self.undo.iter_mut().find(|step| step.contains(&first)) {
+            Some(step) => {
+                step.push(commit.revision);
+                self.redo.clear();
+            }
+            None => self.record(vec![commit.revision]),
+        }
+    }
+
     pub(crate) async fn commit_rebased(
         &mut self,
         patch: koharu_scene::Patch,
@@ -1698,6 +1746,7 @@ impl Project {
     }
 
     fn typography_view(typography: SceneTypography) -> Typography {
+        let tracking = typography.tracking();
         let writing_mode = if matches!(&typography.origin, Origin::User) {
             typography.writing_mode
         } else {
@@ -1714,6 +1763,7 @@ impl Project {
             stroke_width: typography.stroke_width,
             alignment: typography.alignment,
             writing_mode,
+            tracking,
             fill_image: typography
                 .extensions
                 .get(TEXT_FILL_EXTENSION)
@@ -1963,6 +2013,10 @@ fn rasterize_stroke(
     }
 }
 
+/// The letter spacing a text layer can have; tighter glyphs would pile on one another.
+const TRACKING_MIN: i32 = -300;
+const TRACKING_MAX: i32 = 1000;
+
 /// Point text renders at this size when no explicit size is stored; mirrors
 /// the renderer's `POINT_DEFAULT_FONT_SIZE`.
 const POINT_TEXT_DEFAULT_FONT_SIZE: f32 = 24.0;
@@ -2076,6 +2130,7 @@ mod tests {
                     stroke_width: None,
                     alignment: None,
                     writing_mode: None,
+                    tracking: 0,
                     fill_image: false,
                     stroke_image: false,
                     warp: None,
@@ -2109,6 +2164,7 @@ mod tests {
                     stroke_width: None,
                     alignment: None,
                     writing_mode: None,
+                    tracking: 0,
                     fill_image: false,
                     stroke_image: false,
                     warp: None,
@@ -2344,6 +2400,107 @@ mod tests {
                 .label,
             "latest manual"
         );
+    }
+
+    #[tokio::test]
+    async fn commits_of_one_action_are_one_undo_step() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut project = Project::create("test".into(), directory.path().join("test.khr"))
+            .await
+            .unwrap();
+        let frame = |x| Frame {
+            x,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+            angle_degrees: 0.0,
+        };
+        let patch = project
+            .snapshot()
+            .patch(|edit| {
+                edit.add_page(PageDraft::new("page", 100.0, 100.0), At::End)?;
+                Ok(())
+            })
+            .unwrap();
+        project.commit(patch).await.unwrap();
+        let page = project.active_page.or_else(|| {
+            project.reconcile_page();
+            project.active_page
+        });
+        let page = page.unwrap();
+
+        let (first, box_layer) = project.add_ocr_box(page, frame(10.0)).await.unwrap();
+        project.record_commit(&first);
+        let (between, typed) = project.add_text_box(page, frame(40.0)).await.unwrap();
+        project.record_commit(&between);
+        let read = project
+            .set_source_text(box_layer, "read".into())
+            .await
+            .unwrap();
+        project.record_into(first.revision, &read);
+        assert_eq!(project.undo.len(), 2);
+
+        project.undo().await.unwrap();
+        assert!(project.snapshot().entity(typed).is_err());
+        assert!(project.snapshot().entity(box_layer).is_ok());
+        project.undo().await.unwrap();
+        assert!(project.snapshot().entity(box_layer).is_err());
+
+        project.redo().await.unwrap();
+        assert!(project.snapshot().entity(box_layer).is_ok());
+        assert!(project.snapshot().entity(typed).is_err());
+    }
+
+    #[tokio::test]
+    async fn hidden_text_is_not_undone_and_shows_again_on_open() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("test.khr");
+        let mut project = Project::create("test".into(), path.clone()).await.unwrap();
+        let patch = project
+            .snapshot()
+            .patch(|edit| {
+                edit.add_page(PageDraft::new("page", 100.0, 100.0), At::End)?;
+                Ok(())
+            })
+            .unwrap();
+        project.commit(patch).await.unwrap();
+        project.reconcile_page();
+        let page = project.active_page.unwrap();
+        let frame = Frame {
+            x: 10.0,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+            angle_degrees: 0.0,
+        };
+        let (added, layer) = project.add_text_box(page, frame).await.unwrap();
+        project.record_commit(&added);
+        let group = project.snapshot().parent(layer).unwrap().unwrap();
+        let visible = |project: &Project| {
+            Project::layer_visibility(&project.snapshot(), group)
+                .unwrap()
+                .visible
+        };
+
+        project
+            .set_visibility(vec![group], Some(false), None)
+            .await
+            .unwrap();
+        assert_eq!(project.undo.len(), 1);
+        // The toggle is no step of its own and blocks none: the box can still be undone.
+        project.undo().await.unwrap();
+        assert!(project.snapshot().entity(layer).is_err());
+        project.redo().await.unwrap();
+        project
+            .set_visibility(vec![group], Some(false), None)
+            .await
+            .unwrap();
+        // A snapshot keeps the file open.
+        drop(added);
+        project.close().await;
+
+        let project = Project::open("test".into(), path).await.unwrap();
+        assert!(visible(&project));
     }
 
     #[test]

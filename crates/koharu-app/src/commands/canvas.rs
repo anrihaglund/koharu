@@ -194,6 +194,7 @@ pub(crate) async fn add_text_box(
 
 /// OCR Brush: the stroke is a mask. A rotated text box is fitted around it, only the painted
 /// area is read (OCR) and translated, and only the painted area is cleaned (inpainting).
+/// The box and everything read into and cleaned under it are one undo step.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn add_ocr_brush(
@@ -236,7 +237,8 @@ pub(crate) async fn add_ocr_brush(
         page,
         png: mask_png.clone(),
     });
-    let job = processing::process(
+    let undo_step = Some(commit.revision);
+    let job = processing::start(
         handle.clone(),
         koharu_pipeline::Scope::Entities(vec![layer]),
         koharu_pipeline::Operation::Stages {
@@ -245,6 +247,7 @@ pub(crate) async fn add_ocr_brush(
                 koharu_pipeline::Stage::Translation,
             ],
         },
+        undo_step,
         handle.state::<CurrentProject>(),
         handle.state::<Processing>(),
         handle.state::<JobChannel>(),
@@ -257,12 +260,13 @@ pub(crate) async fn add_ocr_brush(
         page,
         png: mask_png,
     });
-    let job = processing::process(
+    let job = processing::start(
         handle.clone(),
         koharu_pipeline::Scope::Region { page, bounds },
         koharu_pipeline::Operation::Only {
             stage: koharu_pipeline::Stage::Inpainting,
         },
+        undo_step,
         handle.state::<CurrentProject>(),
         handle.state::<Processing>(),
         handle.state::<JobChannel>(),

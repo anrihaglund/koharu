@@ -88,6 +88,18 @@ impl Session {
 
     #[tracing::instrument(level = "info", skip_all, fields(project = %self.project_id(), base = %patch.base_revision))]
     pub async fn commit(&mut self, patch: Patch) -> Result<Commit> {
+        self.apply(patch, true).await
+    }
+
+    /// Commits without keeping a way back, for how a project is looked at rather than
+    /// what it holds, such as which layers are shown. Earlier revisions stay undoable:
+    /// history ignores visibility.
+    #[tracing::instrument(level = "info", skip_all, fields(project = %self.project_id(), base = %patch.base_revision))]
+    pub async fn commit_unrecorded(&mut self, patch: Patch) -> Result<Commit> {
+        self.apply(patch, false).await
+    }
+
+    async fn apply(&mut self, patch: Patch, record: bool) -> Result<Commit> {
         if patch.project != self.current.state.document {
             return Err(Error::invalid("patch belongs to another project"));
         }
@@ -122,19 +134,21 @@ impl Session {
         )?;
         let stored = self.storage.save(&proposed).await?;
 
-        let inverse = patch
-            .operations
-            .iter()
-            .rev()
-            .map(Operation::reversed)
-            .collect::<Vec<_>>();
-        self.history.insert(
-            next_revision,
-            HistoryEntry {
-                inverse: inverse.into(),
-                _blobs: self.current.storage.blobs().clone(),
-            },
-        );
+        if record {
+            let inverse = patch
+                .operations
+                .iter()
+                .rev()
+                .map(Operation::reversed)
+                .collect::<Vec<_>>();
+            self.history.insert(
+                next_revision,
+                HistoryEntry {
+                    inverse: inverse.into(),
+                    _blobs: self.current.storage.blobs().clone(),
+                },
+            );
+        }
 
         let state = Arc::new(state);
         let snapshot = Snapshot::new(state, stored)?;

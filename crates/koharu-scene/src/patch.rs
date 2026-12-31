@@ -3,7 +3,8 @@ use std::sync::Arc;
 use revision::revisioned;
 
 use crate::{
-    BlobId, ComponentOwner, EntityId, Error, ProjectId, Relation, RelationId, Result, Snapshot,
+    BlobId, Component as _, ComponentOwner, EntityId, Error, ProjectId, Relation, RelationId,
+    Result, Snapshot, Visibility,
     component::{ComponentKey, StoredComponent},
     state::{State, StoredComponentEntry, load_components, store_components},
 };
@@ -134,8 +135,13 @@ impl Operation {
                 if actual_parent != Some(*parent) || actual_position != *position as usize {
                     return Err(Error::PatchConflict("entity position changed".to_owned()));
                 }
-                let current = store_components(&state.entity(*id)?.components);
-                if current != *components {
+                // Showing and hiding stays out of history, so it must not block it.
+                let mut current = store_components(&state.entity(*id)?.components);
+                current.retain(|entry| entry.key.kind != Visibility::KIND);
+                let expected = components
+                    .iter()
+                    .filter(|entry| entry.key.kind != Visibility::KIND);
+                if !current.iter().eq(expected) {
                     return Err(Error::PatchConflict("entity components changed".to_owned()));
                 }
                 state.remove_leaf(*id).map(|_| ())
@@ -168,7 +174,8 @@ impl Operation {
                 after,
             } => {
                 let current = component(state, *owner, key)?.map(|value| value.to_stored());
-                if current != *before {
+                // See `RemoveEntity` on visibility.
+                if key.kind != Visibility::KIND && current != *before {
                     return Err(Error::PatchConflict(format!(
                         "component {} changed",
                         key.kind

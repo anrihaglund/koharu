@@ -123,6 +123,11 @@ pub const TEXT_STROKE_FILL_EXTENSION: &str = "dev.koharu.text.stroke-fill";
 /// Like [`TEXT_FILL_ROLE`], for the border (stroke) of the text.
 pub const TEXT_STROKE_FILL_ROLE: &str = "text-stroke-fill";
 
+/// Typography extension holding a text layer's letter spacing: the extra space after
+/// every glyph in thousandths of the font size, which Photoshop calls tracking. Absent
+/// means none.
+pub const TEXT_TRACKING_EXTENSION: &str = "dev.koharu.text.tracking";
+
 #[revisioned(revision = 1)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct Typography {
@@ -138,6 +143,17 @@ pub struct Typography {
     pub alignment: Option<TextAlignment>,
     pub writing_mode: Option<WritingMode>,
     pub extensions: BTreeMap<String, String>,
+}
+
+impl Typography {
+    /// The layer's [`TEXT_TRACKING_EXTENSION`], or 0.
+    #[must_use]
+    pub fn tracking(&self) -> i32 {
+        self.extensions
+            .get(TEXT_TRACKING_EXTENSION)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0)
+    }
 }
 
 impl Component for Typography {

@@ -350,6 +350,8 @@ impl<'a> TextLayout<'a> {
     }
 
     #[must_use]
+    /// Extra advance after every glyph, and after every space on top of it, as
+    /// fractions of the font size, so it keeps its look when the text is fitted.
     pub fn with_spacing(mut self, letter: f32, word: f32) -> Self {
         self.letter_spacing = letter;
         self.word_spacing = word;
@@ -588,7 +590,7 @@ impl<'a> TextLayout<'a> {
                     let script_runs =
                         shape_script_runs(&shaper, shaping_text, &fonts, &run_options)?;
                     for mut shaped in script_runs {
-                        self.apply_spacing(shaping_text, &mut shaped);
+                        self.apply_spacing(font_size, shaping_text, &mut shaped);
                         if self.writing_mode.is_vertical() && self.center_vertical_punctuation {
                             self.center_vertical_punctuation(
                                 font_size,
@@ -1314,7 +1316,7 @@ impl<'a> TextLayout<'a> {
                 {
                     glyph.x_offset = -x_min;
                     glyph.x_advance = if index == last {
-                        extend_advance(x_max - x_min, self.letter_spacing)
+                        extend_advance(x_max - x_min, self.letter_spacing * font_size)
                     } else {
                         x_max - x_min + gap
                     };
@@ -1328,7 +1330,7 @@ impl<'a> TextLayout<'a> {
         shaped.y_advance = shaped.glyphs.iter().map(|glyph| glyph.y_advance).sum();
     }
 
-    fn apply_spacing(&self, text: &str, shaped: &mut ShapedRun<'a>) {
+    fn apply_spacing(&self, font_size: f32, text: &str, shaped: &mut ShapedRun<'a>) {
         if self.letter_spacing == 0.0 && self.word_spacing == 0.0 {
             return;
         }
@@ -1336,10 +1338,11 @@ impl<'a> TextLayout<'a> {
             let character = text
                 .get(glyph.cluster as usize..)
                 .and_then(|tail| tail.chars().next());
-            let extra = self.letter_spacing
+            let spacing = self.letter_spacing
                 + character
                     .filter(|character| character.is_whitespace())
                     .map_or(0.0, |_| self.word_spacing);
+            let extra = spacing * font_size;
             if self.writing_mode.is_vertical() {
                 glyph.y_advance = extend_advance(glyph.y_advance, extra);
             } else {
@@ -3427,6 +3430,20 @@ mod tests {
             first.x_advance - (bounds.x_max - bounds.x_min),
             font_size * 0.04,
         );
+        Ok(())
+    }
+
+    #[test]
+    fn letter_spacing_grows_with_the_font_size() -> anyhow::Result<()> {
+        let font = any_system_font();
+        for font_size in [16.0, 48.0] {
+            let plain = TextLayout::new(&font).with_font_size(font_size);
+            let spaced = plain.clone().with_spacing(0.1, 0.0);
+            let width = |layout: &TextLayout| -> anyhow::Result<f32> {
+                Ok(layout.run("abcd")?.lines[0].advance)
+            };
+            assert_approx_eq(width(&spaced)? - width(&plain)?, 4.0 * 0.1 * font_size);
+        }
         Ok(())
     }
 

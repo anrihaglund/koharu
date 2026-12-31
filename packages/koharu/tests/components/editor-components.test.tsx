@@ -89,6 +89,7 @@ const textLayer: Layer = {
     stroke_width: 0,
     alignment: 'Center',
     writing_mode: null,
+    tracking: 0,
   },
   layout: 'paragraph',
   automatic_region: null,
@@ -935,6 +936,56 @@ describe('greenfield editor', () => {
     unmount()
 
     expect(commit.mock.calls).toEqual([['ab']])
+  })
+
+  it('puts what was typed before the translation field existed into it', async () => {
+    installProject()
+    const commit = vi.spyOn(commands, 'setTranslation').mockResolvedValue(null)
+    act(() => {
+      useKoharuStore.setState({ translationFocus: 'element', typeahead: 'Hi ' })
+    })
+    const { unmount } = render(<Inspector />)
+
+    const translation = screen.getByTestId<HTMLTextAreaElement>('edit-translation-element')
+    await waitFor(() => expect(translation.value).toContain('Hi '))
+    expect(useKoharuStore.getState().typeahead).toBeNull()
+    unmount()
+    expect(commit).toHaveBeenCalledWith('element', translation.value)
+  })
+
+  it('sets letter spacing picked from its list', async () => {
+    installProject()
+    const user = userEvent.setup()
+    useKoharuStore.setState({ selectedLayers: ['element'] })
+    const apply = vi.spyOn(commands, 'setTypography').mockResolvedValue(null)
+    render(<Inspector />)
+
+    const spacing = screen.getByTestId('type-spacing')
+    expect(spacing).toHaveValue('')
+    expect(spacing).toHaveAttribute('placeholder', 'Auto')
+    await user.type(spacing, '{ArrowDown}')
+    await waitFor(() =>
+      expect(apply).toHaveBeenCalledWith([
+        { layer: 'element', typography: expect.objectContaining({ tracking: -5 }) },
+      ]),
+    )
+    await settle()
+    await user.clear(spacing)
+    await user.type(spacing, '0')
+    await user.tab()
+    expect(spacing).toHaveValue('')
+
+    await user.click(screen.getByRole('button', { name: 'Choose letter spacing' }))
+    expect(screen.queryByRole('menuitemradio', { name: '0' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('menuitemradio', { name: 'Auto' })).toBeChecked()
+    await user.click(await screen.findByRole('menuitemradio', { name: '-50' }))
+
+    await waitFor(() =>
+      expect(apply).toHaveBeenCalledWith([
+        { layer: 'element', typography: expect.objectContaining({ tracking: -50 }) },
+      ]),
+    )
+    await settle()
   })
 
   it('focuses the translation field of a freshly created text layer', async () => {

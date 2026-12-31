@@ -510,6 +510,7 @@ enum DraftMetadata {
         alignment: TextAlign,
         writing_mode: WritingMode,
         angle_degrees: f32,
+        tracking: i32,
     },
 }
 
@@ -860,6 +861,7 @@ impl Traversal<'_> {
             .as_ref()
             .and_then(|value| value.extensions.get(TEXT_ERASE_EXTENSION))
             .and_then(|value| TextErasure::parse(value));
+        let tracking = typography.as_ref().map_or(0, Typography::tracking);
         let is_bubble = balloon_contour.is_some();
         let descriptor = TextNodeDescriptor {
             entity,
@@ -888,7 +890,7 @@ impl Traversal<'_> {
             stroke_fill_blob,
             stroke: resolve_stroke(typography.as_ref()),
             line_height: 1.2,
-            letter_spacing: 0.0,
+            letter_spacing: tracking as f32 / 1000.0,
             word_spacing: 0.0,
             text_inset: [4.0; 4],
             point_text: !is_bubble && layout.kind == TextLayoutKind::Point,
@@ -908,6 +910,7 @@ impl Traversal<'_> {
                 alignment,
                 writing_mode,
                 angle_degrees: frame.angle_degrees,
+                tracking,
             },
             dependencies: dependencies.iter().cloned().collect(),
         }))
@@ -1278,6 +1281,7 @@ fn assemble_frame(
                 alignment,
                 writing_mode,
                 angle_degrees,
+                tracking,
             } => {
                 let metadata = node
                     .text
@@ -1294,6 +1298,7 @@ fn assemble_frame(
                     alignment,
                     writing_mode,
                     angle_degrees,
+                    tracking,
                 })
             }
         };

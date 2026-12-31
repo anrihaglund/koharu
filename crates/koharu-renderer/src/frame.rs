@@ -408,6 +408,8 @@ pub struct TextMetadata {
     pub alignment: TextAlign,
     pub writing_mode: WritingMode,
     pub angle_degrees: f32,
+    /// Letter spacing in thousandths of the font size.
+    pub tracking: i32,
 }
 
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]

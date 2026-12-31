@@ -87,6 +87,7 @@ const defaultTypography: Typography = {
   stroke_width: 0,
   alignment: null,
   writing_mode: null,
+  tracking: 0,
 }
 
 export function Inspector() {
@@ -197,6 +198,7 @@ function TypeInspector() {
       : [...available, defaultFont]
   }, [availableFonts])
   const size = Math.round((typography.size ?? 24) * 100) / 100
+  const tracking = typography.tracking ?? 0
   const weight = typography.font_weight ?? 400
   const selectedFamily = findFontFamily(families, typography.preferred_font ?? defaultFont.name)
   const styles = usableFontStyles(selectedFamily)
@@ -342,24 +344,48 @@ function TypeInspector() {
 
         {/* Style holds two buttons, so its column is two thirds of an Alignment or
             Direction column: its buttons come out the same width as theirs. */}
-        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_calc((100%_-_0.375rem)_/_3_+_1.333px)] gap-1.5'>
+        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_calc((100%_-_0.375rem)_/_3_+_1.333px)] gap-1.5'>
+          {/* Keyed by layer so an uncommitted draft never carries over when canvas-click
+              selection swaps layers inside one batched render (identical old/new props
+              would skip the resync). */}
           <InspectorField label={t('inspector.size')}>
-            {/* Keyed by layer so an uncommitted size draft never carries over
-                when canvas-click selection swaps layers inside one batched
-                render (identical old/new props would skip the resync). */}
-            <FontSizeField
+            <PresetNumberField
               key={current?.id ?? 'none'}
+              testId='type-size'
+              label={t('inspector.fontSize')}
+              chooseLabel={t('inspector.chooseFontSize')}
               disabled={disabled}
               value={size}
-              autoFit={typography.auto_fit}
+              presets={fontSizePresets}
+              min={0.5}
+              max={300}
+              step={0.5}
+              auto={{
+                active: typography.auto_fit,
+                select: () =>
+                  apply((value) => ({ ...value, size: value.size ?? size, auto_fit: true })),
+              }}
               onChange={(next) => apply((value) => ({ ...value, size: next, auto_fit: false }))}
-              onAutoFit={() =>
-                apply((value) => ({
-                  ...value,
-                  size: value.size ?? size,
-                  auto_fit: true,
-                }))
-              }
+            />
+          </InspectorField>
+          <InspectorField label={t('inspector.spacing')}>
+            <PresetNumberField
+              key={current?.id ?? 'none'}
+              testId='type-spacing'
+              label={t('inspector.letterSpacing')}
+              chooseLabel={t('inspector.chooseLetterSpacing')}
+              disabled={disabled}
+              value={tracking}
+              presets={spacingPresets}
+              min={-300}
+              max={1000}
+              step={5}
+              auto={{
+                active: tracking === 0,
+                value: 0,
+                select: () => apply((value) => ({ ...value, tracking: 0 })),
+              }}
+              onChange={(next) => apply((value) => ({ ...value, tracking: Math.round(next) }))}
             />
           </InspectorField>
           <InspectorField label={t('inspector.style')}>
@@ -749,7 +775,14 @@ function LayerEditor({ layer }: { layer: Layer }) {
 
   useEffect(() => {
     if (translationFocus !== layer.id) return
-    translationRef.current?.focus()
+    const field = translationRef.current
+    field?.focus()
+    // What was typed before the field existed goes in as if typed now.
+    const typed = useKoharuStore.getState().typeahead
+    if (field && typed) {
+      field.setRangeText(typed, field.selectionStart, field.selectionEnd, 'end')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
     clearTranslationFocus()
   }, [translationFocus, layer.id, clearTranslationFocus])
 
@@ -862,92 +895,129 @@ function InspectorField({
 }
 
 const fontSizePresets = [8, 9, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72, 96]
+// Thousandths of the font size, as Photoshop's tracking.
+const spacingPresets = [-100, -75, -50, -25, -10, 10, 25, 50, 75, 100, 200]
 
-function FontSizeField({
+/** A number typed in, or picked from a list as wide as the field. */
+function PresetNumberField({
+  testId,
+  label,
+  chooseLabel,
   value,
-  autoFit,
+  presets,
+  min,
+  max,
+  step,
   disabled,
+  auto,
   onChange,
-  onAutoFit,
 }: {
+  testId: string
+  label: string
+  chooseLabel: string
   value: number
-  autoFit: boolean
+  presets: number[]
+  min: number
+  max: number
+  step: number
   disabled: boolean
+  /** Leaving the number to the app, shown as an empty field. `value` is the number it
+      stands for, if that is always the same one. */
+  auto?: { active: boolean; value?: number; select: () => void }
   onChange: (value: number) => void
-  onAutoFit: () => void
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [draft, setDraft] = useState<number | null>(value)
+  const box = useRef<HTMLDivElement>(null)
+  const automatic = auto?.active ?? false
+  const shown = automatic ? null : value
+  const [draft, setDraft] = useState<number | null>(shown)
 
   useEffect(() => {
-    setDraft(autoFit ? null : value)
-  }, [autoFit, value])
+    setDraft(shown)
+  }, [shown])
+
+  const accepts = (next: number) => Number.isFinite(next) && next >= min && next <= max
 
   const select = (choice: string) => {
     if (choice === 'auto') {
       setDraft(null)
-      onAutoFit()
+      auto?.select()
       return
     }
-    const size = Number(choice)
-    if (Number.isFinite(size) && size > 0 && size <= 300) {
-      setDraft(size)
-      onChange(size)
+    const next = Number(choice)
+    if (accepts(next)) {
+      setDraft(next)
+      onChange(next)
     }
   }
 
   const commit = (next: number | null) => {
-    if (next !== null && next > 0 && next <= 300) {
+    if (next !== null && accepts(next)) {
       onChange(next)
+      if (next === auto?.value) setDraft(null)
     } else {
-      setDraft(autoFit ? null : value)
+      setDraft(shown)
     }
   }
 
   return (
     <NumberField
       id={id}
-      name='font-size'
+      name={testId}
       className='min-w-0'
       disabled={disabled}
       value={draft}
-      min={0.5}
-      max={300}
-      step={0.5}
+      min={min}
+      max={max}
+      step={step}
       onValueChange={setDraft}
       onValueCommitted={commit}
     >
-      <NumberFieldGroup>
+      <NumberFieldGroup ref={box}>
         <NumberFieldInput
-          data-testid='type-size'
-          aria-label={t('inspector.fontSize')}
-          placeholder={t('inspector.auto')}
+          data-testid={testId}
+          aria-label={label}
+          placeholder={auto ? t('inspector.auto') : undefined}
           className='px-2 text-left'
+          onKeyDown={(event) => {
+            // Arrows step from the number Auto stands for, not onto it (which reads as Auto).
+            const direction = { ArrowUp: 1, ArrowDown: -1 }[event.key]
+            if (draft !== null || auto?.value === undefined || !direction) return
+            event.preventDefault()
+            const next = auto.value + direction * step
+            setDraft(next)
+            commit(next)
+          }}
         />
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={disabled}
-            aria-label={t('inspector.chooseFontSize')}
+            aria-label={chooseLabel}
             className='grid size-6 shrink-0 place-items-center border-l border-input text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-40'
           >
             <ChevronDown className='size-3' />
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            align='end'
-            className='w-28 min-w-28 border border-border/50 p-0.5 shadow-sm ring-0'
+            anchor={box}
+            className='w-(--anchor-width) min-w-0 border border-border/50 p-0.5 shadow-sm ring-0'
           >
-            <DropdownMenuRadioGroup value={autoFit ? 'auto' : String(value)} onValueChange={select}>
-              <DropdownMenuRadioItem value='auto' className='min-h-6 py-0.5 text-[10px]'>
-                {t('inspector.auto')}
-              </DropdownMenuRadioItem>
-              {fontSizePresets.map((size) => (
+            <DropdownMenuRadioGroup
+              value={automatic ? 'auto' : String(value)}
+              onValueChange={select}
+            >
+              {auto && (
+                <DropdownMenuRadioItem value='auto' className='min-h-6 py-0.5 text-[10px]'>
+                  {t('inspector.auto')}
+                </DropdownMenuRadioItem>
+              )}
+              {presets.map((preset) => (
                 <DropdownMenuRadioItem
-                  key={size}
-                  value={String(size)}
+                  key={preset}
+                  value={String(preset)}
                   className='min-h-6 py-0.5 text-[10px] tabular-nums'
                 >
-                  {size}
+                  {preset}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

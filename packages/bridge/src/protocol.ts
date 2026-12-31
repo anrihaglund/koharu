@@ -102,6 +102,7 @@ export const commands = {
 	/**
 	 *  OCR Brush: the stroke is a mask. A rotated text box is fitted around it, only the painted
 	 *  area is read (OCR) and translated, and only the painted area is cleaned (inpainting).
+	 *  The box and everything read into and cleaned under it are one undo step.
 	 */
 	addOcrBrush: (page: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<LayerCommit>("add_ocr_brush", { page, points: points.map(i=>i) }),
 	commitPaint: (page: EntityId, layer: string | null, points: BrushPoint[], color: [number, number, number, number]) => __TAURI_INVOKE<LayerCommit>("commit_paint", { page, layer, points: points.map(i=>i), color }),
@@ -547,6 +548,8 @@ export type Typography = {
 	stroke_width: number | null,
 	alignment: TextAlignment | null,
 	writing_mode: WritingMode | null,
+	/**  Extra space after every letter, in thousandths of the font size. */
+	tracking: number,
 	/**  Whether an image paints the text. Read-only: edits never change it. */
 	fill_image?: boolean,
 	/**  Whether an image paints the border. Read-only: edits never change it. */

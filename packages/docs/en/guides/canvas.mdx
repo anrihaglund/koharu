@@ -20,7 +20,7 @@ On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rot
 
 <Tabs>
   <Tab title='Text'>
-    Drag with **Text** to create a paragraph frame; a click alone does not create a text box.
+    Drag with **Text** to create a paragraph frame; a click or a very short drag does not create a text box. Shortcuts wait while the box is made, and what you type meanwhile goes into its translation.
     Enter the translation in the inspector and adjust [typography and fitting](./typesetting.mdx).
   </Tab>
   <Tab title='Brush and Eraser'>
@@ -41,7 +41,7 @@ On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rot
     Paint over text with **OCR Brush** (`O`). Releasing the stroke creates a text box around the
     painted area, reads only what you painted, translates it, and cleans just those pixels. It uses
     the same brush size as the other brush tools and never runs detection, so it works where
-    detection missed text.
+    detection missed text. Everything a stroke does is one undo step.
   </Tab>
   <Tab title='Color picker'>
     Sample the composited canvas with **Color picker**. Apply the sampled color to brush strokes or
