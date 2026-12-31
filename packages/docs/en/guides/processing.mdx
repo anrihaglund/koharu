@@ -42,10 +42,10 @@ Each stage commits when it finishes. Completed work remains available if a later
 Stages with no applicable input complete without inference. A page with no detected text does not need OCR or translation. Detection and inpainting that skip an already processed page don't load their model; otherwise the model loads first.
 
 <Warning>
-  Rerunning a stage does not discard your edits. Detection skips any page that already has a text
-  region, so delete the existing regions to detect a page again. OCR and translation replace
-  generated text but keep source text and translations you edited. Inpainting skips a page that
-  already has a cleanup layer unless you paint a new **Remove** mask.
+  Rerunning a stage does not discard your edits. Detection skips a page that still holds text from
+  an earlier detection or the **OCR Brush**, so delete those text layers to detect it again. OCR and
+  translation replace generated text but keep source text and translations you edited. Inpainting
+  skips a page that already has a cleanup layer unless you paint a new **Remove** mask.
 </Warning>
 
 Continue with [text review](/en/guides/review) or [cleanup](/en/guides/cleanup).

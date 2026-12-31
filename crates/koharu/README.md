@@ -6,24 +6,25 @@ diagnostics, Tauri build integration, and application configuration.
 ## Application boundary
 
 ```text
-React
+React + koharu-canvas (WASM)
   | direct Tauri commands
   | typed IPC channels
   v
 koharu-app
   | Tauri-managed project, canvas, pipeline, jobs, and channel state
   +-> koharu-scene
-  +-> koharu-desktop -> koharu-canvas
-  +-> koharu-renderer -> raster / koharu-psd
+  +-> koharu-pipeline
+  +-> koharu-desktop -> koharu-renderer -> koharu-rasterizer
+  +-> koharu-psd
 
-koharu -> koharu-app + koharu-desktop
+koharu -> koharu-app
 ```
 
-Every operation has a named Tauri command. Commands that mutate a project take
-its id and current revision directly. The frontend serializes those mutations
-and uses the returned revision for the next call.
+Every operation has a named Tauri command. Commands that edit the project name
+the pages or entities they change; a transform commit also names the revision it
+was previewed on.
 
-Native updates do not share an event envelope. `connect` binds independent
+Native updates do not share an event envelope. `subscribe` binds independent
 typed channels for the open project, canvas state, jobs, downloads, and
 resource telemetry. Tauri state is the only
 application state container.

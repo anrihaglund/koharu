@@ -10,7 +10,7 @@ Open **Settings → Pipeline** to see the model for each stage. This build ships
 
 **Koharu Layout 3** (release candidate) finds dialogue and hand-drawn sound effects and masks their ink. It does not detect speech bubbles or panels, so a translation is fitted to the box around the original lettering; widen the box when it sets too small.
 
-**Onomatopoeia** (off by default) gives sound effects text blocks, so they are read, translated, and cleaned like dialogue. A region you draw takes them either way. **Mask dilation** grows the text mask by that many pixels before cleaning. The text and onomatopoeia thresholds control how much evidence each class needs. Lower thresholds retain more uncertain regions and may increase false positives. Compare several representative pages before changing thresholds. Detection skips a page that already has text regions, so delete them to detect the page again with new thresholds.
+**Onomatopoeia** (off by default) gives sound effects text blocks, so they are read, translated, and cleaned like dialogue. A region you draw takes them either way. **Mask dilation** grows the text mask by that many pixels before cleaning. The text and onomatopoeia thresholds control how much evidence each class needs. Lower thresholds retain more uncertain regions and may increase false positives. Compare several representative pages before changing thresholds. Detection skips a page that still holds detected text, so delete those text layers to detect the page again with new thresholds.
 
 ## OCR
 

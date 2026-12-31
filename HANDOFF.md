@@ -25,9 +25,9 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 
 ## Differences from 0.83.5
 
-### Storage (`.khr`, `koharu-storage`; format details in its README)
-- Each brush/inpaint stroke stores the whole Cleanup layer again, so collection matters: on project open and close (with `VACUUM`), and in place when `Session` trims undo (256 revisions kept; `Project::forget_trimmed_steps` drops the app's undo groups reaching past them). `close_current_project` awaits it because callers then delete/rename/copy/exit. The pipeline writes Cleanup PNGs with `Default` compression and adaptive filtering (`Fast` doubled them); brush saves keep `write_to`'s fast level for speed, and reuse the renderer's decoded pixels.
-- Exclusivity is SQLite's own exclusive lock (`sqlite.rs::claim`); a whole-file lock would block SQLite itself. No WAL, so a closed project is one file.
+### Storage (`.khr`; format, locking and collection: `koharu-storage`'s README)
+- Each brush/inpaint stroke stores the whole Cleanup layer again, so collection matters. `Session` keeps 256 undo revisions (`Project::forget_trimmed_steps` drops the app's undo groups reaching past them), and `close_current_project` awaits collection because callers then delete/rename/copy/exit. The pipeline writes Cleanup PNGs with `Default` compression and adaptive filtering (`Fast` doubled them); brush saves keep `write_to`'s fast level for speed, and reuse the renderer's decoded pixels.
+- Exclusivity is SQLite's own lock: a whole-file lock would block SQLite itself.
 - Tests: `cargo test -p koharu-storage -p koharu-scene --lib`.
 
 ### Models and translation
@@ -78,9 +78,7 @@ Light/System themes and the Appearance tab; Edit/Process/View/Help menus, About;
 
 ## Upstream handling
 
-Fixes are reviewed by hand; check koharu-rs/koharu releases manually. **Everything through 0.128.0 and `main` at `6a19d11d` has been triaged** (checked 2026-12-29): don't re-review it.
-
-Ported (koharu-rs ids; don't re-port): `5f6b48a1`, `6a2bbb15`, `9c0f18a9`, `2d22ab8b`, `c60ea084`, `fcfdfb03`, `8e725fbf` (as `koharu-pipeline/src/cache.rs`; the cache is never emptied between pages of a run), `daaa6b5e` (pinned `imageproc` fork), `10e7a08e`, `3cf6b964`, `eef34b09`, `2870c37b`, `d06891e6`, `6f90b46a`, `5cd00d1a`, `4237b8dd`, `4c333eb7`, `bd354166`, `bcac8a89`, `168aa434`, `3b862cc7`, `5354d309`, `610c7095`, `efbb1842`, `be233c8c`, `620d4eb6`, `a7cb39df`, `96a16653`, `b43358da`, `cdf601e8`, `25d73765`, `abe71eab`, `a8677ba9`, `f71a2b2e`, `9380f7b3`, `4e15182d`, `d7bae119`, `beaafaa3`.
+Fixes are reviewed by hand; check koharu-rs/koharu releases manually. **Everything through 0.128.0 and `main` at `25ed13ec` has been triaged** (checked 2026-12-30): don't re-review or re-port it.
 
 Possible future ports, declined so far: `392cc516` (relaunch via Explorer when started elevated, which CEF refuses), `9a3870dd` (NVIDIA profile against OLED flicker; owner's choice), `c8f8f642` (non-Latin shortcut layouts), `09151c3c` (pages above ~134 MP).
 
