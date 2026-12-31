@@ -416,6 +416,9 @@ impl Network {
                 mask,
             });
         }
+        // Deliberate divergence: upstream returns its pieces as it took them,
+        // dialogue before sound effects. The app's layer schema, older than
+        // this model, takes a page's lettering in reading order.
         let boxes = lettering.iter().map(|item| item.bbox).collect::<Vec<_>>();
         let mut slots = lettering.into_iter().map(Some).collect::<Vec<_>>();
         Ok(reading_order(&boxes)

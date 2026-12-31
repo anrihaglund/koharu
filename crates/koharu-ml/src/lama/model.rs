@@ -28,9 +28,13 @@ impl Model {
         kind: Kind,
     ) -> Result<Self> {
         let vs = nn::VarStore::new(device, kind);
-        // The detector runs in FP32 whatever the generator's precision.
-        let halo = HaloDetector::new(&(vs.root().with_kind(Kind::Float) / "halo_net"))?;
-        let generator = FFCResNetGenerator::new(&(&vs.root() / "backbone"), config)?;
+        // Both run in FP32 whatever the store's precision: the detector as the
+        // reference graph does, and the generator as a deliberate divergence.
+        // The graph runs it in FP16, where here its output is wrong on every
+        // window, and in BF16 it leaves dark smears of the lettering.
+        let root = vs.root().with_kind(Kind::Float);
+        let halo = HaloDetector::new(&(root.clone() / "halo_net"))?;
+        let generator = FFCResNetGenerator::new(&(&root / "backbone"), config)?;
         Ok(Self {
             vs,
             halo,
@@ -57,8 +61,8 @@ impl Model {
         let generator_mask = HaloDetector::generator_mask(&probability, mask, ring)?;
         let painted = HaloDetector::composite_mask(&probability, mask)?;
         let visible = image.mul_tensor(&generator_mask.neg()?.add_scalar(1.0, 1)?)?;
-        let input = Tensor::cat(&[visible, generator_mask], 1)?.to_kind(self.vs.kind())?;
-        let generated = self.generator.forward(&input)?.to_kind(Kind::Float)?;
+        let input = Tensor::cat(&[visible, generator_mask], 1)?;
+        let generated = self.generator.forward(&input)?;
         let generated = lock_monochrome(generated, image, mask)?;
         let output = generated
             .mul_tensor(&painted)?

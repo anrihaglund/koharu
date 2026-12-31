@@ -72,6 +72,9 @@ impl InpaintModel {
                         .push((self.pad_forward(model, &crop_image, &crop_mask)?, crop_box));
                 }
 
+                // Deliberate divergence: upstream pastes each whole crop, which
+                // would put the source back over halo pixels an earlier crop
+                // painted.
                 let mut painted = GrayImage::new(image.width(), image.height());
                 let mut result = image;
                 for (crop, [left, top, _, _]) in crop_results {
@@ -286,8 +289,11 @@ fn boxes_from_mask(mask: &GrayImage) -> Vec<[u32; 4]> {
             .copy_from_slice(&mask.as_raw()[source_start..source_start + cropped_width as usize]);
     }
 
+    // Where crops overlap, the last one pasted wins, so their order shows.
+    // OpenCV, which upstream finds contours with, lists them last found first.
     find_contours_with_threshold::<u32>(&padded, 127)
         .into_iter()
+        .rev()
         .filter(|contour| contour.border_type == BorderType::Outer && contour.parent.is_none())
         .filter_map(|contour| {
             let mut points = contour.points.into_iter();
@@ -439,5 +445,17 @@ mod tests {
         assert_eq!(halo.ring[at(16, 8)], 1.0);
         assert_eq!(halo.ring[at(17, 8)], 0.0);
         assert_eq!(halo.ring[at(14, 11)], 0.0);
+    }
+
+    #[test]
+    fn boxes_come_in_the_order_opencv_lists_contours() {
+        let mask = GrayImage::from_fn(8, 8, |x, y| {
+            Luma([if matches!((x, y), (1, 1) | (5, 5)) {
+                255
+            } else {
+                0
+            }])
+        });
+        assert_eq!(boxes_from_mask(&mask), [[5, 5, 6, 6], [1, 1, 2, 2]]);
     }
 }

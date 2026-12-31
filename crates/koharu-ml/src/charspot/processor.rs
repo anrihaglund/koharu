@@ -51,6 +51,8 @@ pub(super) fn preprocess(image: &RgbImage, budget: u64) -> Result<Input> {
         ((f64::from(side) * scale).round_ties_even() as u32).clamp(1, cells * CELL)
     };
     let (resized_width, resized_height) = (fit(image.width(), columns), fit(image.height(), rows));
+    // Upstream resizes with Pillow, whose fixed-point rounding differs from
+    // this resizer's in a few values, by at most two levels.
     let resized = crate::image::resize(image, resized_width, resized_height, RESIZE)?;
 
     let border: Vec<[u8; 3]> = (0..resized_width)
