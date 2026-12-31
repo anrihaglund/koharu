@@ -23,6 +23,12 @@ On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rot
     Drag with **Text** to create a paragraph frame; a click or a very short drag does not create a text box. Shortcuts wait while the box is made, and what you type meanwhile goes into its translation.
     Enter the translation in the inspector and adjust [typography and fitting](./typesetting.mdx).
   </Tab>
+  <Tab title='OCR Brush'>
+    Paint over text with **OCR Brush** (`O`). Releasing the stroke creates a text box around the
+    painted area, reads only what you painted, translates it, and cleans just those pixels. It uses
+    the same brush size as the other brush tools and never runs detection, so it works where
+    detection missed text. Everything a stroke does is one undo step.
+  </Tab>
   <Tab title='Brush and Eraser'>
     **Brush** paints into the page's cleanup layer with the chosen color and diameter, and
     **Eraser** removes paint from it; strokes merge into that one layer rather than creating a
@@ -37,15 +43,22 @@ On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rot
     back to painting and erasing the page.
 
   </Tab>
-  <Tab title='OCR Brush'>
-    Paint over text with **OCR Brush** (`O`). Releasing the stroke creates a text box around the
-    painted area, reads only what you painted, translates it, and cleans just those pixels. It uses
-    the same brush size as the other brush tools and never runs detection, so it works where
-    detection missed text. Everything a stroke does is one undo step.
+  <Tab title='Texture Brush'>
+    Copy a screentone or other fill from the page. The first **Texture Brush** stroke samples
+    the area you paint; later strokes paint that texture onto the page's cleanup layer. Repeating
+    screentones are copied dot for dot and stay in line with the original; textures that do not
+    repeat are extended with the LaMa model. Paint only the texture, since any lettering or line
+    art inside the stroke is sampled too. Use the dropper button by the brush size to sample
+    again. In the Inspector, **Fill with texture** and **Fill border with texture** start the same
+    brush and fill the selected text with your sample.
   </Tab>
-  <Tab title='Color picker'>
-    Sample the composited canvas with **Color picker**. Apply the sampled color to brush strokes or
-    text styling.
+  <Tab title='Clone Brush'>
+    Cover lettering or a blemish with another part of the page. After choosing **Clone Brush** (`S`),
+    click the spot to copy from, then paint: the stroke copies the page from the same distance away,
+    as it looks without its text, onto the cleanup layer. A cross marks the point being copied.
+    With **Aligned** on, the button under the brush size, every stroke keeps the first stroke's
+    distance; off, each stroke starts again from the spot. To pick another spot, press `S` again or
+    use the button below **Aligned**. Another page needs its own.
   </Tab>
   <Tab title='Remove'>
     Paint over source marks with **Remove**. Releasing the stroke runs inpainting on that area
@@ -53,14 +66,9 @@ On a box you drew, **Reset** (Reset changes) takes back bending, erasing and rot
     layer. Further brush strokes wait their turn; a **Remove** stroke is rejected while a
     processing run you started is working. See [cleanup](./cleanup.mdx).
   </Tab>
-  <Tab title='Texture brush'>
-    Copy a screentone or other fill from the page. The first **Texture brush** stroke samples
-    the area you paint; later strokes paint that texture onto the page's cleanup layer. Repeating
-    screentones are copied dot for dot and stay in line with the original; textures that do not
-    repeat are extended with the LaMa model. Paint only the texture, since any lettering or line
-    art inside the stroke is sampled too. Use the dropper button by the brush size to sample
-    again. In the Inspector, **Fill with texture** and **Fill border with texture** start the same
-    brush and fill the selected text with your sample.
+  <Tab title='Color Picker'>
+    Sample the composited canvas with **Color Picker**. Apply the sampled color to brush strokes or
+    text styling.
   </Tab>
 </Tabs>
 

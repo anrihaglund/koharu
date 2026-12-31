@@ -67,8 +67,11 @@ Stored as typography extensions (`dev.koharu.text.*`), each edit one undo step. 
 - Letter spacing (`tracking`, -300..1000) is in thousandths of the font size, in layout and PSD text alike.
 - Inspector reset (`reset_text`) clears warp and erasing and restores auto geometry or uprights a user box.
 
-### Texture brush (`texture_brush`, `y`; `koharu-app/src/commands/texture.rs`)
+### Texture Brush (`texture_brush`, `y`; `koharu-app/src/commands/texture.rs`)
 First stroke samples (source + Cleanup), later strokes paint onto Cleanup. Repeating screentone is copied lattice-aligned (`koharu-renderer/src/texture.rs`; LaMa smears fine dots); other samples are grown by LaMa and mirror-tiled. The sample is in memory only; gradients aren't modelled.
+
+### Clone Brush (`clone_brush`, `s`; `koharu-app/src/commands/clone_brush.rs`)
+Upstream's Clone Stamp, ported: a plain click picks the source (no Alt), strokes copy the page's shown rasters from before the stroke onto Cleanup, Aligned is on by default. The preview is the raster layers drawn again, moved and kept inside the brush mask (`DrawMask::Keep`), so a long stroke costs no more than any other. Texture Brush's icon is the paint roller; the stamp is this one's.
 
 ### Webview/CEF gotchas
 - Closing with X runs `close_current_project` before `window.destroy()`.

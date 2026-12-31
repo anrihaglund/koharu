@@ -1,4 +1,5 @@
 pub(crate) mod canvas;
+pub(crate) mod clone_brush;
 pub(crate) mod editing;
 pub(crate) mod fonts;
 pub(crate) mod import;
@@ -112,6 +113,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri_runtime_cef::CefRuntime> {
             canvas::commit_erase,
             canvas::commit_transform,
             canvas::commit_inpaint,
+            clone_brush::paint_clone,
         ])
         .disable_serde_phases()
         .error_handling(ErrorHandlingMode::Throw)

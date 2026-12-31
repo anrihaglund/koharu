@@ -953,6 +953,28 @@ describe('greenfield editor', () => {
     expect(commit).toHaveBeenCalledWith('element', translation.value)
   })
 
+  it('lists the tools in their order', () => {
+    installProject()
+    render(
+      <TooltipProvider>
+        <ToolBar />
+      </TooltipProvider>,
+    )
+
+    expect(screen.getAllByRole('button').map((tool) => tool.getAttribute('aria-label'))).toEqual([
+      'Select',
+      'Text',
+      'OCR Brush',
+      'Brush',
+      'Texture Brush',
+      'Clone Brush',
+      'Eraser',
+      'Remove',
+      'Color Picker',
+      'Pan',
+    ])
+  })
+
   it('sets letter spacing picked from its list', async () => {
     installProject()
     const user = userEvent.setup()

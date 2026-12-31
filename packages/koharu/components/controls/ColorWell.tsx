@@ -1,6 +1,6 @@
 'use client'
 
-import { Minus, Pipette, Plus, SquareSlash, Stamp } from 'lucide-react'
+import { Minus, PaintRoller, Pipette, Plus, SquareSlash } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { useTranslation } from 'react-i18next'
@@ -73,7 +73,7 @@ export function ColorWell(props: ColorWellProps) {
         )}
       >
         {image?.active ? (
-          <Stamp
+          <PaintRoller
             aria-hidden='true'
             className={cn('text-muted-foreground', size === 'sm' ? 'size-3.5' : 'size-4')}
           />
@@ -148,7 +148,7 @@ export function ColorWell(props: ColorWellProps) {
               aria-pressed={image.active}
               onClick={image.onToggle}
             >
-              <Stamp />
+              <PaintRoller />
             </Button>
           )}
         </div>

@@ -28,6 +28,9 @@ interface CanvasOverlayProps {
   cursor: Point | null
   brushSize: number
   showBrushCursor: boolean
+  /** The Clone Brush's source: a cross marks the page point `at`, or with an `offset`, the
+   * point that far from the pointer. */
+  clone?: { at: Point; offset: [number, number] | null } | null
   /** The mesh being dragged, shown before the canvas has saved it. */
   warpPreview: TextWarp | null
   onTransformStart: (elements: TransformFrame[]) => void
@@ -49,6 +52,7 @@ export function CanvasOverlay({
   cursor,
   brushSize,
   showBrushCursor,
+  clone,
   warpPreview,
   onTransformStart,
   onTransformFrame,
@@ -142,6 +146,20 @@ export function CanvasOverlay({
         />
       )}
 
+      {clone && (
+        <CloneMark
+          {...(clone.offset && cursor
+            ? {
+                x: cursor.x / window.devicePixelRatio + clone.offset[0] * scale,
+                y: cursor.y / window.devicePixelRatio + clone.offset[1] * scale,
+              }
+            : {
+                x: camera.translation[0] / window.devicePixelRatio + clone.at.x * scale,
+                y: camera.translation[1] / window.devicePixelRatio + clone.at.y * scale,
+              })}
+        />
+      )}
+
       {selectionControl && (
         <SelectionControls
           container={root}
@@ -160,6 +178,22 @@ export function CanvasOverlay({
         />
       )}
     </div>
+  )
+}
+
+/** A cross, white on black so that it shows on any page. */
+function CloneMark({ x, y }: { x: number; y: number }) {
+  return (
+    <svg
+      data-testid='clone-source'
+      className='absolute size-[17px] -translate-x-1/2 -translate-y-1/2'
+      style={{ left: x, top: y }}
+      viewBox='0 0 17 17'
+      fill='none'
+    >
+      <path d='M8.5 0v17M0 8.5h17' stroke='black' strokeWidth='3' />
+      <path d='M8.5 0v17M0 8.5h17' stroke='white' />
+    </svg>
   )
 }
 

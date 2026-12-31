@@ -113,6 +113,8 @@ export const commands = {
 	 *  has ended.
 	 */
 	commitInpaint: (page: EntityId, points: BrushPoint[]) => __TAURI_INVOKE<Revision>("commit_inpaint", { page, points: points.map(i=>i) }),
+	/**  Paints the stroke with what lies `offset` away from it on the page. */
+	paintClone: (page: EntityId, points: BrushPoint[], offset: [number, number]) => __TAURI_INVOKE<LayerCommit>("paint_clone", { page, points: points.map(i=>i), offset }),
 };
 
 /* Types */
@@ -189,6 +191,7 @@ export type EnabledBindings = {
 	color_picker?: boolean,
 	remove?: boolean,
 	texture_brush?: boolean,
+	clone_brush?: boolean,
 	pan?: boolean,
 	fit?: boolean,
 	toggle_text?: boolean,
@@ -289,6 +292,7 @@ export type KeyBindings = {
 	color_picker?: string,
 	remove?: string,
 	texture_brush?: string,
+	clone_brush?: string,
 	pan?: string,
 	fit?: string,
 	toggle_text?: string,

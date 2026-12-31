@@ -21,11 +21,11 @@ use skrifa::{
 };
 
 use crate::{
-    Bounds, BrushRun, CompositionCommand, Error, FillRule, LayerId, LayerKind, PathElement,
-    PreparedContent, PreparedElementFrame, PreparedErase, PreparedEraseStroke, PreparedFrame,
-    PreparedFrameBundle, PreparedFrameManifest, PreparedGlyphRun, PreparedPath, PreparedResource,
-    PreparedResourceStore, PreparedScene, PreparedSceneCommand, Presentation, RasterDraw,
-    ResourceId, Result, Revision,
+    Bounds, BrushRun, CompositionCommand, DrawMask, Error, FillRule, LayerId, LayerKind,
+    PathElement, PreparedContent, PreparedElementFrame, PreparedErase, PreparedEraseStroke,
+    PreparedFrame, PreparedFrameBundle, PreparedFrameManifest, PreparedGlyphRun, PreparedPath,
+    PreparedResource, PreparedResourceStore, PreparedScene, PreparedSceneCommand, Presentation,
+    RasterDraw, ResourceId, Result, Revision,
     warp::{OutlinePath, glyph_to_layer},
 };
 
@@ -120,7 +120,7 @@ impl Frame {
                         image: image.clone(),
                         transform: outer * layer.placement(),
                         opacity: presentation.opacity.clamp(0.0, 1.0),
-                        erase: false,
+                        mask: DrawMask::None,
                     }));
                 }
             } else {

@@ -10,7 +10,7 @@ import {
 } from './protocol'
 
 export type CanvasColor = [number, number, number, number]
-export type CanvasStrokeKind = 'paint' | 'erase' | 'inpaint' | 'restore'
+export type CanvasStrokeKind = 'paint' | 'erase' | 'inpaint' | 'restore' | 'clone'
 export type WorkspaceColor = [number, number, number]
 
 export interface CanvasStroke {
@@ -20,6 +20,8 @@ export interface CanvasStroke {
   layer: string | null
   point: BrushPoint
   color?: CanvasColor
+  /** For `clone`: from a painted point to the point it copies, in whole page pixels. */
+  offset?: [number, number]
 }
 
 export interface Canvas {
@@ -93,6 +95,8 @@ interface CanvasHandle {
     layer: string | null,
     point: BrushPoint,
     color: Uint8Array,
+    offsetX: number,
+    offsetY: number,
   ): number
   extendStroke(points: BrushPoint[]): void
   finishStroke(): void
@@ -198,6 +202,8 @@ export async function createCanvas(
         stroke.layer,
         stroke.point,
         new Uint8Array(stroke.color ?? [0, 0, 0, 0]),
+        stroke.offset?.[0] ?? 0,
+        stroke.offset?.[1] ?? 0,
       ),
     extendStroke: (points) => canvas.extendStroke(points),
     finishStroke: () => canvas.finishStroke(),

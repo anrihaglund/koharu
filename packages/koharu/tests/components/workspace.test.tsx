@@ -744,6 +744,49 @@ describe('canvas interaction adapter', () => {
     expect(sample).toHaveBeenCalledOnce()
   })
 
+  it('picks the Clone Brush source with a click, then paints from it', async () => {
+    installProject()
+    useKoharuStore.getState().setTool('clone_brush')
+    useKoharuStore.setState({ cloneAligned: true })
+    const paint = vi
+      .spyOn(commands, 'paintClone')
+      .mockResolvedValue({ revision: 2, layer: 'element' })
+    const surface = renderWorkspace()
+    act(() => useKoharuStore.setState({ camera: { zoom: 1, translation: [0, 0], fitted: false } }))
+    const dab = (pointerId: number, clientX: number) => {
+      fireEvent.pointerDown(surface, { button: 0, pointerId, clientX, clientY: 70 })
+      fireEvent.pointerUp(surface, { pointerId, clientX, clientY: 70 })
+    }
+    const offsets = () => paint.mock.calls.map(([, , offset]) => offset)
+
+    dab(31, 60)
+    expect(canvas.beginStroke).not.toHaveBeenCalled()
+    expect(useKoharuStore.getState().cloneSource).toEqual({
+      page: 'page',
+      at: { x: 50, y: 50 },
+      offset: null,
+    })
+    expect(screen.getByTestId('clone-source')).toBeInTheDocument()
+
+    dab(32, 160)
+    expect(canvas.beginStroke).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'clone', offset: [-100, 0] }),
+    )
+    // Aligned, a later stroke keeps the first one's offset; off, it starts from the source.
+    dab(33, 360)
+    act(() => useKoharuStore.getState().setCloneAligned(false))
+    dab(34, 360)
+    await waitFor(() => expect(paint).toHaveBeenCalledTimes(3))
+    expect(offsets()).toEqual([
+      [-100, 0],
+      [-100, 0],
+      [-300, 0],
+    ])
+
+    fireEvent.keyDown(window, { key: 's' })
+    expect(useKoharuStore.getState().cloneSource).toBeNull()
+  })
+
   it('resizes a selected layer through Koharu selection controls', async () => {
     installProject()
     useKoharuStore.setState({ selectedLayers: ['element'] })

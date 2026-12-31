@@ -80,11 +80,14 @@ fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
     if uniforms.format_options.x > 0.0 {
         color = vec4<f32>(color.rgb * color.a, color.a);
     }
-    var erase = 0.0;
-    if uniforms.target_options.w > 0.0 {
-        erase = textureSample(erase_texture, texture_sampler, input.screen_uv).a;
+    // 1 cuts the mask out of the draw, -1 keeps only what is inside it.
+    var shown = 1.0;
+    let masking = uniforms.target_options.w;
+    if masking != 0.0 {
+        let mask = textureSample(erase_texture, texture_sampler, input.screen_uv).a;
+        shown = select(mask, 1.0 - mask, masking > 0.0);
     }
-    return color * (uniforms.target_options.z * (1.0 - erase * uniforms.target_options.w));
+    return color * (uniforms.target_options.z * shown);
 }
 "#;
 
@@ -103,8 +106,18 @@ pub struct RasterDraw {
     pub image: RasterImage,
     pub transform: Affine,
     pub opacity: f32,
-    /// Cuts the brush mask out of this layer.
-    pub erase: bool,
+    pub mask: DrawMask,
+}
+
+/// What the brush mask does to a layer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DrawMask {
+    #[default]
+    None,
+    /// Cuts the mask out of the layer.
+    Cut,
+    /// Shows the layer only inside the mask, and not at all before there is one.
+    Keep,
 }
 
 struct CachedTexture {
@@ -534,8 +547,14 @@ impl GpuCompositor {
         for command in commands {
             match command {
                 CompositionCommand::Raster(draw) => {
-                    let mask = self.brush.view().filter(|_| draw.erase);
-                    let erased = mask.is_some();
+                    let mask = self.brush.view().filter(|_| draw.mask != DrawMask::None);
+                    if mask.is_none() && draw.mask == DrawMask::Keep {
+                        continue;
+                    }
+                    let masking = match mask {
+                        Some(_) => draw.mask,
+                        None => DrawMask::None,
+                    };
                     for tile in draw.image.tiles() {
                         let cached = self
                             .images
@@ -575,7 +594,7 @@ impl GpuCompositor {
                                 tile.resource_size(),
                                 size,
                                 draw.opacity.clamp(0.0, 1.0),
-                                erased,
+                                masking,
                                 false,
                             ),
                         });
@@ -624,7 +643,11 @@ impl GpuCompositor {
                             size,
                             size,
                             1.0,
-                            mask.is_some(),
+                            if mask.is_some() {
+                                DrawMask::Cut
+                            } else {
+                                DrawMask::None
+                            },
                             // Vello's fine stage un-premultiplies before storing its target.
                             true,
                         ),
@@ -656,7 +679,7 @@ impl GpuCompositor {
                             size,
                             size,
                             opacity.clamp(0.0, 1.0),
-                            false,
+                            DrawMask::None,
                             false,
                         ),
                     });
@@ -849,7 +872,7 @@ fn draw_uniforms(
     resource_size: (u32, u32),
     target_size: (u32, u32),
     opacity: f32,
-    use_erase: bool,
+    mask: DrawMask,
     straight_alpha: bool,
 ) -> [f32; UNIFORM_FLOATS] {
     let [a, b, c, d, e, f] = transform.as_coeffs();
@@ -867,7 +890,11 @@ fn draw_uniforms(
         target_size.0 as f32,
         target_size.1 as f32,
         opacity,
-        f32::from(use_erase),
+        match mask {
+            DrawMask::None => 0.0,
+            DrawMask::Cut => 1.0,
+            DrawMask::Keep => -1.0,
+        },
         f32::from(straight_alpha),
         f32::from(pixel_aligned),
         0.0,

@@ -26,6 +26,7 @@ export type CanvasTool =
   | 'color_picker'
   | 'remove'
   | 'texture_brush'
+  | 'clone_brush'
   | 'pan'
 export const MIN_BRUSH_DIAMETER = 1
 export const MAX_BRUSH_DIAMETER = 128
@@ -36,13 +37,21 @@ export function isBrushTool(tool: CanvasTool): boolean {
     tool === 'eraser' ||
     tool === 'remove' ||
     tool === 'ocr_brush' ||
-    tool === 'texture_brush'
+    tool === 'texture_brush' ||
+    tool === 'clone_brush'
   )
 }
 
 export interface CanvasBrush {
   diameter: number
   color: string
+}
+/** Where the Clone Brush copies from, on the page it was picked on. */
+export interface CloneSource {
+  page: EntityId
+  at: { x: number; y: number }
+  /** From a painted point to the point it copies, once a stroke has taken it. */
+  offset: [number, number] | null
 }
 export type InspectorSection = 'copy' | 'type' | 'layers'
 export type ShortcutAction = CanvasTool | 'fit' | 'toggle_text' | 'toggle_cleanup'
@@ -98,6 +107,7 @@ export const defaultShortcutEnabled: Record<ShortcutAction, boolean> = {
   color_picker: true,
   remove: true,
   texture_brush: true,
+  clone_brush: true,
   pan: true,
   fit: true,
   toggle_text: true,
@@ -174,6 +184,12 @@ interface KoharuStore {
   /** Switches to the texture brush to sample a fill for `layers`. */
   pickTextureFor: (layers: EntityId[], stroke: boolean) => void
   setBrush: (brush: CanvasBrush) => void
+  /** `null` until a click picks it; choosing the Clone Brush again starts over. */
+  cloneSource: CloneSource | null
+  /** Every stroke keeps the first one's offset, rather than starting from the source again. */
+  cloneAligned: boolean
+  setCloneSource: (source: CloneSource | null) => void
+  setCloneAligned: (aligned: boolean) => void
   setShortcut: (action: ShortcutAction, key: string) => void
   setShortcutEnabled: (action: ShortcutAction, enabled: boolean) => void
   setGesture: <Name extends keyof GestureBindings>(
@@ -196,6 +212,7 @@ export const defaultShortcuts: Shortcuts = {
   color_picker: 'i',
   remove: 'j',
   texture_brush: 'y',
+  clone_brush: 's',
   pan: 'h',
   fit: '0',
   toggle_text: 'q',
@@ -235,13 +252,22 @@ export const useKoharuStore = create<KoharuStore>()((set) => ({
   setProcessingStages: (processingStages) => set({ processingStages }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   selectLayers: (selectedLayers) => set({ selectedLayers: [...new Set(selectedLayers)] }),
-  setTool: (tool) => set(tool === 'texture_brush' ? { tool } : { tool, textureTarget: null }),
+  setTool: (tool) =>
+    set({
+      tool,
+      ...(tool !== 'texture_brush' && { textureTarget: null }),
+      ...(tool === 'clone_brush' && { cloneSource: null }),
+    }),
   textureReady: false,
   textureTarget: null,
   setTextureReady: (textureReady) => set({ textureReady }),
   pickTextureFor: (layers, stroke) =>
     set({ tool: 'texture_brush', textureReady: false, textureTarget: { layers, stroke } }),
   setBrush: (brush) => set({ brush }),
+  cloneSource: null,
+  cloneAligned: true,
+  setCloneSource: (cloneSource) => set({ cloneSource }),
+  setCloneAligned: (cloneAligned) => set({ cloneAligned }),
   setShortcut: (action, key) =>
     set((state) => ({
       shortcuts: { ...state.shortcuts, [action]: key.toLowerCase().slice(0, 1) },
@@ -317,6 +343,7 @@ export function hydrateShortcuts(config?: ShortcutsConfig): void {
     'color_picker',
     'remove',
     'texture_brush',
+    'clone_brush',
     'pan',
     'fit',
     'toggle_text',

@@ -11,7 +11,7 @@ mod warp;
 
 pub use brush::{BrushSample, BrushView};
 pub use compositor::{
-    CompositionCommand, DEFAULT_RASTER_CACHE_BUDGET_BYTES, GpuCompositor, RasterDraw,
+    CompositionCommand, DEFAULT_RASTER_CACHE_BUDGET_BYTES, DrawMask, GpuCompositor, RasterDraw,
 };
 pub use error::{Error, Result};
 pub use frame::{Frame, Layer, RasterImage, RasterTile};

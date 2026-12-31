@@ -11,10 +11,10 @@ use std::{
 use futures_channel::oneshot;
 use js_sys::{Array, Function, Uint8Array};
 use koharu_rasterizer::{
-    BrushRun, BrushSample, BrushView, CompositionCommand, Frame as PreparedFrame, GpuCompositor,
-    Layer, LayerId, LayerKind, PreparedContent, PreparedFrameManifest, PreparedRasterTile,
-    PreparedResource, PreparedResourcePacket, PreparedResourceStore, PreparedWarp, Presentation,
-    RasterDraw, ResourceId, Revision, brush_runs,
+    BrushRun, BrushSample, BrushView, CompositionCommand, DrawMask, Frame as PreparedFrame,
+    GpuCompositor, Layer, LayerId, LayerKind, PreparedContent, PreparedFrameManifest,
+    PreparedRasterTile, PreparedResource, PreparedResourcePacket, PreparedResourceStore,
+    PreparedWarp, Presentation, RasterDraw, ResourceId, Revision, brush_runs,
 };
 use serde::{Deserialize, Serialize};
 use vello::{
@@ -240,6 +240,8 @@ enum StrokeKind {
     Paint,
     Erase,
     Inpaint,
+    /// The Clone Brush: the page's raster layers, moved by the stroke's offset.
+    Clone,
 }
 
 struct StrokeEdit {
@@ -247,6 +249,8 @@ struct StrokeEdit {
     kind: StrokeKind,
     layer: Option<LayerId>,
     color: [u8; 4],
+    /// From a point the Clone Brush paints to the point it copies, in page pixels.
+    offset: [i32; 2],
     points: Vec<BrushSample>,
     /// Released, and waiting to be saved.
     finished: bool,
@@ -256,12 +260,12 @@ struct StrokeEdit {
 
 impl StrokeEdit {
     /// Strokes alike in this preview together, through one mask or restored layer.
-    fn style(&self) -> (StrokeKind, [u8; 4], Option<LayerId>) {
+    fn style(&self) -> (StrokeKind, [u8; 4], Option<LayerId>, [i32; 2]) {
         let layer = match self.kind {
             StrokeKind::Erase | StrokeKind::Restore => self.layer,
-            StrokeKind::Paint | StrokeKind::Inpaint => None,
+            StrokeKind::Paint | StrokeKind::Inpaint | StrokeKind::Clone => None,
         };
-        (self.kind, self.color, layer)
+        (self.kind, self.color, layer, self.offset)
     }
 }
 
@@ -903,7 +907,7 @@ impl CanvasState {
         let color = match stroke.kind {
             StrokeKind::Paint => [stroke.color[0], stroke.color[1], stroke.color[2]],
             StrokeKind::Inpaint => [168, 85, 247],
-            StrokeKind::Erase | StrokeKind::Restore => [0, 0, 0],
+            StrokeKind::Erase | StrokeKind::Restore | StrokeKind::Clone => [0, 0, 0],
         };
         let points = self
             .strokes
@@ -946,6 +950,18 @@ impl CanvasState {
             .strokes
             .last()
             .filter(|stroke| stroke.kind == StrokeKind::Erase);
+        // The Clone Brush's preview: every raster layer again, moved, where the strokes are.
+        // It goes under the text, as the copy will.
+        let clone = self
+            .strokes
+            .last()
+            .filter(|stroke| stroke.kind == StrokeKind::Clone)
+            .map(|stroke| {
+                let [x, y] = stroke.offset;
+                Affine::translate((-f64::from(x), -f64::from(y)))
+            });
+        let mut copies = Vec::new();
+        let mut below_text = None;
         let mut commands = Vec::new();
         let mut vectors = Scene::new();
         let mut vectors_pending = false;
@@ -986,14 +1002,27 @@ impl CanvasState {
                     && presentation.opacity.is_finite()
                     && presentation.opacity > 0.0
                 {
+                    if let Some(moved) = clone {
+                        copies.push(CompositionCommand::Raster(RasterDraw {
+                            image: image.clone(),
+                            transform: camera * moved * transform * layer.placement(),
+                            opacity: presentation.opacity.clamp(0.0, 1.0),
+                            mask: DrawMask::Keep,
+                        }));
+                    }
                     commands.push(CompositionCommand::Raster(RasterDraw {
                         image: image.clone(),
                         transform: camera * transform * layer.placement(),
                         opacity: presentation.opacity.clamp(0.0, 1.0),
-                        erase: erase.and_then(|edit| edit.layer) == Some(layer.id()),
+                        mask: if erase.and_then(|edit| edit.layer) == Some(layer.id()) {
+                            DrawMask::Cut
+                        } else {
+                            DrawMask::None
+                        },
                     }));
                 }
             } else {
+                below_text.get_or_insert(commands.len());
                 // A text layer being erased is a batch of its own, so the stroke cuts only it.
                 let erasing = erase.is_some_and(|edit| edit.layer == Some(layer.id()));
                 if erasing {
@@ -1030,10 +1059,12 @@ impl CanvasState {
             page_rect,
             viewport_rect,
         );
+        let at = below_text.unwrap_or(commands.len());
+        commands.splice(at..at, copies);
         if let Some(opacity) = self.strokes.last().and_then(|stroke| match stroke.kind {
             StrokeKind::Paint => Some(f32::from(stroke.color[3]) / 255.0),
             StrokeKind::Inpaint => Some(116.0 / 255.0),
-            StrokeKind::Erase | StrokeKind::Restore => None,
+            StrokeKind::Erase | StrokeKind::Restore | StrokeKind::Clone => None,
         }) {
             commands.push(CompositionCommand::Brush { opacity });
         }
@@ -1792,6 +1823,8 @@ impl WebCanvas {
         layer: Option<String>,
         point: JsValue,
         color: &Uint8Array,
+        offset_x: i32,
+        offset_y: i32,
     ) -> Result<u32, JsValue> {
         let point: BrushPoint = serde_wasm_bindgen::from_value(point).map_err(js_error)?;
         validate_brush(point.diameter)?;
@@ -1819,6 +1852,7 @@ impl WebCanvas {
             "erase" => StrokeKind::Erase,
             "inpaint" => StrokeKind::Inpaint,
             "restore" => StrokeKind::Restore,
+            "clone" => StrokeKind::Clone,
             _ => return Err(js_message("unknown canvas stroke kind")),
         };
         // A raster layer an earlier stroke made may not be in the frame yet, so paint and
@@ -1830,8 +1864,10 @@ impl WebCanvas {
             && layer.and_then(|layer| frame.layer(layer)).is_none()
         {
             return Err(js_message("restore target is not in the prepared frame"));
-        } else if kind == StrokeKind::Inpaint && layer.is_some() {
-            return Err(js_message("inpaint preview does not accept a layer target"));
+        } else if matches!(kind, StrokeKind::Inpaint | StrokeKind::Clone) && layer.is_some() {
+            return Err(js_message(
+                "this stroke preview does not accept a layer target",
+            ));
         }
         // Same self-healing as `begin_transform`: a leftover edit is stale.
         let canvas = &mut browser.canvas;
@@ -1846,6 +1882,7 @@ impl WebCanvas {
             kind,
             layer,
             color,
+            offset: [offset_x, offset_y],
             points: vec![BrushSample {
                 x: point.x,
                 y: point.y,

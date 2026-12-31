@@ -194,7 +194,7 @@ impl Rasterizer {
                         image: draw.image.clone(),
                         transform: transform * draw.transform,
                         opacity: draw.opacity,
-                        erase: draw.erase,
+                        mask: draw.mask,
                     }),
                     CompositionCommand::Vector(scene) => {
                         CompositionCommand::Vector(scaled_scene(scene, transform))

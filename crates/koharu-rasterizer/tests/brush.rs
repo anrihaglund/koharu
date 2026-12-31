@@ -3,9 +3,9 @@
 use std::{collections::HashMap, sync::Arc};
 
 use koharu_rasterizer::{
-    Bounds, BrushSample, BrushView, CompositionCommand, GpuCompositor, LayerId, LayerKind, Point,
-    PreparedContent, PreparedFrame, PreparedFrameBundle, PreparedLayer, PreparedRaster,
-    PreparedRasterTile, PreparedResource, Presentation, Revision,
+    Bounds, BrushSample, BrushView, CompositionCommand, DrawMask, GpuCompositor, LayerId,
+    LayerKind, Point, PreparedContent, PreparedFrame, PreparedFrameBundle, PreparedLayer,
+    PreparedRaster, PreparedRasterTile, PreparedResource, Presentation, Revision,
 };
 use vello::{
     AaSupport, RendererOptions, Scene,
@@ -335,10 +335,27 @@ fn the_mask_cuts_an_erasing_raster_layer() {
     let CompositionCommand::Raster(draw) = &mut commands[0] else {
         panic!("the frame is one raster layer");
     };
-    draw.erase = true;
+    draw.mask = DrawMask::Cut;
     let mut canvas = Canvas::new();
     canvas.paint(view(1), &[sample(32.0, 32.0, 16.0)]);
     let pixels = canvas.render(&commands);
     assert_eq!(pixel(&pixels, 32, 32)[3], 0);
     assert_eq!(pixel(&pixels, 96, 32), [0, 255, 0, 255]);
+}
+
+/// The Clone Brush previews its copy: a moved layer, shown only where the stroke is.
+#[test]
+fn the_mask_shows_a_kept_raster_layer_only_inside_it() {
+    let mut commands = raster_commands();
+    let CompositionCommand::Raster(draw) = &mut commands[0] else {
+        panic!("the frame is one raster layer");
+    };
+    draw.mask = DrawMask::Keep;
+    draw.transform = Affine::translate((-64.0, 0.0));
+    let mut canvas = Canvas::new();
+    assert_eq!(pixel(&canvas.render(&commands), 32, 32)[3], 0);
+    canvas.paint(view(1), &[sample(32.0, 32.0, 16.0)]);
+    let pixels = canvas.render(&commands);
+    assert_eq!(pixel(&pixels, 32, 32), [0, 255, 0, 255]);
+    assert_eq!(pixel(&pixels, 4, 4)[3], 0);
 }

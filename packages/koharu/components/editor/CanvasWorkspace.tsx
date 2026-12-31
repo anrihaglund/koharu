@@ -66,6 +66,7 @@ const canvasCursors = {
   color_picker: 'crosshair',
   remove: 'none',
   texture_brush: 'none',
+  clone_brush: 'none',
   pan: 'grab',
 } as const satisfies Record<CanvasTool, string | undefined>
 
@@ -75,8 +76,10 @@ type Gesture =
   | { kind: 'text'; pointer: number; start: Point; frame: Frame }
   | StrokeGesture
 
+type StrokeKind = 'paint' | 'erase' | 'inpaint' | 'clone'
+
 interface StrokeGesture {
-  kind: 'paint' | 'erase' | 'inpaint'
+  kind: StrokeKind
   pointer: number
   /** The page it is drawn and saved on. */
   page: string
@@ -91,6 +94,14 @@ interface StrokeGesture {
   texture?: 'sample' | 'paint'
   /** An `erase` stroke on the selected text box: the Eraser cuts it, the Brush restores it. */
   text?: 'erase' | 'restore'
+  /** A `clone` stroke: from a painted point to the point it copies. */
+  offset?: [number, number]
+}
+
+function isStroke(gesture: Gesture | null): gesture is StrokeGesture {
+  return (
+    gesture !== null && gesture.kind !== 'pan' && gesture.kind !== 'move' && gesture.kind !== 'text'
+  )
 }
 
 interface CanvasView {
@@ -99,7 +110,7 @@ interface CanvasView {
 }
 
 interface StrokeUpdate {
-  kind: 'paint' | 'erase' | 'inpaint'
+  kind: StrokeKind
   points: BrushPoint[]
 }
 
@@ -129,6 +140,8 @@ export function CanvasWorkspace() {
   const [draft, setDraft] = useState<Frame | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [cursor, setCursor] = useState<Point | null>(null)
+  // The offset of the Clone Brush stroke being drawn.
+  const [strokeOffset, setStrokeOffset] = useState<[number, number] | null>(null)
   const colorSampling = useColorSampling()
 
   const page = usePage().data
@@ -145,6 +158,8 @@ export function CanvasWorkspace() {
   const selectLayers = useKoharuStore((state) => state.selectLayers)
   const setTool = useKoharuStore((state) => state.setTool)
   const setBrush = useKoharuStore((state) => state.setBrush)
+  const cloneSource = useKoharuStore((state) => state.cloneSource)
+  const cloneAligned = useKoharuStore((state) => state.cloneAligned)
   const requestCanvasFit = useKoharuStore((state) => state.requestCanvasFit)
   const requestTranslationFocus = useKoharuStore((state) => state.requestTranslationFocus)
   const canvasState = useCanvas(canvasElement, canvasRevision, canvasGeneration)
@@ -158,6 +173,10 @@ export function CanvasWorkspace() {
       ? page?.layers.find((layer) => layer.id === selected[0] && layer.type === 'raster')
       : undefined
   const textTarget = selectedText(page, selected)
+  // The Clone Brush's source, once it is picked on this page.
+  const cloneFrom =
+    tool === 'clone_brush' && cloneSource && cloneSource.page === page?.id ? cloneSource : null
+  const pickingSource = tool === 'clone_brush' && !cloneFrom
   const cleanupLayer = page?.layers.find(
     (layer) => layer.type === 'raster' && layer.kind === 'cleanup',
   )
@@ -338,9 +357,10 @@ export function CanvasWorkspace() {
   const cancelGesture = useCallback(() => {
     const current = gesture.current
     gesture.current = null
-    if (current?.kind === 'paint' || current?.kind === 'erase' || current?.kind === 'inpaint') {
+    if (isStroke(current)) {
       strokeUpdates.clear()
       canvas?.cancelStroke()
+      setStrokeOffset(null)
     }
     if (transformActive.current) {
       transformUpdates.clear()
@@ -446,8 +466,7 @@ export function CanvasWorkspace() {
   useEffect(() => cancelGesture, [cancelGesture, page?.id, tool])
   useEffect(
     () => () => {
-      const kind = gesture.current?.kind
-      if (kind !== 'paint' && kind !== 'erase' && kind !== 'inpaint') cancelGesture()
+      if (!isStroke(gesture.current)) cancelGesture()
     },
     [cancelGesture, canvasGeneration, canvasRevision],
   )
@@ -594,10 +613,11 @@ export function CanvasWorkspace() {
           'text',
           'ocr_brush',
           'draw',
-          'eraser',
-          'color_picker',
-          'remove',
           'texture_brush',
+          'clone_brush',
+          'eraser',
+          'remove',
+          'color_picker',
           'pan',
         ] as const
       ).find(
@@ -703,7 +723,7 @@ export function CanvasWorkspace() {
     } else if (current.kind === 'text') {
       current.frame = draftFrame(current.start, point)
       setDraft(current.frame)
-    } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
+    } else if (isStroke(current)) {
       extendStroke(current, points)
     }
   }
@@ -736,7 +756,8 @@ export function CanvasWorkspace() {
           return refresh(projectKey, pagesKey, pageKey)
         })
         .catch(() => useKoharuStore.setState({ typeahead: null }))
-    } else if (current.kind === 'paint' || current.kind === 'erase' || current.kind === 'inpaint') {
+    } else if (isStroke(current)) {
+      setStrokeOffset(null)
       strokeUpdates.commit()
       try {
         canvas?.finishStroke()
@@ -754,6 +775,7 @@ export function CanvasWorkspace() {
     color,
     layer,
     ocr,
+    offset,
     page: target,
     points,
     stroke,
@@ -783,7 +805,13 @@ export function CanvasWorkspace() {
       saveStroke(stroke, () => save().finally(() => (modelStrokes.current -= 1)))
     }
 
-    if (kind === 'paint') {
+    if (kind === 'clone') {
+      write(async () => {
+        const { revision } = await call(commands.paintClone, target, points, offset!)
+        await reload()
+        return revision
+      })
+    } else if (kind === 'paint') {
       write(() => call(commands.commitPaint, target, layer, points, color!).then(select))
     } else if (text) {
       // The text box stays selected, so the next stroke erases it too.
@@ -847,7 +875,7 @@ export function CanvasWorkspace() {
           aria-busy={page ? canvasState.status !== 'ready' : undefined}
           className='relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-[var(--surface-canvas)] outline-none'
           style={{
-            cursor: drawable ? canvasCursors[tool] : undefined,
+            cursor: drawable ? (pickingSource ? 'crosshair' : canvasCursors[tool]) : undefined,
           }}
           onContextMenu={(event) => event.preventDefault()}
           onPointerDown={(event) => {
@@ -1033,6 +1061,49 @@ export function CanvasWorkspace() {
                 gesture.current = null
                 receiveError(errorMessage(error))
               }
+            } else if (tool === 'clone_brush') {
+              const { cloneSource, cloneAligned, setCloneSource } = useKoharuStore.getState()
+              if (cloneSource?.page !== page.id) {
+                // The first click picks where to copy from; the strokes after it paint.
+                if (
+                  point.x >= 0 &&
+                  point.y >= 0 &&
+                  point.x <= (pageWidth ?? page.size.width) &&
+                  point.y <= (pageHeight ?? page.size.height)
+                ) {
+                  setCloneSource({ page: page.id, at: point, offset: null })
+                }
+              } else {
+                // Whole pixels, so the copy is never resampled.
+                const offset: [number, number] = (cloneAligned && cloneSource.offset) || [
+                  Math.round(cloneSource.at.x - point.x),
+                  Math.round(cloneSource.at.y - point.y),
+                ]
+                strokeUpdates.clear()
+                gesture.current = {
+                  kind: 'clone',
+                  pointer: event.pointerId,
+                  page: page.id,
+                  stroke: 0,
+                  layer: null,
+                  points: [brushPoint(point)],
+                  offset,
+                }
+                try {
+                  gesture.current.stroke = canvas.beginStroke({
+                    page: page.id,
+                    kind: 'clone',
+                    layer: null,
+                    point: brushPoint(point),
+                    offset,
+                  })
+                  setCloneSource({ ...cloneSource, offset })
+                  setStrokeOffset(offset)
+                } catch (error) {
+                  gesture.current = null
+                  receiveError(errorMessage(error))
+                }
+              }
             } else if (tool === 'remove') {
               strokeUpdates.clear()
               gesture.current = {
@@ -1110,11 +1181,7 @@ export function CanvasWorkspace() {
                 if (nextDiameter !== currentBrush.diameter) {
                   setBrush({ ...currentBrush, diameter: nextDiameter })
                   const current = gesture.current
-                  if (
-                    current?.kind === 'paint' ||
-                    current?.kind === 'erase' ||
-                    current?.kind === 'inpaint'
-                  ) {
+                  if (isStroke(current)) {
                     // Resize under the pointer now, without waiting for it to move.
                     extendStroke(current, [clientPagePoint(event.clientX, event.clientY)])
                   }
@@ -1178,7 +1245,13 @@ export function CanvasWorkspace() {
               draft={draft}
               cursor={cursor}
               brushSize={brush.diameter}
-              showBrushCursor={isBrushTool(tool)}
+              showBrushCursor={isBrushTool(tool) && !pickingSource}
+              clone={
+                cloneFrom && {
+                  at: cloneFrom.at,
+                  offset: strokeOffset ?? (cloneAligned ? cloneFrom.offset : null),
+                }
+              }
               outlineOnly={tool === 'eraser' || (tool === 'draw' && Boolean(textTarget))}
               warpPreview={warpPreview}
               onTransformStart={beginTransform}

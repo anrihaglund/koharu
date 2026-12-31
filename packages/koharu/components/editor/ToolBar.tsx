@@ -2,10 +2,13 @@
 
 import {
   Brush,
+  Crosshair,
   Eraser,
   Hand,
+  Link,
   Minus,
   MousePointer2,
+  PaintRoller,
   Pipette,
   Plus,
   ScanText,
@@ -47,10 +50,11 @@ const tools = [
   ['text', Type],
   ['ocr_brush', ScanText],
   ['draw', Brush],
+  ['texture_brush', PaintRoller],
+  ['clone_brush', Stamp],
   ['eraser', Eraser],
-  ['color_picker', Pipette],
   ['remove', Sparkles],
-  ['texture_brush', Stamp],
+  ['color_picker', Pipette],
   ['pan', Hand],
 ] as const satisfies ReadonlyArray<readonly [CanvasTool, typeof MousePointer2]>
 
@@ -68,36 +72,37 @@ export function ToolBar() {
   const restoring = Boolean(selectedText(page, selected))
   const textureReady = useKoharuStore((state) => state.textureReady)
   const setTextureReady = useKoharuStore((state) => state.setTextureReady)
+  const cloneSource = useKoharuStore((state) => state.cloneSource)
+  const setCloneSource = useKoharuStore((state) => state.setCloneSource)
+  const cloneAligned = useKoharuStore((state) => state.cloneAligned)
+  const setCloneAligned = useKoharuStore((state) => state.setCloneAligned)
 
   return (
     <aside className='absolute top-3 left-3 z-20 flex w-11 flex-col rounded-2xl border border-border bg-[var(--surface-floating)] p-1 shadow-[var(--shadow-toolrail)]'>
       <div className='flex flex-col items-center py-0.5'>
-        {tools.map(([tool, Icon], index) => (
-          <div key={tool} className='contents'>
-            {index === tools.length - 1 && <span className='my-1 h-px w-5 bg-border' />}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    size='icon'
-                    disabled={!page}
-                    aria-label={t(`tools.${tool}`)}
-                    data-active={active === tool}
-                    className='relative text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30 data-[active=true]:bg-accent data-[active=true]:text-accent-foreground'
-                    onClick={() => setTool(tool)}
-                  />
-                }
-              >
-                <Icon className='size-4' />
-              </TooltipTrigger>
-              <TooltipContent side='right'>
-                {t(`tools.${tool}`)}
-                <span className='ml-2 opacity-60'>{shortcuts[tool].toUpperCase()}</span>
-              </TooltipContent>
-            </Tooltip>
-          </div>
+        {tools.map(([tool, Icon]) => (
+          <Tooltip key={tool}>
+            <TooltipTrigger
+              render={
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='icon'
+                  disabled={!page}
+                  aria-label={t(`tools.${tool}`)}
+                  data-active={active === tool}
+                  className='relative text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-30 data-[active=true]:bg-accent data-[active=true]:text-accent-foreground'
+                  onClick={() => setTool(tool)}
+                />
+              }
+            >
+              <Icon className='size-4' />
+            </TooltipTrigger>
+            <TooltipContent side='right'>
+              {t(`tools.${tool}`)}
+              <span className='ml-2 opacity-60'>{shortcuts[tool].toUpperCase()}</span>
+            </TooltipContent>
+          </Tooltip>
         ))}
       </div>
 
@@ -123,6 +128,35 @@ export function ToolBar() {
             value={brush.diameter}
             onChange={(diameter) => setBrush({ ...brush, diameter })}
           />
+          {active === 'clone_brush' && (
+            <>
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon'
+                aria-label={t('tools.aligned')}
+                aria-pressed={cloneAligned}
+                title={t('tools.aligned')}
+                className='text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground'
+                onClick={() => setCloneAligned(!cloneAligned)}
+              >
+                <Link className='size-4' />
+              </Button>
+              {cloneSource && cloneSource.page === page?.id && (
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='icon'
+                  aria-label={t('tools.cloneResample')}
+                  title={t('tools.cloneResample')}
+                  className='text-muted-foreground hover:text-foreground'
+                  onClick={() => setCloneSource(null)}
+                >
+                  <Crosshair className='size-4' />
+                </Button>
+              )}
+            </>
+          )}
         </div>
       )}
     </aside>
