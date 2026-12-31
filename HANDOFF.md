@@ -47,7 +47,8 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - `ActivityCenter` sits in `KoharuApp` (all views).
 - Detection skips a page/scope only while text is `RecognizedFrom` one of its text regions; `delete_layers` removes orphaned regions.
 - Page rail: arrows only on the highlighted page; double-click "Edit page" is the only rename/delete route (no confirmation). `PageItem` height must equal `pageRowHeight` (72 px, 2 px gaps).
-- Page switching: prefetch (`Desktop::prepare_page`) has its own request counter so it can't cancel the shown page. Frame cache cap 768 MiB.
+- Page switching: prefetch (`Desktop::prepare_page`) has its own request counter so it can't cancel the shown page. Frame cache cap 768 MiB. The renderer's retained image nodes hold decoded pixels and are capped by bytes too (`DEFAULT_IMAGE_CACHE_BYTES`).
+- Export (`commands/output.rs`) keeps only as many pages in flight as can be encoded at once, and stages a folder export in `.koharu-export-*` inside the destination until every page has succeeded.
 - Start screen rename/copy close the open project first (its file is locked); copies keep the document id.
 - Detected regions (and older projects' bubbles) are never drawn on the canvas, not even for the selected text fitted to one: visual clutter.
 - Text tool: boxes only by dragging; new text is centred. Brush/eraser strokes merge into Cleanup.

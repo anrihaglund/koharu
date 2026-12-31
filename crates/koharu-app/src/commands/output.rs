@@ -156,7 +156,8 @@ async fn encode_page(
 }
 
 /// Where an export's files go. Nothing appears at the destination until every
-/// page has been written: a failed export leaves it as it was.
+/// page has been written, so a page that fails leaves it as it was. A folder's
+/// files are then moved in one at a time.
 enum Output {
     Archive {
         archive: Box<zip::ZipWriter<NamedTempFile>>,
