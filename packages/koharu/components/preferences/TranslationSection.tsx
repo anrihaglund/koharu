@@ -82,14 +82,16 @@ export function TranslationSection({
                 label={t('model.baseUrl')}
                 type='url'
                 value={entry.config.settings.base_url ?? ''}
-                onChange={(base_url) =>
+                onChange={(base_url) => {
+                  // Half a URL would only fail to save.
+                  if (base_url && !URL.canParse(base_url)) return
                   onProvidersChange(
                     replaceEntry(providers, {
                       ...entry,
                       config: withBaseUrl(entry.config, base_url),
                     }),
                   )
-                }
+                }}
               />
             )}
             <CredentialField

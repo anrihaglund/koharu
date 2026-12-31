@@ -1619,6 +1619,48 @@ describe('greenfield editor', () => {
     )
   })
 
+  it('leaves a base URL as typed while the field has focus', async () => {
+    installProject()
+    useKoharuStore.setState({ settingsOpen: true })
+    // The saved URL comes back normalized, as `Url` writes an IPv4 host out in full.
+    const save = vi
+      .spyOn(commands, 'savePreferences')
+      .mockImplementation(async (pipeline, providers, typesetting, shortcuts) => ({
+        pipeline,
+        providers: {
+          entries: providers.entries.map((entry) => ({
+            ...entry,
+            config: {
+              ...entry.config,
+              settings: { base_url: new URL(entry.config.settings.base_url!).href },
+            },
+          })),
+        },
+        typesetting,
+        shortcuts,
+      }))
+    render(<SettingsPage />)
+    const field = screen.getByLabelText('Base URL')
+
+    fireEvent.change(field, { target: { value: 'http://192.168' } })
+    await waitFor(() =>
+      expect(useKoharuStore.getState().preferences?.providers.entries[0]?.config.settings).toEqual({
+        base_url: 'http://192.0.0.168/',
+      }),
+    )
+    await settle()
+    expect(field).toHaveValue('http://192.168')
+    fireEvent.blur(field)
+    expect(field).toHaveValue('http://192.0.0.168/')
+
+    // Half a URL is not saved: it would only fail.
+    save.mockClear()
+    fireEvent.change(field, { target: { value: 'http:' } })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(field).toHaveValue('http:')
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it('keeps generation controls independent from model capabilities', async () => {
     installProject()
     const user = userEvent.setup()

@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Input } from '@koharu/ui/components/input'
@@ -86,14 +86,21 @@ export function TextField({
   type?: 'text' | 'url'
   onChange: (value: string) => void
 }) {
+  // What was typed stays while the field has focus: a saved value can come back rewritten, as a
+  // normalized URL does, and must not replace the text under the cursor.
+  const [draft, setDraft] = useState<string | null>(null)
   return (
     <label className='grid gap-1 text-[10px] text-muted-foreground'>
       {label}
       <Input
         type={type}
-        value={value}
+        value={draft ?? value}
         className='h-8 text-[12px] text-foreground'
-        onChange={(event) => onChange(event.currentTarget.value)}
+        onChange={(event) => {
+          setDraft(event.currentTarget.value)
+          onChange(event.currentTarget.value)
+        }}
+        onBlur={() => setDraft(null)}
       />
     </label>
   )
