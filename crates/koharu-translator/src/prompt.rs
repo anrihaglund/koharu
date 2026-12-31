@@ -123,8 +123,8 @@ pub(crate) fn output_schema(expected: usize) -> Value {
 }
 
 /// The first JSON object in `text`, as a model asked in its prompt may write
-/// prose or a code fence around it. A candidate that doesn't parse is
-/// skipped, so a truncated object before a real one doesn't hide it.
+/// prose or a code fence around it. A closed candidate that doesn't parse is
+/// skipped; one that never closes ends the search.
 fn json_object_in(text: &str) -> anyhow::Result<&str> {
     let bytes = text.as_bytes();
     let mut scanned = 0;
@@ -157,7 +157,7 @@ fn json_object_in(text: &str) -> anyhow::Result<&str> {
                 _ => {}
             }
         }
-        if scanned == start {
+        if scanned <= start {
             // The object never closed.
             break;
         }
@@ -334,6 +334,14 @@ mod tests {
                 "{response}"
             );
         }
+    }
+
+    #[test]
+    fn rejects_an_object_cut_off_after_other_text() {
+        let source = ["one".to_owned()];
+        let response = "```json\n{\"translations\":[{\"id\":0,\"text\":\"hel";
+
+        assert!(translations("test", response, &source).is_err());
     }
 
     #[test]
