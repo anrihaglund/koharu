@@ -400,7 +400,10 @@ impl RasterImage {
 pub struct TextMetadata {
     pub text: String,
     pub language: Option<LanguageTag>,
+    /// The page-space bounds of the laid-out text.
     pub rendered_bounds: RenderBounds,
+    /// The box the text was laid out in, unrotated about its page-space center;
+    /// `angle_degrees` turns it there.
     pub layout_bounds: RenderBounds,
     pub post_script_fonts: Vec<String>,
     pub font_size: f32,
@@ -629,6 +632,22 @@ fn prepared_bounds(bounds: RenderBounds) -> PreparedBounds {
     }
 }
 
+/// `local` where `placement` puts its center, still unrotated: whoever draws the box turns it by
+/// the layer's angle about that center.
+pub(crate) fn oriented_bounds(local: RenderBounds, placement: Affine) -> RenderBounds {
+    let center = placement
+        * vello::kurbo::Point::new(
+            f64::from(local.x + local.width * 0.5),
+            f64::from(local.y + local.height * 0.5),
+        );
+    RenderBounds {
+        x: center.x as f32 - local.width * 0.5,
+        y: center.y as f32 - local.height * 0.5,
+        width: local.width,
+        height: local.height,
+    }
+}
+
 fn element_frame(layer: &Layer) -> Option<PreparedElementFrame> {
     let LayerKind::Text(text) = layer.kind() else {
         return None;
@@ -639,16 +658,12 @@ fn element_frame(layer: &Layer) -> Option<PreparedElementFrame> {
         && local.width > 0.0
         && local.height > 0.0
     {
-        let center = layer.placement()
-            * vello::kurbo::Point::new(
-                f64::from(local.x + local.width * 0.5),
-                f64::from(local.y + local.height * 0.5),
-            );
+        let oriented = oriented_bounds(local, layer.placement());
         return Some(PreparedElementFrame {
-            x: center.x as f32 - local.width * 0.5,
-            y: center.y as f32 - local.height * 0.5,
-            width: local.width,
-            height: local.height,
+            x: oriented.x,
+            y: oriented.y,
+            width: oriented.width,
+            height: oriented.height,
             angle_degrees: text.angle_degrees,
         });
     }

@@ -332,8 +332,14 @@ fn collect_fonts<'a>(texts: impl Iterator<Item = &'a RenderedText>) -> Vec<Strin
 }
 
 fn text_metadata(index: i32, text: &RenderedText, font_set: &[String]) -> TextMetadata {
-    let angle = f64::from(text.angle_degrees).to_radians();
+    let (sin, cos) = f64::from(text.angle_degrees).to_radians().sin_cos();
     let bounds = text.layout_bounds;
+    // The text is placed by where its top-left corner lands once the box turns about its center.
+    let [half_width, half_height] = [bounds.width, bounds.height].map(|size| f64::from(size) * 0.5);
+    let origin = [
+        f64::from(bounds.x) + half_width - cos * half_width + sin * half_height,
+        f64::from(bounds.y) + half_height - sin * half_width - cos * half_height,
+    ];
     let primary_font = text.post_script_fonts.first();
     let font_index = primary_font
         .and_then(|font| font_set.iter().position(|candidate| candidate == font))
@@ -347,14 +353,7 @@ fn text_metadata(index: i32, text: &RenderedText, font_set: &[String]) -> TextMe
             f64::from(bounds.x + bounds.width),
             f64::from(bounds.y + bounds.height),
         ],
-        transform: [
-            angle.cos(),
-            angle.sin(),
-            -angle.sin(),
-            angle.cos(),
-            f64::from(bounds.x),
-            f64::from(bounds.y),
-        ],
+        transform: [cos, sin, -sin, cos, origin[0], origin[1]],
         orientation: match text.writing_mode {
             WritingMode::Horizontal => TextOrientation::Horizontal,
             WritingMode::VerticalRl => TextOrientation::Vertical,
@@ -426,6 +425,9 @@ mod tests {
         assert_eq!(metadata.font_size, 24.0);
         assert!((metadata.transform[0]).abs() < 1e-12);
         assert!((metadata.transform[1] - 1.0).abs() < 1e-12);
+        // A quarter turn about the center (60, 40) takes the top-left corner to the top right.
+        assert!((metadata.transform[4] - 80.0).abs() < 1e-9);
+        assert!((metadata.transform[5] - -10.0).abs() < 1e-9);
     }
 
     #[test]

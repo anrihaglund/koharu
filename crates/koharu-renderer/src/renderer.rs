@@ -38,7 +38,7 @@ use crate::{
     fonts::{FontPreview, FontRequest, Fonts},
     frame::{
         FrameData, ImageNodeDescriptor, LayerData, LocalTextMetadata, NodeDescriptor, RetainedNode,
-        prepare_frame,
+        oriented_bounds, prepare_frame,
     },
     images::{DEFAULT_IMAGE_CACHE_BYTES, DecodedImage, ImageCache, decode},
     script::{is_chinese_or_japanese_text, shaping_direction_for_text},
@@ -1285,7 +1285,7 @@ fn assemble_frame(
                     text,
                     language,
                     rendered_bounds: transform_bounds(metadata.rendered_bounds, placement),
-                    layout_bounds: transform_bounds(metadata.layout_bounds, placement),
+                    layout_bounds: oriented_bounds(metadata.layout_bounds, placement),
                     post_script_fonts: metadata.post_script_fonts.clone(),
                     font_size: metadata.font_size,
                     color: metadata.color,
@@ -2500,6 +2500,25 @@ mod tests {
                 );
                 assert_eq!(after.frame.angle_degrees, angle);
             }
+            // The text box of a turned layer is its own, not its page-space bounds.
+            let turned = renderer.render(&snapshot, page).await.unwrap();
+            let [LayerKind::Text(before), LayerKind::Text(after)] =
+                [&original, &turned].map(|frame| frame.layer(layers[0]).unwrap().kind())
+            else {
+                panic!("expected text");
+            };
+            let [before, after] = [before.layout_bounds, after.layout_bounds];
+            let frame = compiled
+                .layers
+                .iter()
+                .find(|layer| layer.entity == layers[0])
+                .unwrap()
+                .frame
+                .bounds;
+            // The padding inside the frame is fixed, so the box grows by as much as the frame.
+            let grown = scale as f32 - 1.0;
+            assert!((after.width - before.width - frame.width * grown).abs() < 1e-3);
+            assert!((after.height - before.height - frame.height * grown).abs() < 1e-3);
         }
 
         let mut layout = snapshot.text_layer(layers[0]).unwrap().layout().unwrap();
