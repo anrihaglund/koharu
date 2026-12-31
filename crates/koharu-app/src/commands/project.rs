@@ -441,6 +441,12 @@ impl Project {
         self.session.snapshot()
     }
 
+    /// Tells this project from any other that may be open later. A copy keeps
+    /// its original's document id, and a new project can take an old name.
+    pub(crate) fn identity(&self) -> (String, koharu_scene::ProjectId) {
+        (self.name.clone(), self.session.project_id())
+    }
+
     /// The colour history of this project, newest first. It lives in the
     /// `.khr` beside the scene, so it is neither undoable nor shared with
     /// other projects.

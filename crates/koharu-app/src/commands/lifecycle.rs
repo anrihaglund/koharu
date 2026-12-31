@@ -378,6 +378,13 @@ pub(crate) async fn import(
     if !processing.stops.lock().is_empty() {
         return Err(anyhow::anyhow!("pages cannot be imported while processing is running").into());
     }
+    let target = project
+        .project
+        .lock()
+        .await
+        .as_ref()
+        .context("no project is open")?
+        .identity();
     let extensions = import::Format::iter()
         .flat_map(|format| format.get_serializations())
         .collect::<Vec<_>>();
@@ -421,7 +428,12 @@ pub(crate) async fn import(
 
     let (commit, page) = {
         let mut project = project.project.lock().await;
-        let project = project.as_mut().context("no project is open")?;
+        // Reading a large PDF takes long enough to close the project and open
+        // another, which must not receive its pages.
+        let project = project
+            .as_mut()
+            .filter(|project| project.identity() == target)
+            .context("the project was closed before its pages were imported")?;
         let source = AssetRole::new("source")?;
         let patch = project.snapshot().patch(|edit| {
             for imported in pages {
