@@ -159,7 +159,7 @@ async fn encode_page(
 /// page has been written: a failed export leaves it as it was.
 enum Output {
     Archive {
-        archive: zip::ZipWriter<NamedTempFile>,
+        archive: Box<zip::ZipWriter<NamedTempFile>>,
         destination: PathBuf,
     },
     Folder {
@@ -175,7 +175,7 @@ impl Output {
             ExportFormat::Cbz => {
                 let directory = destination.parent().context("archive path has no parent")?;
                 Self::Archive {
-                    archive: zip::ZipWriter::new(NamedTempFile::new_in(directory)?),
+                    archive: Box::new(zip::ZipWriter::new(NamedTempFile::new_in(directory)?)),
                     destination,
                 }
             }
@@ -262,4 +262,61 @@ pub(crate) async fn get_thumbnail(
     })
     .await?;
     Ok(ThumbnailBytes(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listing(directory: &std::path::Path) -> Vec<String> {
+        let mut names = std::fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_folder_export_changes_nothing_until_it_finishes() {
+        let directory = tempfile::tempdir().unwrap();
+        let existing = directory.path().join("1.png");
+        std::fs::write(&existing, "old").unwrap();
+        let start = || {
+            let mut output =
+                Output::create(directory.path().to_owned(), ExportFormat::Png).unwrap();
+            output.write("1.png".to_owned(), b"new").unwrap();
+            output.write("2.png".to_owned(), b"second").unwrap();
+            output
+        };
+
+        drop(start());
+        assert_eq!(listing(directory.path()), ["1.png"]);
+        assert_eq!(std::fs::read(&existing).unwrap(), b"old");
+
+        start().finish().unwrap();
+        assert_eq!(listing(directory.path()), ["1.png", "2.png"]);
+        assert_eq!(std::fs::read(&existing).unwrap(), b"new");
+    }
+
+    #[test]
+    fn an_archive_export_changes_nothing_until_it_finishes() {
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("book.cbz");
+        std::fs::write(&destination, "old").unwrap();
+        let start = || {
+            let mut output = Output::create(destination.clone(), ExportFormat::Cbz).unwrap();
+            output.write("1.png".to_owned(), b"new").unwrap();
+            output
+        };
+
+        drop(start());
+        assert_eq!(listing(directory.path()), ["book.cbz"]);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"old");
+
+        start().finish().unwrap();
+        assert_eq!(listing(directory.path()), ["book.cbz"]);
+        let file = std::fs::File::open(&destination).unwrap();
+        assert_eq!(zip::ZipArchive::new(file).unwrap().len(), 1);
+    }
 }
