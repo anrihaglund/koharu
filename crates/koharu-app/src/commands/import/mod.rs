@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use image::{ImageFormat, ImageReader};
+use koharu_renderer::{MAX_SURFACE_DIMENSION, MAX_SURFACE_PIXELS};
 use rayon::prelude::*;
 use strum::{EnumIter, EnumMessage, EnumString};
 
@@ -69,6 +70,15 @@ fn decode(path: &Path, source: EncodedPage) -> Result<Page> {
                 path.display()
             )
         })?;
+    if width.max(height) > MAX_SURFACE_DIMENSION
+        || u64::from(width) * u64::from(height) > MAX_SURFACE_PIXELS
+    {
+        bail!(
+            "imported image {} ({name}) is {width}x{height}, too large to open: a page can be \
+             {MAX_SURFACE_DIMENSION} pixels on a side and {MAX_SURFACE_PIXELS} in all",
+            path.display()
+        );
+    }
     Ok(Page {
         name,
         bytes: Arc::<[u8]>::from(bytes),
@@ -180,5 +190,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["page1.png"]
         );
+    }
+
+    #[test]
+    fn an_image_too_large_to_open_is_refused() {
+        let directory = tempfile::tempdir().expect("create fixture directory");
+        let page = directory.path().join("strip.png");
+        image::GrayImage::new(1, MAX_SURFACE_DIMENSION + 1)
+            .save(&page)
+            .expect("write page");
+
+        let error = import(vec![page]).err().expect("the page cannot be opened");
+        assert!(error.to_string().contains("too large to open"), "{error:#}");
     }
 }

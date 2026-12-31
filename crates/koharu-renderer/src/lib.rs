@@ -22,7 +22,7 @@ pub use frame::{
     RenderDependency, RenderDiagnostic, RetentionStats, TextMetadata,
 };
 pub use layout::WritingMode;
-pub use renderer::Renderer;
+pub use renderer::{MAX_SURFACE_DIMENSION, MAX_SURFACE_PIXELS, Renderer};
 pub use texture::Texture;
 pub use types::{FontFace, FontFamily, FontMetadata, FontRange, FontSource, FontStyle, TextAlign};
 

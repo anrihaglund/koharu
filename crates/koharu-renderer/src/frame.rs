@@ -13,10 +13,7 @@ use koharu_rasterizer::{
 use koharu_scene::{BlobId, EntityId, Geometry, LanguageTag, RelationId, Revision};
 use vello::kurbo::Affine;
 
-use crate::{Error, Result, TextAlign, WritingMode};
-
-const MAX_SURFACE_DIMENSION: u32 = 32_768;
-const MAX_SURFACE_PIXELS: u64 = 268_435_456;
+use crate::{Error, MAX_SURFACE_DIMENSION, MAX_SURFACE_PIXELS, Result, TextAlign, WritingMode};
 
 #[derive(Clone)]
 pub struct Frame(pub(crate) Arc<FrameData>);

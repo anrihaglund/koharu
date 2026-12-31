@@ -45,8 +45,10 @@ use crate::{
     text_renderer::{StrokeOptions, TextNodeDescriptor, TextRenderer},
 };
 
-const MAX_SURFACE_DIMENSION: u32 = 32_768;
-const MAX_SURFACE_PIXELS: u64 = 268_435_456;
+/// The longest side a page, or a layer cropped out of one, can render at.
+pub const MAX_SURFACE_DIMENSION: u32 = 32_768;
+/// The most pixels such a surface can hold.
+pub const MAX_SURFACE_PIXELS: u64 = 268_435_456;
 const DEFAULT_RETAINED_NODES: usize = 2_048;
 const MAX_RESOURCE_READS: usize = 8;
 use koharu_scene::{

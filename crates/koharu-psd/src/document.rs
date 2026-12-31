@@ -19,6 +19,8 @@ use crate::{
     error::PsdExportError,
 };
 
+/// The longest side a classic PSD holds.
+pub const MAX_SIDE: u32 = 30_000;
 const SOURCE_ROLE: &str = "source";
 const TEXT_MASK_ROLE: &str = "text-mask";
 const COO_MASK_ROLE: &str = "coo-mask";
@@ -233,7 +235,7 @@ async fn rasterize(
 }
 
 fn validate_dimensions(width: u32, height: u32) -> Result<(), PsdExportError> {
-    if width == 0 || height == 0 || width > 30_000 || height > 30_000 {
+    if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
         return Err(PsdExportError::UnsupportedDimensions { width, height });
     }
     Ok(())

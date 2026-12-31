@@ -17,6 +17,7 @@ use hayro::{
     },
 };
 use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
+use koharu_renderer::MAX_SURFACE_PIXELS;
 use rayon::prelude::*;
 
 use super::EncodedPage;
@@ -26,10 +27,6 @@ use super::EncodedPage;
 /// 33 MiB of RGBA at this scale; each thread renders one page at a time, so its
 /// buffer goes before the thread's next.
 const PDF_SCALE: f32 = 300.0 / 72.0;
-
-/// The longest side a page renders at. hayro's renderer counts pixels in 16
-/// bits and rounds sides up to whole 4-pixel tiles, so a longer one panics.
-const MAX_SIDE: u16 = u16::MAX - 3;
 
 /// What a page draws, to tell a scan's: the pixels per point of the finest
 /// image that covers it, and whether it draws anything else.
@@ -151,9 +148,15 @@ pub(super) fn render(path: &Path) -> Result<Vec<EncodedPage>> {
                     .scale
                     .filter(|_| !scan.other)
                     .unwrap_or((f64::from(PDF_SCALE), f64::from(PDF_SCALE)));
-                // A longer side, as a webtoon strip's, takes both axes down
-                // together.
-                let fit = (f64::from(MAX_SIDE) / (width * x_scale).max(height * y_scale)).min(1.0);
+                // A page too large to open or to export as a PSD, as a webtoon
+                // strip is, takes both axes down together. The margin keeps
+                // rounded sides within the renderer's pixels.
+                let (scaled_width, scaled_height) = (width * x_scale, height * y_scale);
+                let fit = (f64::from(koharu_psd::MAX_SIDE) / scaled_width.max(scaled_height))
+                    .min(
+                        (MAX_SURFACE_PIXELS as f64 / (scaled_width * scaled_height)).sqrt() * 0.999,
+                    )
+                    .min(1.0);
                 let (x_scale, y_scale) = (x_scale * fit, y_scale * fit);
                 // As `hayro::render`, but rounding the size where it truncates, so
                 // a scan's page keeps its last row and column of pixels.
@@ -319,10 +322,10 @@ mod tests {
     }
 
     #[test]
-    fn a_page_too_long_to_render_is_scaled_down_whole() {
+    fn a_page_too_long_to_open_is_scaled_down_whole() {
         // 20000 points is over 83000 pixels at 300 DPI.
         let pages = render_sized((72, 20000), &["0 0 0 rg\n0 0 72 20000 re f\n"]);
-        assert_eq!(pages[0].1, (236, 65532));
+        assert_eq!(pages[0].1, (108, 30000));
     }
 
     #[test]
