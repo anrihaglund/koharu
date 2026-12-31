@@ -154,7 +154,7 @@ impl DiscoverablePackage for Torch {
         if hardware.supports_rocm() {
             return Some(Self::Rocm);
         }
-        tracing::warn!("no supported Torch accelerator was discovered; using CPU");
+        tracing::warn!("no Torch accelerator is selected; using the CPU build");
         Some(Self::Cpu)
     }
 }

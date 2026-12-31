@@ -4,7 +4,7 @@ mod packages;
 
 use std::{fmt::Display, hash::Hash, path::PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::{Device, Hardware};
 use graph::{Component, Plan};
@@ -65,6 +65,15 @@ impl Runtime {
             }
         }
         anyhow::bail!("no device supports the requested runtime features")
+    }
+
+    /// The plan of a machine without an accelerator, whatever this one has.
+    pub fn cpu(features: impl IntoIterator<Item = Feature>) -> Result<Self> {
+        let features = features.into_iter().collect::<Vec<_>>();
+        let hardware = Hardware::default();
+        let plan = Self::plan(&features, &hardware)?
+            .context("the CPU does not support the requested runtime features")?;
+        Ok(Self { plan, hardware })
     }
 
     fn plan(features: &[Feature], hardware: &Hardware) -> Result<Option<Plan>> {

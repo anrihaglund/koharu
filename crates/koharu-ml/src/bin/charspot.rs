@@ -20,7 +20,11 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     let image = image::open(cli.input)?;
 
-    koharu_ml::init().await?;
+    if cli.cpu {
+        koharu_ml::init_cpu().await?;
+    } else {
+        koharu_ml::init().await?;
+    }
     let model = CharSpot::load(koharu_ml::device(cli.cpu)).await?;
     println!("{}", model.inference(&[image])?.join("\n"));
     Ok(())

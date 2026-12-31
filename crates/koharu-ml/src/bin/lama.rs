@@ -26,7 +26,11 @@ async fn main() -> Result<()> {
     let image = image::open(&cli.input)?;
     let mask = image::open(&cli.mask)?.to_luma8();
 
-    koharu_ml::init().await?;
+    if cli.cpu {
+        koharu_ml::init_cpu().await?;
+    } else {
+        koharu_ml::init().await?;
+    }
 
     let model = LaMa::load(koharu_ml::device(cli.cpu)).await?;
     let inpainted = model.inference(&image, &mask, &InpaintRequest::default())?;

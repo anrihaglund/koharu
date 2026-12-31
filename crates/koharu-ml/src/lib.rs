@@ -24,9 +24,23 @@ static READY: OnceCell<Device> = OnceCell::const_new();
 /// deterministic, single-attempt API.
 #[tracing::instrument(skip_all)]
 pub async fn init() -> anyhow::Result<()> {
+    start(|| Runtime::discover([Feature::Torch])).await
+}
+
+/// [`init`] for a process that runs every model on the CPU: it loads
+/// LibTorch's CPU build even beside a GPU, as the GPU builds have no MKL,
+/// oneDNN or OpenMP and run the CPU many times slower. A process holds one
+/// LibTorch, so this must come before anything else starts it, and
+/// [`device`] reports the CPU afterwards.
+#[tracing::instrument(skip_all)]
+pub async fn init_cpu() -> anyhow::Result<()> {
+    start(|| Runtime::cpu([Feature::Torch])).await
+}
+
+async fn start(plan: impl FnOnce() -> anyhow::Result<Runtime>) -> anyhow::Result<()> {
     READY
         .get_or_try_init(|| async {
-            let runtime = Runtime::discover([Feature::Torch])?;
+            let runtime = plan()?;
             let device = runtime
                 .initialize()
                 .await
