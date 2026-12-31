@@ -183,7 +183,7 @@ impl Session {
         Ok(State {
             document: stored.document,
             revision: stored.revision,
-            payload: Bytes::from(stored.payload.clone()),
+            payload: stored.payload.clone(),
             blobs,
         })
     }
@@ -218,12 +218,12 @@ impl Session {
         let payload = state.payload.clone();
         let blobs = state.blobs.clone();
         let stored = tokio::task::spawn_blocking(move || {
-            let writes = store.missing_writes(&blobs)?;
+            let writes = store.missing_writes(&blobs, &current.stored.blobs)?;
             let stored = StoredHead {
                 document,
                 revision,
                 blobs: blobs.ids().collect(),
-                payload: payload.to_vec(),
+                payload,
             };
             store.database().save_head(
                 stored.document,
@@ -303,7 +303,7 @@ fn create_project(
         document,
         revision: Revision::ZERO,
         blobs: Vec::new(),
-        payload: payload.to_vec(),
+        payload,
     };
     database.save_head(
         document,
@@ -392,7 +392,7 @@ fn convert_folder(folder: &Path) -> Result<PathBuf> {
         .filter_map(|id| {
             legacy::read_blob(folder, *id)
                 .ok()
-                .map(|bytes| (*id, bytes))
+                .map(|bytes| (*id, Bytes::from(bytes)))
         })
         .collect::<Vec<_>>();
     let result = database.save_head(

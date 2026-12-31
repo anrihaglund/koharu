@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     sync::{Arc, Weak},
 };
 
@@ -67,10 +67,18 @@ impl BlobStore {
     }
 
     /// The bytes this handle owns that the database does not store yet.
-    pub(crate) fn missing_writes(&self, blobs: &Blobs) -> Result<Vec<(BlobId, Vec<u8>)>> {
+    /// `stored` names the saved head's blobs, which no collection removes, so
+    /// only the others are looked up: a commit then costs what it changed, not
+    /// what the project holds.
+    pub(crate) fn missing_writes(
+        &self,
+        blobs: &Blobs,
+        stored: &[BlobId],
+    ) -> Result<Vec<(BlobId, Bytes)>> {
+        let stored = stored.iter().collect::<HashSet<_>>();
         let mut writes = Vec::new();
         for id in blobs.inner.lease.iter().copied() {
-            if self.database.blob_exists(id)? {
+            if stored.contains(&id) || self.database.blob_exists(id)? {
                 continue;
             }
             let bytes = blobs
@@ -78,7 +86,7 @@ impl BlobStore {
                 .available
                 .get(&id)
                 .ok_or(Error::BlobNotFound(id))?;
-            writes.push((id, bytes.to_vec()));
+            writes.push((id, bytes.clone()));
         }
         Ok(writes)
     }

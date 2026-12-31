@@ -15,6 +15,7 @@ use std::{
 };
 
 use anyhow::Context as _;
+use bytes::Bytes;
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -87,7 +88,7 @@ fn claim(connection: &Connection) -> Result<()> {
 pub(crate) struct StoredHead {
     pub document: DocumentId,
     pub revision: Revision,
-    pub payload: Vec<u8>,
+    pub payload: Bytes,
     pub blobs: Vec<BlobId>,
 }
 
@@ -229,7 +230,7 @@ impl Database {
                 .parse()
                 .map_err(|_| Error::invalid("stored document id is invalid"))?,
             revision: Revision::new(u64::try_from(revision).unwrap_or(0)),
-            payload,
+            payload: payload.into(),
             blobs: decode_blob_ids(&blobs)?,
         }))
     }
@@ -244,7 +245,7 @@ impl Database {
         revision: Revision,
         payload: &[u8],
         blobs: &[BlobId],
-        writes: &[(BlobId, Vec<u8>)],
+        writes: &[(BlobId, Bytes)],
     ) -> Result<()> {
         if payload.len() > MAX_PAYLOAD_BYTES {
             return Err(Error::invalid("scene payload exceeds the maximum size"));
@@ -256,7 +257,7 @@ impl Database {
             transaction
                 .execute(
                     "INSERT INTO blobs(hash, bytes) VALUES (?1, ?2)",
-                    params![id.to_string(), bytes],
+                    params![id.to_string(), bytes.as_ref()],
                 )
                 .map_err(Error::from)?;
         }
@@ -300,12 +301,11 @@ impl Database {
     /// Whether a blob with this hash is stored.
     pub(crate) fn blob_exists(&self, id: BlobId) -> Result<bool> {
         let connection = self.connection.lock();
+        // Opening a project asks once per blob, so the statement is kept.
         let exists = connection
-            .query_row(
-                "SELECT 1 FROM blobs WHERE hash = ?1",
-                params![id.to_string()],
-                |row| row.get::<_, i64>(0),
-            )
+            .prepare_cached("SELECT 1 FROM blobs WHERE hash = ?1")
+            .map_err(Error::from)?
+            .query_row(params![id.to_string()], |row| row.get::<_, i64>(0))
             .optional()
             .map_err(Error::from)?
             .is_some();
