@@ -63,7 +63,7 @@ pub enum JobState {
 pub(crate) struct Processing {
     pub(crate) stops: Mutex<HashMap<JobId, StopToken>>,
     pub(crate) jobs: Mutex<HashMap<JobId, Job>>,
-    /// Signalled whenever a job leaves `stops`.
+    /// Signalled once a job that left `stops` has had its last state sent.
     ended: tokio::sync::Notify,
     pub(crate) inpainting_mask: Mutex<Option<koharu_pipeline::InpaintingMask>>,
     pub(crate) ocr_mask: Mutex<Option<koharu_pipeline::OcrMask>>,
@@ -87,11 +87,6 @@ impl Processing {
             }
             ended.await;
         }
-    }
-
-    fn end(&self, job: JobId) {
-        self.stops.lock().remove(&job);
-        self.ended.notify_waiters();
     }
 
     /// Stops and forgets every job: what they were working on is going away.
@@ -246,7 +241,7 @@ pub(crate) async fn process(
                 (false, Some(format!("{error:#}")))
             }
         };
-        task_handle.state::<Processing>().end(id);
+        task_handle.state::<Processing>().stops.lock().remove(&id);
         let job = task_handle
             .state::<Processing>()
             .jobs
@@ -266,6 +261,8 @@ pub(crate) async fn process(
         if let Some(job) = job {
             task_handle.state::<JobChannel>().channel.publish(job);
         }
+        // Only now, so a waiting command returns after the job's last state is sent.
+        task_handle.state::<Processing>().ended.notify_waiters();
     }));
     Ok(id)
 }
@@ -282,4 +279,32 @@ pub(crate) async fn stop_job(
         .with_context(|| format!("job {job} is not running"))?;
     stop.stop();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_waiter_wakes_when_its_job_is_cancelled() {
+        let processing = Arc::new(Processing::default());
+        let job = JobId::new();
+        let stop = StopToken::default();
+        processing.stops.lock().insert(job, stop.clone());
+        let waiting = tokio::spawn({
+            let processing = Arc::clone(&processing);
+            async move { processing.wait_for(job).await }
+        });
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+
+        processing.cancel_all();
+        tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .expect("the waiter wakes")
+            .expect("the waiter doesn't panic");
+        assert!(stop.stopped());
+    }
 }
