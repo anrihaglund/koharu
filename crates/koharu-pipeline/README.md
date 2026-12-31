@@ -142,6 +142,9 @@ holds their result, without loading the model.
 Errors are reserved for invalid input/output, model load or inference failure,
 and commit failure. An error also leaves earlier page-stage commits intact.
 
+A failed translation request is the page's alone. It reports `Failed` with the
+reason, commits nothing for that page, and the run goes on.
+
 ## Model residency
 
 Models are loaded lazily and remain resident for reuse across pages. Normal
@@ -185,6 +188,7 @@ Progress events carry both page and stage:
 - `Running { page, stage, model }`
 - `Finished { page, stage, model, elapsed }`
 - `Skipped { page, stage }`
+- `Failed { page, stage, error }`
 
 `Finished` is emitted after the stage output commits. Progress callbacks are
 isolated from panics and cannot crash execution.

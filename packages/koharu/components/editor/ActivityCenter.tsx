@@ -2,12 +2,18 @@
 
 import { useMutationState } from '@tanstack/react-query'
 import { CircleAlert, Download, LoaderCircle, Square, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { call } from '@/lib/backend'
 import { usePages } from '@/lib/queries'
 import { useKoharuStore } from '@/lib/store'
-import { commands, type Download as DownloadState, type Job } from '@koharu/bridge/protocol'
+import {
+  commands,
+  type Download as DownloadState,
+  type Job,
+  type PageFailure,
+} from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
 
 export function ActivityCenter() {
@@ -25,7 +31,7 @@ export function ActivityCenter() {
     (activity): activity is { id: number; label: string } => typeof activity.label === 'string',
   )
   const visibleJobs = Object.values(jobs).filter(
-    (job) => job.state === 'running' || job.state === 'failed',
+    (job) => job.state === 'running' || job.state === 'failed' || job.failures.length > 0,
   )
   const runningDownloads = Object.values(downloads).filter(
     (download) => download.state === 'running',
@@ -60,11 +66,9 @@ export function ActivityCenter() {
       ))}
       {runningDownloads.length > 0 && <Downloads downloads={runningDownloads} />}
       {failedDownloads.map((download) => (
-        <Failure
-          key={download.id}
-          message={download.error || t('activity.downloadFailed')}
-          onDismiss={() => dismissDownload(download.id)}
-        />
+        <Failure key={download.id} onDismiss={() => dismissDownload(download.id)}>
+          {download.error || t('activity.downloadFailed')}
+        </Failure>
       ))}
       {visibleJobs.map((job) => (
         <JobItem key={job.id} job={job} />
@@ -116,22 +120,40 @@ function JobItem({ job }: { job: Job }) {
   const dismiss = useKoharuStore((state) => state.dismissJob)
   // The pipeline reports which page it is on; the rail has already loaded the
   // labels, so this resolves from cache rather than fetching.
-  const pages = usePages(job.page !== null).data
+  const pages = usePages(job.page !== null || job.failures.length > 0).data
   // Numbered by position in the rail, so the row says where in the run this
   // is as well as which file: a scan filename alone rarely tells you.
-  const pageIndex = job.page ? (pages?.findIndex((page) => page.id === job.page) ?? -1) : -1
-  const page = pageIndex >= 0 ? pages?.[pageIndex] : undefined
-  const pageLabel = page
-    ? t('activity.pageLabel', { number: pageIndex + 1, label: page.label })
-    : undefined
-  if (job.state === 'failed') {
+  const labelPage = (id: string) => {
+    const index = pages?.findIndex((page) => page.id === id) ?? -1
+    const page = pages?.[index]
+    return page ? t('activity.pageLabel', { number: index + 1, label: page.label }) : undefined
+  }
+  if (job.state !== 'running') {
     return (
-      <Failure
-        message={job.error || t('activity.processingFailed')}
-        onDismiss={() => dismiss(job.id)}
-      />
+      <Failure onDismiss={() => dismiss(job.id)}>
+        <div className='grid max-h-48 gap-2 overflow-y-auto'>
+          {job.state === 'failed' && <p>{job.error || t('activity.processingFailed')}</p>}
+          {groupFailures(job.failures).map(([key, failures]) => (
+            <div key={key}>
+              <p className='font-medium'>
+                {t('activity.pagesFailed', {
+                  stage: t(`phase.${failures[0]!.stage}`),
+                  count: failures.length,
+                })}
+              </p>
+              <p>{failures[0]!.error}</p>
+              <ul className='mt-0.5 text-muted-foreground'>
+                {failures.map((failure) => (
+                  <li key={failure.page}>{labelPage(failure.page)}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Failure>
     )
   }
+  const pageLabel = job.page ? labelPage(job.page) : undefined
   const percent = progress(job.completed, job.total)
   return (
     <div className='border-b p-3 last:border-b-0'>
@@ -174,14 +196,24 @@ function JobItem({ job }: { job: Job }) {
   )
 }
 
-function Failure({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+/** Pages that failed the same way, together: one unreachable server fails them all. */
+function groupFailures(failures: PageFailure[]): [string, PageFailure[]][] {
+  const groups = new Map<string, PageFailure[]>()
+  for (const failure of failures) {
+    const key = `${failure.stage}\n${failure.error}`
+    const group = groups.get(key)
+    if (group) group.push(failure)
+    else groups.set(key, [failure])
+  }
+  return [...groups]
+}
+
+function Failure({ children, onDismiss }: { children: ReactNode; onDismiss: () => void }) {
   const { t } = useTranslation()
   return (
     <div className='grid grid-cols-[1rem_minmax(0,1fr)_2.25rem_1.5rem] items-start gap-x-2.5 border-b p-3 text-[11px] last:border-b-0'>
       <CircleAlert className='mt-0.5 size-3.5 justify-self-center text-destructive' />
-      <span className='col-start-2 col-end-4 min-w-0 wrap-anywhere text-destructive'>
-        {message}
-      </span>
+      <div className='col-start-2 col-end-4 min-w-0 wrap-anywhere text-destructive'>{children}</div>
       <Button
         size='icon-xs'
         variant='ghost'

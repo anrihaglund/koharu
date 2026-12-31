@@ -10,7 +10,7 @@ import {
   PreferenceSection,
   TextField,
 } from '@/components/preferences/PreferenceFields'
-import { modelKey, providerName } from '@/lib/translation'
+import { modelKey } from '@/lib/translation'
 import type {
   CredentialInput,
   Model,
@@ -54,14 +54,20 @@ export function TranslationSection({
   const entry = providers.entries[0]
   const selected =
     modelChoices.find((candidate) => modelKey(candidate) === modelKey(translation.model)) ?? null
-  const current: Model = selected ?? {
-    ...translation.model,
-    model: translation.model.model ?? null,
-    name: translation.model.model ?? providerName(providers.entries, translation.model.provider),
-    vision: translation.model.vision ?? false,
-    reasoning: translation.model.reasoning ?? false,
-  }
-  const choices = selected ? modelChoices : [current, ...modelChoices]
+  // The picked model stays offered while the server doesn't list it.
+  const picked = translation.model.model
+  const current: Model | null =
+    selected ??
+    (picked
+      ? {
+          provider: translation.model.provider,
+          model: picked,
+          name: picked,
+          vision: translation.model.vision ?? false,
+          reasoning: translation.model.reasoning ?? false,
+        }
+      : null)
+  const choices = current && !selected ? [current, ...modelChoices] : modelChoices
   const update = (changes: Partial<TranslationSettings['generation']>) =>
     onTranslationChange({ ...translation, generation: { ...translation.generation, ...changes } })
 
@@ -114,7 +120,9 @@ export function TranslationSection({
             aria-label={t('settings.translation.translationModel')}
             className='flex min-h-9 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 py-1 text-[11px] transition-colors outline-none hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
           >
-            <span className='min-w-0 flex-1 text-left wrap-anywhere'>{current.name}</span>
+            <span className='min-w-0 flex-1 text-left wrap-anywhere'>
+              {current?.name ?? t('modelPicker.choose')}
+            </span>
             <ChevronDown className='size-3.5 shrink-0 text-muted-foreground' />
           </PopoverTrigger>
           <PopoverContent

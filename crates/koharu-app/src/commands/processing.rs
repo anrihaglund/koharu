@@ -47,7 +47,55 @@ pub struct Job {
     pub page: Option<koharu_scene::EntityId>,
     pub stage: Option<koharu_pipeline::Stage>,
     pub model: Option<String>,
+    /// Why the run itself ended early.
     pub error: Option<String>,
+    /// The pages the run went past because their work failed.
+    pub failures: Vec<PageFailure>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Type)]
+pub struct PageFailure {
+    pub page: koharu_scene::EntityId,
+    pub stage: koharu_pipeline::Stage,
+    pub error: String,
+}
+
+impl Job {
+    /// Takes in a report of the run's progress; false when it changes nothing here.
+    fn record(&mut self, event: Progress) -> bool {
+        let (page, stage, model) = match event {
+            Progress::Started { pages, stages } => {
+                self.completed = 0;
+                self.total = pages.len().saturating_mul(stages.len());
+                (None, None, None)
+            }
+            Progress::Loading { page, stage, model } => (Some(page), Some(stage), Some(model)),
+            Progress::Finished {
+                page, stage, model, ..
+            } => {
+                self.advance();
+                (Some(page), Some(stage), Some(model))
+            }
+            Progress::Skipped { page, stage } => {
+                self.advance();
+                (Some(page), Some(stage), None)
+            }
+            Progress::Failed { page, stage, error } => {
+                self.advance();
+                self.failures.push(PageFailure { page, stage, error });
+                (Some(page), Some(stage), None)
+            }
+            Progress::Running { .. } => return false,
+        };
+        self.page = page;
+        self.stage = stage;
+        self.model = model;
+        true
+    }
+
+    fn advance(&mut self) {
+        self.completed = self.completed.saturating_add(1).min(self.total);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Type)]
@@ -142,6 +190,7 @@ pub(crate) async fn process(
         stage: None,
         model: None,
         error: None,
+        failures: Vec::new(),
     };
     processing.jobs.lock().insert(id, job.clone());
     job_channel.channel.publish(job);
@@ -149,7 +198,6 @@ pub(crate) async fn process(
     let pipeline = handle.state::<koharu_pipeline::Pipeline>().inner().clone();
     let task_handle = handle.clone();
     drop(tokio::spawn(async move {
-        let progress = Arc::new(Mutex::new((0_usize, 0_usize)));
         let progress_handle = task_handle.clone();
         let mut request = koharu_pipeline::Request {
             operation,
@@ -160,46 +208,14 @@ pub(crate) async fn process(
             ocr_mask,
         };
         request.progress = Some(Arc::new(move |event| {
-            let update = match event {
-                Progress::Started { pages, stages } => {
-                    let mut progress = progress.lock();
-                    *progress = (0, pages.len().saturating_mul(stages.len()));
-                    Some((0, progress.1, None, None, None))
-                }
-                Progress::Loading { page, stage, model } => {
-                    let progress = progress.lock();
-                    Some((progress.0, progress.1, Some(page), Some(stage), Some(model)))
-                }
-                Progress::Finished {
-                    page, stage, model, ..
-                } => {
-                    let mut progress = progress.lock();
-                    progress.0 = progress.0.saturating_add(1).min(progress.1);
-                    Some((progress.0, progress.1, Some(page), Some(stage), Some(model)))
-                }
-                Progress::Skipped { page, stage } => {
-                    let mut progress = progress.lock();
-                    progress.0 = progress.0.saturating_add(1).min(progress.1);
-                    Some((progress.0, progress.1, Some(page), Some(stage), None))
-                }
-                Progress::Running { .. } => None,
+            let job = {
+                let processing = progress_handle.state::<Processing>();
+                let mut jobs = processing.jobs.lock();
+                jobs.get_mut(&id)
+                    .and_then(|job| job.record(event).then(|| job.clone()))
             };
-            if let Some((completed, total, page, stage, model)) = update {
-                let job = {
-                    let processing = progress_handle.state::<Processing>();
-                    let mut jobs = processing.jobs.lock();
-                    jobs.get_mut(&id).map(|job| {
-                        job.completed = completed;
-                        job.total = total;
-                        job.page = page;
-                        job.stage = stage;
-                        job.model = model;
-                        job.clone()
-                    })
-                };
-                if let Some(job) = job {
-                    progress_handle.state::<JobChannel>().channel.publish(job);
-                }
+            if let Some(job) = job {
+                progress_handle.state::<JobChannel>().channel.publish(job);
             }
         }));
 
@@ -306,5 +322,102 @@ mod tests {
             .expect("the waiter wakes")
             .expect("the waiter doesn't panic");
         assert!(stop.stopped());
+    }
+
+    struct NoCommits;
+
+    #[async_trait::async_trait]
+    impl Committer for NoCommits {
+        async fn commit(&mut self, _output: StageOutput) -> Result<Snapshot> {
+            anyhow::bail!("a failed page has nothing to commit")
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_page_reaches_the_job_and_the_run_goes_on() {
+        let mut session = koharu_scene::Session::memory().await.unwrap();
+        let mut pages = Vec::new();
+        let patch = session
+            .snapshot()
+            .patch(|edit| {
+                for label in ["one", "two"] {
+                    let page = edit.add_page(
+                        koharu_scene::PageDraft::new(label, 1.0, 1.0),
+                        koharu_scene::At::End,
+                    )?;
+                    let content = edit.add_text_content(page, koharu_scene::At::End)?;
+                    edit.set(
+                        content,
+                        &koharu_scene::SourceText {
+                            text: koharu_scene::Authored::user("source".to_owned()),
+                            language: None,
+                        },
+                    )?;
+                    edit.add_text_layer(
+                        page,
+                        koharu_scene::At::End,
+                        content,
+                        &koharu_scene::TextLayout {
+                            origin: koharu_scene::Origin::User,
+                            kind: koharu_scene::TextLayoutKind::Paragraph,
+                            angle_degrees: None,
+                        },
+                    )?;
+                    pages.push(page);
+                }
+                Ok(())
+            })
+            .unwrap();
+        session.commit(patch).await.unwrap();
+
+        // No model is picked by default, so no page can be translated.
+        let pipeline = koharu_pipeline::Pipeline::from_config(
+            koharu_config::Config::memory(koharu_pipeline::PipelineConfig::default()),
+            koharu_config::Config::memory(koharu_translator::ProvidersConfig::default()),
+            koharu_ml::Device::cpu(),
+        )
+        .unwrap();
+        let job = Arc::new(Mutex::new(Job {
+            id: JobId::new(),
+            state: JobState::Running,
+            completed: 0,
+            total: 0,
+            page: None,
+            stage: None,
+            model: None,
+            error: None,
+            failures: Vec::new(),
+        }));
+        let recorded = Arc::clone(&job);
+        let report = pipeline
+            .execute(
+                session.snapshot(),
+                koharu_pipeline::Request {
+                    operation: koharu_pipeline::Operation::Only {
+                        stage: koharu_pipeline::Stage::Translation,
+                    },
+                    progress: Some(Arc::new(move |event| {
+                        recorded.lock().record(event);
+                    })),
+                    ..Default::default()
+                },
+                &mut NoCommits,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(report.status, RunStatus::Completed);
+        let job = job.lock();
+        assert_eq!((job.completed, job.total), (2, 2));
+        assert_eq!(
+            job.failures
+                .iter()
+                .map(|failure| failure.page)
+                .collect::<Vec<_>>(),
+            pages
+        );
+        for failure in &job.failures {
+            assert!(failure.error.contains("pick one"), "{}", failure.error);
+        }
     }
 }

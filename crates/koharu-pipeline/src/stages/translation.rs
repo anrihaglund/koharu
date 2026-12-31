@@ -5,7 +5,7 @@ use koharu_translator::{TranslationRequest, Translator};
 
 use crate::TranslationConfig;
 
-use super::{StageInput, StageProcessor, finish, generation};
+use super::{PageFailure, StageInput, StageProcessor, finish, generation};
 
 const PRODUCER: &str = "dev.koharu.pipeline.translation";
 
@@ -80,25 +80,14 @@ impl StageProcessor for Processor {
         {
             request = request.with_image(image);
         }
-        // The page's translation is the page's alone: a failure here is
-        // logged and the run goes past it, the page's texts keeping their
-        // source (upstream 3cf6b964 wraps the same failure in its Failed
-        // error; the job's error naming lands with Tier-1 #11).
-        let (provider, translated) = match self
+        // The page's translation is the page's alone: the run goes past a
+        // failure here, the page's texts keeping their source (upstream
+        // 3cf6b964 wraps the same failure in its Failed error).
+        let (provider, translated) = self
             .translator
             .translate(&self.config.model, self.config.generation, request)
             .await
-        {
-            Ok(result) => result,
-            Err(error) => {
-                tracing::warn!(
-                    page = %input.page,
-                    error = %error,
-                    "the page's translation failed; the run continues past it"
-                );
-                return finish(input.scene.edit());
-            }
-        };
+            .map_err(PageFailure)?;
         let language = LanguageTag::new(koharu_translator::Language::English.tag())?;
         let generated = generation(PRODUCER, provider)?;
         let mut edit = input.scene.edit_as(generated.clone());

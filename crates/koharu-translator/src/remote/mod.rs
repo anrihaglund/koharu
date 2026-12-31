@@ -25,7 +25,7 @@ pub(crate) async fn translate(
         selection
             .model
             .as_deref()
-            .with_context(|| format!("{} requires a selected model", selection.provider))
+            .context("no translation model is selected; pick one in the processing selector")
     };
     match selection.provider {
         Provider::OpenAiCompatible => {

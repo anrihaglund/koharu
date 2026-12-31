@@ -23,14 +23,8 @@ import {
   type PipelineScope,
   normalizeShortcuts,
 } from '@/lib/store'
-import { modelKey, providerName } from '@/lib/translation'
-import {
-  commands,
-  type Model,
-  type ModelSelection,
-  type ProviderPreference,
-  type Stage,
-} from '@koharu/bridge/protocol'
+import { modelKey } from '@/lib/translation'
+import { commands, type Model, type ModelSelection, type Stage } from '@koharu/bridge/protocol'
 import { Button } from '@koharu/ui/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@koharu/ui/components/popover'
 import { cn } from '@koharu/ui/lib/utils'
@@ -114,10 +108,10 @@ function RuntimeSelector({
   const model = preferences?.pipeline.translation.model ?? null
   const translation = preferences?.pipeline.translation ?? null
   const providers = preferences?.providers.entries ?? []
-  const choices = availableModels(model, translationModels, providers)
+  const choices = availableModels(model, translationModels)
   const modelLabel =
     choices.find((choice) => model && modelKey(choice) === modelKey(model))?.name ??
-    (model ? (model.model ?? t('inference.providerDefault')) : t('inference.noModel'))
+    t('modelPicker.choose')
   const outputLabel = translation?.instructions?.trim() || t('inference.notSet')
 
   const handleOpenChange = (next: boolean) => {
@@ -431,17 +425,16 @@ function SelectorOption<Value extends string>({
   )
 }
 
-function availableModels(
-  selected: ModelSelection | null,
-  models: Model[],
-  providers: ProviderPreference[],
-): Model[] {
-  if (!selected || models.some((model) => modelKey(model) === modelKey(selected))) return models
+/** The server's models, with the picked one kept while the server doesn't list it. */
+function availableModels(selected: ModelSelection | null, models: Model[]): Model[] {
+  if (!selected?.model || models.some((model) => modelKey(model) === modelKey(selected))) {
+    return models
+  }
   return [
     {
       provider: selected.provider,
-      model: selected.model ?? null,
-      name: selected.model ?? providerName(providers, selected.provider),
+      model: selected.model,
+      name: selected.model,
       vision: selected.vision ?? false,
       reasoning: selected.reasoning ?? false,
     },

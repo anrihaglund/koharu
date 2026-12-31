@@ -199,6 +199,14 @@ impl<'a> Execution<'a> {
                 self.mark_complete(page, stage);
                 progress::emit(self.progress.as_ref(), Progress::Skipped { page, stage });
             }
+            StageOutcome::Failed(error) => {
+                tracing::warn!(%page, %stage, %error, "the page failed; the run continues past it");
+                self.mark_complete(page, stage);
+                progress::emit(
+                    self.progress.as_ref(),
+                    Progress::Failed { page, stage, error },
+                );
+            }
             StageOutcome::Patch(patch) => {
                 if !self.commit_patch(page, stage, patch).await? {
                     return Ok(());

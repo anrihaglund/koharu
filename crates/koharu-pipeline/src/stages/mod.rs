@@ -3,7 +3,7 @@ mod inpainting;
 mod ocr;
 mod translation;
 
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, fmt, sync::Arc};
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -63,6 +63,19 @@ impl StageInput {
         )
     }
 }
+
+/// A failure that is the page's alone: the run records it and goes past the
+/// page, where any other stage failure ends the run.
+#[derive(Debug)]
+pub(crate) struct PageFailure(anyhow::Error);
+
+impl fmt::Display for PageFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:#}", self.0)
+    }
+}
+
+impl std::error::Error for PageFailure {}
 
 #[async_trait]
 trait StageProcessor: Send + Sync {

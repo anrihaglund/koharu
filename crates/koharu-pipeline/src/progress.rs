@@ -29,6 +29,12 @@ pub enum Progress {
         page: EntityId,
         stage: Stage,
     },
+    /// The stage failed for this page alone; the run goes on without it.
+    Failed {
+        page: EntityId,
+        stage: Stage,
+        error: String,
+    },
 }
 
 pub type ProgressSink = Arc<dyn Fn(Progress) + Send + Sync>;

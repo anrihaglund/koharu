@@ -268,7 +268,10 @@ export type Job = {
 	page: EntityId | null,
 	stage: Stage | null,
 	model: string | null,
+	/**  Why the run itself ended early. */
 	error: string | null,
+	/**  The pages the run went past because their work failed. */
+	failures: PageFailure[],
 };
 
 export type JobId = string;
@@ -355,6 +358,12 @@ export type Page = {
 	label: string,
 	size: PageSize,
 	layers: Layer[],
+};
+
+export type PageFailure = {
+	page: EntityId,
+	stage: Stage,
+	error: string,
 };
 
 export type PageImportSource = "files" | "folder";

@@ -2068,6 +2068,7 @@ describe('greenfield editor', () => {
           stage: 'ocr',
           model: 'manga-ocr-charspot',
           error: null,
+          failures: [],
         },
       },
     })
@@ -2090,6 +2091,31 @@ describe('greenfield editor', () => {
     expect(screen.getByText('manga-ocr-charspot')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(stop).toHaveBeenCalledWith('job'))
+  })
+
+  it('says which pages a finished run went past, and why', () => {
+    installProject()
+    useKoharuStore.setState({
+      jobs: {
+        job: {
+          state: 'finished',
+          id: 'job',
+          completed: 1,
+          total: 1,
+          page: 'page',
+          stage: 'translation',
+          model: null,
+          error: null,
+          failures: [{ page: 'page', stage: 'translation', error: 'the server is away' }],
+        },
+      },
+    })
+    render(<ActivityCenter />)
+    expect(screen.getByText('Translation failed on 1 page')).toBeInTheDocument()
+    expect(screen.getByText('the server is away')).toBeInTheDocument()
+    expect(screen.getByText('Page 1: Page 1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('complementary', { name: 'Activity' })).not.toBeInTheDocument()
   })
 
   it('combines concurrent downloads into one progress bar', () => {

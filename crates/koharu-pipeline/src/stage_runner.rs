@@ -11,7 +11,7 @@ use crate::{
     accelerator::AcceleratorGate,
     progress,
     resources::ResourceMonitor,
-    stages::{StageInput, Stages},
+    stages::{PageFailure, StageInput, Stages},
 };
 
 pub(crate) struct StageRunner {
@@ -135,20 +135,15 @@ impl StageRunner {
                 model: model.to_owned(),
             },
         );
-        self.stages
-            .process(job.stage, job.input.clone())
-            .await
-            .map(|patch| {
-                if patch.is_empty() {
-                    StageOutcome::Skipped
-                } else {
-                    StageOutcome::Patch(patch)
-                }
-            })
-            .map_err(|error| AttemptFailure {
+        match self.stages.process(job.stage, job.input.clone()).await {
+            Ok(patch) if patch.is_empty() => Ok(StageOutcome::Skipped),
+            Ok(patch) => Ok(StageOutcome::Patch(patch)),
+            Err(error) if error.is::<PageFailure>() => Ok(StageOutcome::Failed(error.to_string())),
+            Err(error) => Err(AttemptFailure {
                 kind: ErrorKind::Processing,
                 error,
-            })
+            }),
+        }
     }
 
     fn stage_error(&self, stage: Stage, model: &str, failure: AttemptFailure) -> PipelineError {
@@ -201,6 +196,8 @@ impl StageJob {
 pub(crate) enum StageOutcome {
     Patch(Patch),
     Skipped,
+    /// The page's work failed, for this reason; the run goes on.
+    Failed(String),
     Stopped,
 }
 
