@@ -1351,7 +1351,7 @@ impl Project {
         page: EntityId,
         layer: Option<EntityId>,
         images: &Renderer,
-        paint: impl FnOnce(&mut RgbaImage) + Send,
+        paint: impl FnOnce(&mut RgbaImage) + Send + 'static,
     ) -> Result<(Commit, EntityId)> {
         let snapshot = self.snapshot();
         let page_value = snapshot.page(page)?.page()?;
@@ -1374,7 +1374,10 @@ impl Project {
         }
         let mut raster_layer = None;
         let mut promote_layer = false;
-        let mut image = if let Some(layer) = target {
+        // The layer's pixels as the renderer still holds them, or its file.
+        let mut decoded = None;
+        let mut encoded = None;
+        if let Some(layer) = target {
             if snapshot.parent(layer)? != Some(page) {
                 bail!("the raster target must be a layer on the active page");
             }
@@ -1386,32 +1389,34 @@ impl Project {
                     .component::<EntityOrigin>(layer)?
                     .is_some_and(|origin| origin.origin != Origin::User);
             raster_layer = Some(target);
-            match snapshot.asset(layer, &AssetRole::new("source")?)? {
+            if let Some(asset) = snapshot.asset(layer, &AssetRole::new("source")?)? {
                 // The renderer usually still holds the layer the last stroke wrote.
-                Some(asset) => match images.decoded_pixels(asset.blob) {
-                    Some((width, height, pixels)) => {
-                        RgbaImage::from_raw(width, height, pixels.to_vec())
-                            .context("decoded raster pixels don't match their size")?
-                    }
-                    None => {
-                        let bytes = snapshot.read_blob(asset.blob).await?;
-                        image::load_from_memory(&bytes)?.to_rgba8()
-                    }
-                },
-                None => RgbaImage::new(width, height),
+                decoded = images.decoded_pixels(asset.blob);
+                if decoded.is_none() {
+                    encoded = Some(snapshot.read_blob(asset.blob).await?);
+                }
             }
-        } else {
-            RgbaImage::new(width, height)
-        };
-        if image.dimensions() != (width, height) {
-            bail!("raster layer dimensions must match the page");
         }
-        paint(&mut image);
-        let mut bytes = Cursor::new(Vec::new());
-        let image = DynamicImage::ImageRgba8(image);
-        image.write_to(&mut bytes, ImageFormat::Png)?;
-        let pixels = image.into_rgba8().into_raw();
-        let bytes: Arc<[u8]> = bytes.into_inner().into();
+        // Whole-page work, so off the async runtime, which serves the canvas.
+        let (bytes, pixels) = tokio_rayon::spawn(move || -> Result<(Arc<[u8]>, Vec<u8>)> {
+            let mut image = match (decoded, encoded) {
+                (Some((width, height, pixels)), _) => {
+                    RgbaImage::from_raw(width, height, pixels.to_vec())
+                        .context("decoded raster pixels don't match their size")?
+                }
+                (None, Some(bytes)) => image::load_from_memory(&bytes)?.to_rgba8(),
+                (None, None) => RgbaImage::new(width, height),
+            };
+            if image.dimensions() != (width, height) {
+                bail!("raster layer dimensions must match the page");
+            }
+            paint(&mut image);
+            let mut bytes = Cursor::new(Vec::new());
+            let image = DynamicImage::ImageRgba8(image);
+            image.write_to(&mut bytes, ImageFormat::Png)?;
+            Ok((bytes.into_inner().into(), image.into_rgba8().into_raw()))
+        })
+        .await?;
         let source = AssetRole::new("source")?;
         let mut committed_layer = target;
         let patch = snapshot.patch(|edit| {
@@ -1446,7 +1451,7 @@ impl Project {
                 layer,
                 &source,
                 AssetInput::new(
-                    bytes.to_vec(),
+                    Arc::clone(&bytes),
                     "image/png",
                     AssetMetadata {
                         width: Some(width),
