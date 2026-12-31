@@ -45,6 +45,7 @@ async fn start(plan: impl FnOnce() -> anyhow::Result<Runtime>) -> anyhow::Result
                 .initialize()
                 .await
                 .context("failed to initialize runtimes")?;
+            backend::release_fft_plans_at_exit();
             Ok::<Device, anyhow::Error>(device)
         })
         .await?;

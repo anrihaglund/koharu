@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 use koharu_runtime::{Backend, Device, Hardware};
-use koharu_torch::{Cuda, Kind};
+use koharu_torch::{Cuda, Kind, Tensor};
 
 /// Makes the CUDA device the calling thread's current one, which libtorch
 /// reads where an operation doesn't take the device from its tensors:
@@ -35,6 +35,33 @@ pub fn empty_cache(device: &Device) {
     make_current(device);
     if let Err(error) = koharu_torch::empty_cache() {
         tracing::warn!(%error, "libtorch's cache wasn't emptied");
+    }
+}
+
+/// Has the process free libtorch's cached cuFFT plans (LaMa's) as it exits.
+///
+/// torch_cuda keeps them in a static whose destructor runs while the DLL
+/// unloads. On Windows the driver has torn down by then, and `cufftDestroy`
+/// kills the process with an access violation in `nvcuda64.dll`. A C `atexit`
+/// callback runs before any DLL unloads. It does not run for a process that
+/// ends through `std::process::exit`, which skips the C runtime on Windows.
+pub(crate) fn release_fft_plans_at_exit() {
+    unsafe extern "C" {
+        fn atexit(callback: extern "C" fn()) -> std::ffi::c_int;
+    }
+
+    extern "C" fn release() {
+        for index in 0..Cuda::device_count() {
+            // A size of zero empties the cache, and keeps a model still running
+            // on another thread from filling it again. A failure can't be
+            // reported this late, when thread-locals are already gone.
+            let _ = Tensor::internal_cufft_set_plan_cache_max_size(index as i32, 0);
+        }
+    }
+
+    // SAFETY: `release` takes no arguments, captures nothing and can't unwind.
+    if unsafe { atexit(release) } != 0 {
+        tracing::warn!("the FFT plans won't be freed at exit");
     }
 }
 
