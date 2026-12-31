@@ -63,6 +63,8 @@ pub enum JobState {
 pub(crate) struct Processing {
     pub(crate) stops: Mutex<HashMap<JobId, StopToken>>,
     pub(crate) jobs: Mutex<HashMap<JobId, Job>>,
+    /// Signalled whenever a job leaves `stops`.
+    ended: tokio::sync::Notify,
     pub(crate) inpainting_mask: Mutex<Option<koharu_pipeline::InpaintingMask>>,
     pub(crate) ocr_mask: Mutex<Option<koharu_pipeline::OcrMask>>,
 }
@@ -72,10 +74,36 @@ pub(crate) struct JobChannel {
     pub(crate) channel: Mutex<Option<Channel<Job>>>,
 }
 
-/// Returns once the job has ended and committed what it made.
-pub(super) async fn wait_for_job(handle: &AppHandle<CefRuntime>, job: JobId) {
-    while handle.state::<Processing>().stops.lock().contains_key(&job) {
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+impl Processing {
+    /// Returns once the job has ended and committed what it made.
+    pub(super) async fn wait_for(&self, job: JobId) {
+        loop {
+            let ended = self.ended.notified();
+            tokio::pin!(ended);
+            // Listen before looking, so an end between the two is not missed.
+            ended.as_mut().enable();
+            if !self.stops.lock().contains_key(&job) {
+                return;
+            }
+            ended.await;
+        }
+    }
+
+    fn end(&self, job: JobId) {
+        self.stops.lock().remove(&job);
+        self.ended.notify_waiters();
+    }
+
+    /// Stops and forgets every job: what they were working on is going away.
+    pub(crate) fn cancel_all(&self) {
+        let mut stops = self.stops.lock();
+        for stop in stops.values() {
+            stop.stop();
+        }
+        stops.clear();
+        drop(stops);
+        self.jobs.lock().clear();
+        self.ended.notify_waiters();
     }
 }
 
@@ -218,7 +246,7 @@ pub(crate) async fn process(
                 (false, Some(format!("{error:#}")))
             }
         };
-        task_handle.state::<Processing>().stops.lock().remove(&id);
+        task_handle.state::<Processing>().end(id);
         let job = task_handle
             .state::<Processing>()
             .jobs

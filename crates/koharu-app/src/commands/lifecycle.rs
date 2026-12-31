@@ -184,12 +184,7 @@ async fn replace_project(handle: &AppHandle<CefRuntime>, opened: Project) -> Res
     let page = opened.active_page();
     let info = opened.info();
 
-    let processing = handle.state::<Processing>();
-    for stop in processing.stops.lock().values() {
-        stop.stop();
-    }
-    processing.stops.lock().clear();
-    processing.jobs.lock().clear();
+    handle.state::<Processing>().cancel_all();
 
     let previous = {
         let current = handle.state::<CurrentProject>();
@@ -350,12 +345,7 @@ async fn close_if_active(handle: &AppHandle<CefRuntime>, name: &str) -> Result<(
 }
 
 pub(crate) async fn close_current_project(handle: &AppHandle<CefRuntime>) -> Result<()> {
-    let processing = handle.state::<Processing>();
-    for stop in processing.stops.lock().values() {
-        stop.stop();
-    }
-    processing.stops.lock().clear();
-    processing.jobs.lock().clear();
+    handle.state::<Processing>().cancel_all();
     let previous = {
         let current = handle.state::<CurrentProject>();
         let mut current = current.project.lock().await;

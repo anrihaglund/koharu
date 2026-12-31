@@ -250,7 +250,7 @@ pub(crate) async fn add_ocr_brush(
         handle.state::<JobChannel>(),
     )
     .await?;
-    processing::wait_for_job(&handle, job).await;
+    handle.state::<Processing>().wait_for(job).await;
     // Clean as a user edit over the painted area only: it adds to the page's cleanup layer
     // instead of replacing it, and never collides with user-owned components.
     *handle.state::<Processing>().inpainting_mask.lock() = Some(koharu_pipeline::InpaintingMask {
@@ -268,7 +268,7 @@ pub(crate) async fn add_ocr_brush(
         handle.state::<JobChannel>(),
     )
     .await?;
-    processing::wait_for_job(&handle, job).await;
+    handle.state::<Processing>().wait_for(job).await;
     Ok(LayerCommit {
         revision: current_revision(&handle).await?,
         layer,
@@ -563,7 +563,7 @@ pub(crate) async fn commit_inpaint(
         handle.state::<JobChannel>(),
     )
     .await?;
-    processing::wait_for_job(&handle, job).await;
+    handle.state::<Processing>().wait_for(job).await;
     Ok(current_revision(&handle).await?)
 }
 
