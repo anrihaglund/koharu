@@ -34,7 +34,7 @@ Independent typed channels carry project, canvas, job, download, and resource up
 
 <Note>
   Rust signatures generate `packages/bridge/src/protocol.ts`. Change the Rust source and [regenerate
-  bindings](/en/development/setup#regenerate-ipc-bindings).
+  bindings](./setup.mdx#regenerate-ipc-bindings).
 </Note>
 
 ## Scene and processing
@@ -47,7 +47,7 @@ Independent typed channels carry project, canvas, job, download, and resource up
 
 `koharu-renderer` interprets a page as a portable prepared frame owned by `koharu-rasterizer`. Browser transport splits its manifest from content-hashed resources. Raster data is tiled with sampling gutters, bounding browser copies, validation, uploads, and eviction.
 
-`koharu-canvas` retains resources across pages and activates a staged frame through WebGPU only when every dependency is ready. Native PNG, PSD, and font previews compose the same full-resolution resources through native readback.
+`koharu-canvas` retains resources across pages and activates a staged frame through WebGPU only when every dependency is ready. Native PNG and PSD export, and system font previews, compose the same full-resolution resources through native readback. Bundled font previews are downloaded images.
 
 `koharu-desktop` coordinates latest-wins preparation and exact-generation manifests and resources. The webview owns the visible window surface.
 

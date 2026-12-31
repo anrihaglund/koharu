@@ -31,7 +31,7 @@ Every page needs a `title` and `description` in frontmatter. Mintlify renders ar
 
 Use **Steps** for ordered tasks, **Tabs** for platform or model choices, **Note**, **Tip**, and **Warning** for relevant callouts, **Cards** for next actions, and **Accordions** for symptom-specific help. Keep reference tables and fenced Mermaid diagrams readable without custom scripts or CSS.
 
-Use root-relative internal links with no file extension, such as `/en/guides/export`. Shared images live outside the locale folders and need descriptive alt text.
+Link pages and images in Markdown by relative file path, such as `../guides/export.mdx`, so the link works both on the docs site and when the file is read on GitHub. A component's `href`, such as a Card's, takes the site route, such as `/en/guides/export`. Shared images live outside the locale folders and need descriptive alt text.
 
 ## Where pages live
 

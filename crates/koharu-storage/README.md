@@ -41,7 +41,7 @@ publisher, and the current durable head. Clones share those owners.
 `State` is one immutable opaque payload and its complete `Blobs` scope. `Blobs`
 owns both reachability and byte lifetimes: live states hold `Weak` leases on the
 blobs they read, so garbage collection cannot remove a blob that can still be
-read. Blob bytes are read only through the blob API (`read_blob(BlobId)`); no
+read. Blob bytes are read only through the blob API (`Blobs::get`); no
 file paths leave the crate.
 
 `koharu-scene` owns payload encoding, entity invariants, referenced-blob

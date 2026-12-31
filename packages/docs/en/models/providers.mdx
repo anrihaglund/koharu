@@ -31,7 +31,7 @@ This build translates through an OpenAI-compatible server that you run or choose
 
 The API key uses the operating system's secure credential service. The base URL lives in `~/.koharu/config.toml`.
 
-Text sent for translation goes to the server you configure. A server on your own machine keeps it there; a server on another machine or a hosted endpoint receives the request content and applies its own retention terms. Local detection and OCR do not make a remote translation request local.
+Text sent for translation, and the page image when **Vision** is on, goes to the server you configure. A server on your own machine keeps it there; a server on another machine or a hosted endpoint receives the request content and applies its own retention terms. Local detection and OCR do not make a remote translation request local.
 
 <Warning>
   Keep keys out of project instructions, text layers, and configuration files. Save credentials

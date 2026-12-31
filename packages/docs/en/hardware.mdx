@@ -27,9 +27,9 @@ Koharu chooses a shared ML device from the available backends: CUDA, ROCm/HIP, V
     platform requirements.
   </Tab>
   <Tab title='Vulkan and CPU'>
-    Torch has no Vulkan build, so detection, OCR, and LaMa run on CPU on a Vulkan-only machine. If
-    no complete accelerator path initializes, Koharu falls back to CPU. CPU inference requires no
-    GPU SDK and is slower.
+    Torch has no Vulkan build, so detection, OCR, and LaMa run on CPU on a Vulkan-only machine. When
+    Koharu finds no supported CUDA or ROCm GPU, it runs on CPU. A supported GPU whose runtime fails
+    to download or start reports an error instead. CPU inference requires no GPU SDK and is slower.
   </Tab>
 </Tabs>
 
@@ -44,8 +44,9 @@ Koharu chooses a shared ML device from the available backends: CUDA, ROCm/HIP, V
 | ---------------------------------- | -------------------------------------- |
 | Torch and backend runtime packages | In the background after launch         |
 | Pinned or versioned model weights  | On first use of the selected processor |
+| Bundled fonts and their previews   | When a font is first used or previewed |
 
-Packages live in the `store` directory inside Koharu's installation directory. Projects live under `Documents/Koharu`; settings live in `~/.koharu/config.toml`. See [data locations](/en/reference/data).
+Packages live in the `store` directory inside Koharu's installation directory. Projects live under `Documents/Koharu`; settings live in `~/.koharu/config.toml`. See [data locations](./reference/data.mdx).
 
 Downloads are staged before being published to the cache. Retry an interrupted download on the next launch or model use.
 
@@ -55,4 +56,4 @@ Models load on first use and stay loaded for later stages. If a stage fails with
 
 A model that fits on disk can still exceed device memory.
 
-A run started during the runtime download waits for it, and Stop ends the wait. If the download fails, check network access to the package repositories, update the driver, and retry once. Capture the full error if it repeats and follow [troubleshooting](/en/reference/troubleshooting).
+A run started during the runtime download waits for it, and Stop ends the wait. If the download fails, check network access to the package repositories, update the driver, and retry once. Capture the full error if it repeats and follow [troubleshooting](./reference/troubleshooting.mdx).

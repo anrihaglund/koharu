@@ -4,7 +4,7 @@ description: 'Prepare a focused change that the project can review and maintain.
 icon: 'code-pull-request'
 ---
 
-Bug fixes, documentation, model-port corrections, and focused product improvements are welcome. Start with [good first issues](https://github.com/anrihaglund/koharu/contribute), or search existing [issues](https://github.com/anrihaglund/koharu/issues) and pull requests before opening one.
+Bug fixes, documentation, model-port corrections, and focused product improvements are welcome. Search existing [issues](https://github.com/anrihaglund/koharu/issues) and pull requests before opening one.
 
 <Steps>
   <Step title="Agree on the problem and scope">
@@ -14,7 +14,7 @@ Bug fixes, documentation, model-port corrections, and focused product improvemen
 
   </Step>
   <Step title="Follow the owning component">
-    Read the affected crate's README and repository rules. Update every in-repository consumer when APIs or schemas change; do not add compatibility aliases. Keep provider defaults with their provider and safe APIs separate from unsafe FFI and dynamic loading.
+    Read the repository rules in `AGENTS.md` and, where the affected crate has one, its README. Update every in-repository consumer when APIs or schemas change; do not add compatibility aliases. Keep provider defaults with their provider and safe APIs separate from unsafe FFI and dynamic loading.
 
     Preserve checkpoint-affecting structure in model ports. Compare structured outputs on identical inputs. Explain ownership, invariants, upstream mapping, or deliberate divergences in comments.
 
@@ -52,4 +52,4 @@ Before submitting, personally review the complete diff, verify generated claims 
 
 Maintainers may close submissions that appear unreviewed, contain speculative or fabricated claims, cannot be explained or revised, or require more review effort than the value they offer. Ask if you are unsure how these expectations apply.
 
-Continue with [development setup](/en/development/setup).
+Continue with [development setup](./setup.mdx).

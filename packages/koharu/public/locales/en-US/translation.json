@@ -312,7 +312,7 @@
       "enableReasoning": "Enable reasoning",
       "instructionsDescription": "Names, tone, terminology, or formatting guidance.",
       "instructionsLabel": "Translation instructions",
-      "instructionsPlaceholder": "Optional project-wide guidance",
+      "instructionsPlaceholder": "Optional guidance for every project",
       "notConfigured": "Not configured",
       "reasoning": "Reasoning",
       "reasoningDescription": "Use model reasoning during translation.",

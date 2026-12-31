@@ -22,7 +22,7 @@ Record only durable, repository-specific constraints and decision rules: no file
 ## Storage
 
 - Projects are single-file `.khr` SQLite containers (application id "KHFR", distinct from upstream's "KHRU"). Never reintroduce the legacy `.khrproj` folder format: existing folders auto-convert to `.khr` on open and are retired as `.khrproj.backup`.
-- Read blob bytes only through the storage crate's `read_blob(BlobId)`; never expose or depend on on-disk blob paths outside the crate.
+- Outside the storage crate, read blob bytes only through `koharu-scene` (`Snapshot::read_blob`) or storage's `Blobs::get`; never expose or depend on on-disk blob paths.
 - Garbage collection is explicit and lease-protected (live blob handles hold leases) and never runs inside the save transaction.
 
 ## Upstream Alignment

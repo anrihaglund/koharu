@@ -12,15 +12,15 @@ Koharu always translates Japanese into English. Add concise instructions for nam
 
 ## Reasoning and vision
 
-| Control   | What to adjust                                           |
-| --------- | -------------------------------------------------------- |
-| Reasoning | Additional reasoning for supported models                |
-| Vision    | Whether a supported model receives the source page image |
+| Control   | What it does                               |
+| --------- | ------------------------------------------ |
+| Reasoning | Asks the model to reason while translating |
+| Vision    | Sends the source page image with the text  |
 
-Reasoning can increase latency and token use. Reasoning and vision are dropped silently for a model that does not support them.
+Reasoning can increase latency and token use. Koharu cannot ask a server what a model supports, so both switches are offered for every model and are sent as you set them. A server or model that does not accept one may ignore it or reject the request.
 
 ## Text and vision inputs
 
-Text-only requests send semantic source text. With **Vision**, a capable model also receives the source page image. **Vision** is off by default; turn it on only if the server and model accept image messages.
+Text-only requests send semantic source text. With **Vision**, the source page image is sent too. **Vision** is off by default; turn it on only if the server and model accept image messages.
 
-Generated translations remain editable project data. [Review the wording and page layout](/en/guides/review) before export.
+Generated translations remain editable project data. [Review the wording and page layout](../guides/review.mdx) before export.

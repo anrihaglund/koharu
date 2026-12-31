@@ -34,7 +34,7 @@ body:
     id: environment
     attributes:
       label: Your environment
-      description: Include your Koharu version and operating system. Add GPU and driver details if relevant and available.
+      description: Include your Koharu version (shown in Windows Settings → Apps) and operating system. Add GPU and driver details if relevant and available.
       placeholder: |
         Koharu:
         OS:

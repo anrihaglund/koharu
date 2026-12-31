@@ -34,7 +34,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - One model per stage: `koharu-layout-3`, `manga-ocr-charspot` and `lama` (LaMa-Halo). Translation only through an OpenAI-compatible server (default `http://127.0.0.1:1337/v1`, no model, reasoning/vision off), configured on the Pipeline settings page. Removed saved models/providers fall back to defaults.
 - Japanese to English only (`Language`). RTL shaping and non-Latin font fallbacks remain.
 - The three are the owner's checkpoints, each pinned by revision in its module in `koharu-ml` and ported from the reference code named at the top of that module. All three were compared with their references on pages of the debug project (2026-12-31). In FP32 on the CPU they match: Layout 3's boxes within 0.002 px (one page); CharSpot's outputs within 3e-4 on identical pixels (its resize rounds a little differently from Pillow's); LaMa's images within 7 levels of 255. On an RTX 3060, in BF16, CharSpot read the reference's text from all 79 crops and Layout 3 found 78 of 79 pieces, losing a sound effect whose score sat on a threshold; in FP32 it found it. LaMa-Halo's generator runs in FP32 everywhere: in BF16 it smeared small windows, and FP32 takes about 0.7 GiB more at 768 x 768. Deliberate divergences are commented where they are.
-- Layout 3 finds text and onomatopoeia only, no bubbles or panels: translations fit the text's own region. Bubble scene types and layout remain for projects that have them. `infer_typography` supplies typography. Options: `onomatopoeia` (off drops SFX except in a drawn region), `dilation` and the two thresholds.
+- Layout 3 finds text and onomatopoeia only, no bubbles or panels: translations fit the text's own region. Bubble scene types and layout remain for projects that have them. `infer_typography` supplies typography. Options: `onomatopoeia` (off drops SFX), `dilation` and the two thresholds.
 - LaMa-Halo's detector adds up to `HALO_RADIUS` pixels around the mask; inpainting keeps those painted pixels.
 - Translation retries transient HTTP errors, reads the first JSON object in a reply, asks once more on unusable or blank answers, and keeps the source text if a page fails.
 
@@ -93,7 +93,7 @@ Possible future ports, declined so far: `392cc516` (relaunch via Explorer when s
 - Storage tests: drop every `Session`/blob handle before corrupting or reopening.
 - Frontend tests touching a Base UI scroll area without waiting must `await settle()`.
 - `inference.*` and `settings.shortcuts.*` share locale key names; scope scripted replacements.
-- Close the app before rebuilding (locks `koharu.exe`). Logs: `koharu.log` (webview warnings and `canvas:` lines, not pipeline) and `%LOCALAPPDATA%\Koharu\cef\cef.log`.
+- Close the app before rebuilding (locks `koharu.exe`). Logs: `%LOCALAPPDATA%\Koharu\logs\koharu.log` (Info and up, the pipeline's included, plus webview warnings and `canvas:` lines) and `%LOCALAPPDATA%\Koharu\cef\cef.log`.
 - `bun run format`/`check` skip `packages/ui`; nothing in CI or `test.bat` checks docs formatting. Keep `packages/docs` in step with the UI.
 - `deps.ps1` installs what building and `test.bat` need; update it when a step gains a tool. `.gitattributes` hides docs and scripts from GitHub's language bar.
 

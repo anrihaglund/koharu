@@ -23,7 +23,7 @@ Tool and editing shortcuts apply while a project is open and an input, textarea,
 
 Press `Q` to show or hide text layers and `W` to show or hide the cleanup layer.
 
-Change these keys in **Settings → Shortcuts**.
+Change these keys in **Settings → Shortcuts**, except Fit Window's, which is set only as `fit` under `[shortcuts.keys]` in `config.toml`.
 
 ## Navigation
 
@@ -48,9 +48,10 @@ The active tool does not change while `Space` is held. Switching away from Kohar
 | Delete selected layers          | `Delete` or `Backspace` |
 
 <Tip>
-  Use a unique character for each tool. If bindings conflict, the Fit Window key is checked first,
-  then the first matching tool in toolbar order wins. Custom bindings are saved in the `[shortcuts]`
-  section of `config.toml`.
+  Settings keeps one command per key and asks before moving a used one. If an edit to `config.toml`
+  gives two commands the same key, Fit Window wins, then the visibility toggles, then the first
+  matching tool in toolbar order. Custom bindings are saved in the `[shortcuts]` section of
+  `config.toml`.
 </Tip>
 
 Shortcuts affect the desktop interface, not the exported page.

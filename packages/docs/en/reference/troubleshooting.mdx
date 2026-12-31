@@ -24,10 +24,11 @@ Start with the complete error in the startup view, activity center, or dialog. I
   </Accordion>
 
 <Accordion title='Inference falls back to CPU'>
-  A detected GPU still needs a compatible driver, backend, and runtime package. Check the startup
-  logs for the device actually selected. CPU fallback is expected when no complete accelerator path
-  is usable, and the Torch-based detection, OCR, and LaMa models always run on CPU when only Vulkan
-  is available. See [hardware](/en/hardware).
+  Koharu runs on CPU when it finds no supported CUDA or ROCm GPU, and the [log](#collect-logs) then
+  says `no Torch accelerator is selected; using the CPU build`. Check the driver and the GPU
+  requirements. A supported GPU whose runtime fails to download or start reports an error instead.
+  The Torch-based detection, OCR, and LaMa models always run on CPU when only Vulkan is available.
+  See [hardware](../hardware.mdx).
 </Accordion>
 
 <Accordion title='Detection or OCR misses text'>
@@ -66,13 +67,17 @@ Start with the complete error in the startup view, activity center, or dialog. I
   </Accordion>
 </AccordionGroup>
 
-## Collect detailed logs
+## Collect logs
 
-Start Koharu from a terminal to enable logging for that process. A terminal runs commands you type or paste; leave it open while reproducing the problem.
+Koharu always writes a log. Reproduce the problem, paste `%LOCALAPPDATA%\Koharu\logs` into the File Explorer address bar, and take `koharu.log`. It holds information messages, warnings, and errors, and keeps only about the latest 5 MB.
+
+### Add debug detail
+
+For more detail than the log holds, start Koharu from PowerShell with debug output and save it to a file.
 
 <Warning>
-  Save your work and close every Koharu window first. Logging applies only to the newly launched
-  process.
+  Save your work and close every Koharu window first. Starting a second copy only brings the running
+  one to the front.
 </Warning>
 
 <Steps>
@@ -83,7 +88,7 @@ Start Koharu from a terminal to enable logging for that process. A terminal runs
     Paste the command with `Ctrl+V` or right-click, then press Enter. Do not paste the `PS C:\Users\YourName>` prompt.
 
     ```powershell
-    $env:RUST_LOG="debug"; koharu.exe
+    $env:RUST_LOG="debug"; koharu.exe *>&1 | Tee-Object -FilePath "$HOME\koharu-debug.log"
     ```
 
   </Step>
@@ -91,24 +96,17 @@ Start Koharu from a terminal to enable logging for that process. A terminal runs
     If `koharu.exe` is not recognized, search for Koharu in Start, right-click **Open file location**, then open the shortcut's **Properties** and copy **Target**. Replace the example below with that path, keeping `&` and the quotes.
 
     ```powershell
-    $env:RUST_LOG="debug"; & "C:\path\to\koharu.exe"
+    $env:RUST_LOG="debug"; & "C:\path\to\koharu.exe" *>&1 | Tee-Object -FilePath "$HOME\koharu-debug.log"
     ```
 
   </Step>
+  <Step title="Reproduce and close">
+    Reproduce the problem, then close Koharu. The output is saved as `koharu-debug.log` in your home folder. The `RUST_LOG` setting lasts only in this PowerShell window.
+  </Step>
 </Steps>
 
-The environment setting lasts only in this PowerShell window. Closing it clears the setting.
+## Share a report
 
-Reproduce the problem with this copy of Koharu. The terminal may remain busy until the app closes; keep the complete surrounding output, not just the last error. Close Koharu normally afterward, or press `Ctrl+C` once in the terminal if the launched process is frozen.
-
-## Save a log file
-
-In a new PowerShell window, run the command, reproduce the problem, and close Koharu. The log is written to your home directory. Substitute the full executable path if the short command was unavailable.
-
-```powershell
-$env:RUST_LOG="debug"; koharu.exe *>&1 | Tee-Object -FilePath "$HOME\koharu-debug.log"
-```
-
-Before sharing, replace credentials, private filenames, and private page text with `[removed]`, keeping surrounding diagnostics. Include your OS, Koharu version, intended action, reproduction steps, and approximate error time.
+Before sharing a log, replace credentials, private filenames, and private page text with `[removed]`, keeping surrounding diagnostics. Include your OS, the Koharu version shown in Windows **Settings → Apps**, the intended action, reproduction steps, and approximate error time.
 
 Attach the text log to a [GitHub issue](https://github.com/anrihaglund/koharu/issues).
