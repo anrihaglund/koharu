@@ -269,6 +269,9 @@ impl ProjectLibrary {
         let (_, path) = self.resolve(name)?;
         let legacy = self.root.join(format!("{name}.khrproj"));
         if path.is_file() {
+            // Or its journal is left for the next project of this name. A file
+            // too broken to settle can still be deleted.
+            koharu_storage::settle(&path).ok();
             std::fs::remove_file(&path)
                 .with_context(|| format!("failed to delete {}", path.display()))?;
             std::fs::remove_file(path.with_file_name(format!("{name}.khr.lock"))).ok();
@@ -300,6 +303,7 @@ impl ProjectLibrary {
         }
         let legacy = self.root.join(format!("{name}.khrproj"));
         if path.is_file() {
+            koharu_storage::settle(&path)?;
             let target = self.root.join(format!("{new_name}.khr"));
             std::fs::rename(&path, &target)
                 .with_context(|| format!("failed to rename {}", path.display()))?;
@@ -331,6 +335,7 @@ impl ProjectLibrary {
             // Stage under a name `list` ignores, so a partial copy never shows up.
             let staged = self.root.join(format!("{copy}.khr.copying"));
             let target = self.root.join(format!("{copy}.khr"));
+            koharu_storage::settle(&path)?;
             let result = std::fs::copy(&path, &staged)
                 .and_then(|_| std::fs::rename(&staged, &target))
                 .with_context(|| format!("failed to copy {}", path.display()));

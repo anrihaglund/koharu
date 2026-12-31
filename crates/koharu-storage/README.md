@@ -83,6 +83,10 @@ session.collect_garbage().await?;
 still-referenced pending bytes, validates newly available bytes against their
 IDs, and rejects bytes that the state does not reference.
 
+A crash during a write leaves that journal holding the pages to restore, and
+SQLite finds it by name. Anything that moves, copies or deletes a closed
+project calls `settle` first, or it parts the file from its journal.
+
 ## Publication
 
 Only one save per open project publishes at a time. Cancelling a save or a

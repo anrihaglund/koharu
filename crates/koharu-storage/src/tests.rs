@@ -552,3 +552,65 @@ async fn a_cancelled_save_does_not_let_collection_delete_committed_blobs() {
         .await
         .expect("the project still has the blobs its state references");
 }
+
+/// A crash during a write leaves a journal beside the file, which SQLite finds
+/// by name and needs to undo the half-written pages.
+#[tokio::test]
+async fn a_settled_project_survives_being_moved_after_a_crash() {
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::from_static(b"initial"))
+        .await
+        .unwrap();
+    let initial = session.load().await.unwrap();
+    let bytes = Bytes::from(vec![7; 256 * 1024]);
+    let id = BlobId::for_bytes(&bytes);
+    let proposed = initial
+        .update(
+            Revision::new(1),
+            Bytes::from_static(b"saved"),
+            [id],
+            [(id, bytes.clone())],
+        )
+        .unwrap();
+    session.save(&proposed).await.unwrap();
+    drop((initial, proposed, session));
+
+    // What the disk holds with a transaction half written.
+    let crashed = session_file(root.path(), "crashed");
+    let bare = session_file(root.path(), "bare");
+    let connection = rusqlite::Connection::open(&file).unwrap();
+    connection
+        .execute_batch(
+            "PRAGMA cache_size = 1;
+             BEGIN EXCLUSIVE;
+             UPDATE blobs SET bytes = zeroblob(length(bytes));",
+        )
+        .unwrap();
+    fs::copy(&file, &crashed).unwrap();
+    fs::copy(&file, &bare).unwrap();
+    fs::copy(
+        root.path().join("project.khr-journal"),
+        root.path().join("crashed.khr-journal"),
+    )
+    .unwrap();
+    drop(connection);
+
+    // Without its journal the half-written file is damaged.
+    let damaged = match Session::open(&bare).await {
+        Ok(session) => {
+            let state = session.load().await.unwrap();
+            state.blobs().get(id).await.ok() != Some(bytes.clone())
+        }
+        Err(_) => true,
+    };
+    assert!(damaged, "the simulated crash damaged nothing");
+
+    crate::settle(&crashed).unwrap();
+    assert!(!root.path().join("crashed.khr-journal").exists());
+    let moved = session_file(root.path(), "moved");
+    fs::rename(&crashed, &moved).unwrap();
+    let session = Session::open(&moved).await.unwrap();
+    let state = session.load().await.unwrap();
+    assert_eq!(state.blobs().get(id).await.unwrap(), bytes);
+}

@@ -296,6 +296,17 @@ impl Session {
     }
 }
 
+/// Rolls back a write that a crash interrupted, so that the `.khr` file alone
+/// is the whole project. SQLite keeps what that takes in a journal it finds by
+/// the file's name, so call this before moving, copying or deleting a closed
+/// project. A file that is not one of ours has nothing to roll back.
+pub fn settle(path: impl AsRef<Path>) -> Result<()> {
+    match Db::open(path.as_ref()) {
+        Ok(_) | Err(Error::NotAProject | Error::UnsupportedFormat(_)) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 fn create_project(
     file: PathBuf,
     document: DocumentId,
