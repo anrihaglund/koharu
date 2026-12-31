@@ -1,18 +1,19 @@
 use anyhow::{Context as _, Result};
-use futures::future::try_join_all;
+use futures::stream::{self, StreamExt as _};
 use image::{
     ExtendedColorType, ImageEncoder as _,
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use koharu_psd::{PsdExportOptions, export_page};
-use koharu_rasterizer::RasterOptions;
-use koharu_scene::{AssetRole, EntityId};
-use rayon::prelude::*;
+use koharu_rasterizer::{RasterOptions, Rasterizer};
+use koharu_renderer::Renderer;
+use koharu_scene::{AssetRole, EntityId, Snapshot};
 use serde::Deserialize;
 use specta::Type;
-use std::{io::Write as _, sync::Arc};
+use std::{io::Write as _, path::PathBuf, sync::Arc};
 use tauri::{State, WebviewWindow, ipc::IpcResponse};
 use tauri_runtime_cef::CefRuntime;
+use tempfile::{NamedTempFile, TempDir};
 
 use super::{Error, project::CurrentProject};
 use koharu_desktop::Desktop;
@@ -70,90 +71,165 @@ pub(crate) async fn export(
     };
     let renderer = desktop.renderer();
     let rasterizer = desktop.rasterizer().await?;
-    let frames = try_join_all(pages.iter().map(|&page| renderer.render(&snapshot, page))).await?;
-    let (extension, images) = match format {
+    // A page holds its decoded layers and finished file in memory, so only as
+    // many are in flight as can be encoded at once, and each is written as soon
+    // as those before it are.
+    let in_flight = std::thread::available_parallelism()
+        .map_or(2, usize::from)
+        .clamp(2, 16);
+    let mut files = stream::iter(pages.clone().into_iter().map(|page| {
+        let renderer = renderer.clone();
+        let rasterizer = Arc::clone(&rasterizer);
+        let snapshot = snapshot.clone();
+        async move { encode_page(&renderer, rasterizer, &snapshot, page, format).await }
+    }))
+    .buffered(in_flight)
+    .zip(stream::iter(pages.into_iter().enumerate()));
+    let mut output = tokio_rayon::spawn(move || Output::create(destination, format)).await?;
+    let extension = match format {
+        ExportFormat::Png | ExportFormat::Cbz => "png",
+        ExportFormat::Psd => "psd",
+    };
+    let width = snapshot.pages().len().to_string().len().max(4);
+    while let Some((bytes, (index, page_id))) = files.next().await {
+        let bytes = bytes?;
+        let page = snapshot.page(page_id)?.page()?;
+        let name = page
+            .label
+            .trim()
+            .trim_end_matches(|character: char| character == '.' || character.is_whitespace());
+        let name = name
+            .rsplit_once('.')
+            .map_or(name, |(stem, _)| stem)
+            .replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], "_");
+        let name = format!(
+            "{:0width$}_{}.{extension}",
+            index + 1,
+            if name.is_empty() { "page" } else { &name }
+        );
+        output = tokio_rayon::spawn(move || -> Result<Output> {
+            output.write(name, &bytes)?;
+            Ok(output)
+        })
+        .await?;
+    }
+    tokio_rayon::spawn(move || output.finish()).await?;
+    Ok(())
+}
+
+/// Renders one page and encodes it as the file the export holds for it.
+async fn encode_page(
+    renderer: &Renderer,
+    rasterizer: Arc<Rasterizer>,
+    snapshot: &Snapshot,
+    page: EntityId,
+    format: ExportFormat,
+) -> Result<Vec<u8>> {
+    let frame = renderer.render(snapshot, page).await?;
+    match format {
         ExportFormat::Png | ExportFormat::Cbz => {
-            let images = tokio_rayon::spawn(move || {
-                frames
-                    .par_iter()
-                    .map(|frame| -> Result<_> {
-                        let image = rasterizer
-                            .rasterize(&frame.raster_frame()?, RasterOptions::default())?
-                            .image;
-                        let mut bytes = Vec::new();
-                        // `Best` takes three times as long for files about 1% smaller.
-                        PngEncoder::new_with_quality(
-                            &mut bytes,
-                            CompressionType::Default,
-                            FilterType::Adaptive,
-                        )
-                        .write_image(
-                            image.as_raw(),
-                            image.width(),
-                            image.height(),
-                            ExtendedColorType::Rgba8,
-                        )?;
-                        Ok(bytes)
-                    })
-                    .collect::<Result<Vec<_>>>()
+            tokio_rayon::spawn(move || -> Result<Vec<u8>> {
+                let image = rasterizer
+                    .rasterize(&frame.raster_frame()?, RasterOptions::default())?
+                    .image;
+                let mut bytes = Vec::new();
+                // `Best` takes three times as long for files about 1% smaller.
+                PngEncoder::new_with_quality(
+                    &mut bytes,
+                    CompressionType::Default,
+                    FilterType::Adaptive,
+                )
+                .write_image(
+                    image.as_raw(),
+                    image.width(),
+                    image.height(),
+                    ExtendedColorType::Rgba8,
+                )?;
+                Ok(bytes)
             })
-            .await?;
-            ("png", images)
+            .await
         }
         ExportFormat::Psd => {
-            let options = PsdExportOptions::default();
-            let images = try_join_all(
-                frames
-                    .iter()
-                    .map(|frame| export_page(Arc::clone(&rasterizer), &snapshot, frame, &options)),
-            )
-            .await?;
-            ("psd", images)
+            Ok(export_page(rasterizer, snapshot, &frame, &PsdExportOptions::default()).await?)
         }
-    };
-    tokio_rayon::spawn(move || -> Result<()> {
-        let mut archive = if matches!(format, ExportFormat::Cbz) {
-            let directory = destination.parent().context("archive path has no parent")?;
-            Some(zip::ZipWriter::new(tempfile::NamedTempFile::new_in(
-                directory,
-            )?))
-        } else {
-            None
-        };
-        let width = pages.len().to_string().len().max(4);
-        // Async preparation and indexed encoding both preserve project order.
-        for (index, (page_id, bytes)) in pages.into_iter().zip(images).enumerate() {
-            let page = snapshot.page(page_id)?.page()?;
-            let name = page
-                .label
-                .trim()
-                .trim_end_matches(|character: char| character == '.' || character.is_whitespace());
-            let name = name
-                .rsplit_once('.')
-                .map_or(name, |(stem, _)| stem)
-                .replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], "_");
-            let name = format!(
-                "{:0width$}_{}.{extension}",
-                index + 1,
-                if name.is_empty() { "page" } else { &name }
-            );
-            if let Some(archive) = &mut archive {
+    }
+}
+
+/// Where an export's files go. Nothing appears at the destination until every
+/// page has been written: a failed export leaves it as it was.
+enum Output {
+    Archive {
+        archive: zip::ZipWriter<NamedTempFile>,
+        destination: PathBuf,
+    },
+    Folder {
+        staging: TempDir,
+        names: Vec<String>,
+        destination: PathBuf,
+    },
+}
+
+impl Output {
+    fn create(destination: PathBuf, format: ExportFormat) -> Result<Self> {
+        Ok(match format {
+            ExportFormat::Cbz => {
+                let directory = destination.parent().context("archive path has no parent")?;
+                Self::Archive {
+                    archive: zip::ZipWriter::new(NamedTempFile::new_in(directory)?),
+                    destination,
+                }
+            }
+            ExportFormat::Png | ExportFormat::Psd => Self::Folder {
+                staging: TempDir::with_prefix_in(".koharu-export-", &destination)?,
+                names: Vec::new(),
+                destination,
+            },
+        })
+    }
+
+    fn write(&mut self, name: String, bytes: &[u8]) -> Result<()> {
+        match self {
+            Self::Archive { archive, .. } => {
                 // PNG data is already compressed.
                 let options = zip::write::SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Stored);
                 archive.start_file(name, options)?;
-                archive.write_all(&bytes)?;
-            } else {
-                std::fs::write(destination.join(name), bytes)?;
+                archive.write_all(bytes)?;
+            }
+            Self::Folder { staging, names, .. } => {
+                std::fs::write(staging.path().join(&name), bytes)?;
+                names.push(name);
             }
         }
-        if let Some(archive) = archive {
-            archive.finish()?.persist(destination)?;
+        Ok(())
+    }
+
+    fn finish(self) -> Result<()> {
+        match self {
+            Self::Archive {
+                archive,
+                destination,
+            } => {
+                archive.finish()?.persist(destination)?;
+            }
+            Self::Folder {
+                staging,
+                names,
+                destination,
+            } => {
+                for name in names {
+                    let (from, to) = (staging.path().join(&name), destination.join(&name));
+                    // A file another program holds open can refuse to be
+                    // replaced and still take new content.
+                    if std::fs::rename(&from, &to).is_err() {
+                        std::fs::copy(&from, &to)
+                            .with_context(|| format!("failed to write {}", to.display()))?;
+                    }
+                }
+            }
         }
         Ok(())
-    })
-    .await?;
-    Ok(())
+    }
 }
 
 #[tauri::command]
