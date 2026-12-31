@@ -27,6 +27,10 @@ use super::EncodedPage;
 /// buffer goes before the thread's next.
 const PDF_SCALE: f32 = 300.0 / 72.0;
 
+/// The longest side a page renders at. hayro's renderer counts pixels in 16
+/// bits and rounds sides up to whole 4-pixel tiles, so a longer one panics.
+const MAX_SIDE: u16 = u16::MAX - 3;
+
 /// What a page draws, to tell a scan's: the pixels per point of the finest
 /// image that covers it, and whether it draws anything else.
 struct Scan {
@@ -147,6 +151,10 @@ pub(super) fn render(path: &Path) -> Result<Vec<EncodedPage>> {
                     .scale
                     .filter(|_| !scan.other)
                     .unwrap_or((f64::from(PDF_SCALE), f64::from(PDF_SCALE)));
+                // A longer side, as a webtoon strip's, takes both axes down
+                // together.
+                let fit = (f64::from(MAX_SIDE) / (width * x_scale).max(height * y_scale)).min(1.0);
+                let (x_scale, y_scale) = (x_scale * fit, y_scale * fit);
                 // As `hayro::render`, but rounding the size where it truncates, so
                 // a scan's page keeps its last row and column of pixels.
                 let mut context = RenderContext::new(
@@ -209,9 +217,9 @@ mod tests {
 
     use super::*;
 
-    /// A PDF of one 72 by 72 point page per entry: its content stream, and the
-    /// 144 by 144 pixel gray image the page may draw as `/Im0`.
-    fn pdf(contents: &[&str]) -> Vec<u8> {
+    /// A PDF of one page of `size` points per entry: its content stream, and
+    /// the 144 by 144 pixel gray image the page may draw as `/Im0`.
+    fn pdf(size: (u32, u32), contents: &[&str]) -> Vec<u8> {
         let image = vec![0x80_u8; 144 * 144 * 3];
         let count = contents.len();
         let mut objects: Vec<Vec<u8>> = vec![
@@ -236,8 +244,10 @@ mod tests {
         for (page, content) in contents.iter().enumerate() {
             objects.push(
                 format!(
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] \
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] \
                      /Resources << /XObject << /Im0 3 0 R >> >> /Contents {} 0 R >>",
+                    size.0,
+                    size.1,
                     5 + page * 2
                 )
                 .into_bytes(),
@@ -274,6 +284,10 @@ mod tests {
     }
 
     fn render_pages(contents: &[&str]) -> Vec<(String, (u32, u32))> {
+        render_sized((72, 72), contents)
+    }
+
+    fn render_sized(size: (u32, u32), contents: &[&str]) -> Vec<(String, (u32, u32))> {
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("clock after epoch")
@@ -282,7 +296,7 @@ mod tests {
             "koharu-import-pdf-{}-{timestamp}.pdf",
             std::process::id()
         ));
-        fs::write(&path, pdf(contents)).expect("write PDF fixture");
+        fs::write(&path, pdf(size, contents)).expect("write PDF fixture");
         let pages = render(&path).expect("render PDF");
         fs::remove_file(&path).expect("remove PDF fixture");
         pages
@@ -302,6 +316,13 @@ mod tests {
         assert_eq!(pages.len(), 1);
         assert!(pages[0].0.ends_with("-001.png"));
         assert_eq!(pages[0].1, (300, 300));
+    }
+
+    #[test]
+    fn a_page_too_long_to_render_is_scaled_down_whole() {
+        // 20000 points is over 83000 pixels at 300 DPI.
+        let pages = render_sized((72, 20000), &["0 0 0 rg\n0 0 72 20000 re f\n"]);
+        assert_eq!(pages[0].1, (236, 65532));
     }
 
     #[test]

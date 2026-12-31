@@ -10,8 +10,8 @@ use image::{ImageFormat, ImageReader};
 use rayon::prelude::*;
 use strum::{EnumIter, EnumMessage, EnumString};
 
+mod normalize;
 mod pdf;
-mod profile;
 mod rar;
 mod zip;
 
@@ -49,10 +49,9 @@ pub(super) struct Page {
 
 fn decode(path: &Path, source: EncodedPage) -> Result<Page> {
     let EncodedPage { name, bytes } = source;
-    // Every page is drawn, read by the models and exported as sRGB.
-    let bytes = profile::to_srgb(bytes).with_context(|| {
+    let bytes = normalize::normalize(bytes).with_context(|| {
         format!(
-            "failed to convert imported image {} ({name}) from its colour profile",
+            "failed to apply the orientation or colour profile of imported image {} ({name})",
             path.display()
         )
     })?;
