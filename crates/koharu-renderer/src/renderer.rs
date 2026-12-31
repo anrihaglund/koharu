@@ -40,7 +40,7 @@ use crate::{
         FrameData, ImageNodeDescriptor, LayerData, LocalTextMetadata, NodeDescriptor, RetainedNode,
         prepare_frame,
     },
-    images::{DecodedImage, ImageCache, decode},
+    images::{DEFAULT_IMAGE_CACHE_BYTES, DecodedImage, ImageCache, decode},
     script::{is_chinese_or_japanese_text, shaping_direction_for_text},
     text_renderer::{StrokeOptions, TextNodeDescriptor, TextRenderer},
 };
@@ -110,7 +110,10 @@ impl Renderer {
                 fonts: Arc::new(Fonts::new()),
                 images: Mutex::new(ImageCache::new()),
                 image_loads: Mutex::new(HashMap::new()),
-                nodes: Mutex::new(NodeCache::new(DEFAULT_RETAINED_NODES)),
+                nodes: Mutex::new(NodeCache::new(
+                    DEFAULT_RETAINED_NODES,
+                    DEFAULT_IMAGE_CACHE_BYTES,
+                )),
                 workers: OnceLock::new(),
             }),
         }
@@ -266,7 +269,7 @@ impl Renderer {
 
     /// Discards retained Vello nodes after their presentation resource lifetime ends.
     pub fn discard_retained_nodes(&self) {
-        self.inner.nodes.lock().entries.clear();
+        self.inner.nodes.lock().clear();
     }
 
     async fn finish(
@@ -1542,17 +1545,24 @@ struct CachedNode {
     last_used: u64,
 }
 
+/// Retained nodes, least recently used first out. A text node is small, but an
+/// image node keeps its page's pixels alive, so those also have a byte budget:
+/// by count alone, every page ever shown or exported would stay decoded.
 struct NodeCache {
     entries: HashMap<(EntityId, EntityId), CachedNode>,
     capacity: usize,
+    max_image_bytes: usize,
+    image_bytes: usize,
     clock: u64,
 }
 
 impl NodeCache {
-    fn new(capacity: usize) -> Self {
+    fn new(capacity: usize, max_image_bytes: usize) -> Self {
         Self {
             entries: HashMap::new(),
             capacity,
+            max_image_bytes,
+            image_bytes: 0,
             clock: 0,
         }
     }
@@ -1580,6 +1590,8 @@ impl NodeCache {
         if self.capacity == 0 {
             return;
         }
+        self.remove(key);
+        self.image_bytes = self.image_bytes.saturating_add(image_bytes(&node));
         self.entries.insert(
             key,
             CachedNode {
@@ -1588,17 +1600,41 @@ impl NodeCache {
             },
         );
         while self.entries.len() > self.capacity {
-            let Some(oldest) = self
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.last_used)
-                .map(|(key, _)| *key)
-            else {
+            let Some(oldest) = self.oldest(|_| true) else {
                 break;
             };
-            self.entries.remove(&oldest);
+            self.remove(oldest);
+        }
+        while self.image_bytes > self.max_image_bytes {
+            let Some(oldest) = self.oldest(|node| image_bytes(node) > 0) else {
+                break;
+            };
+            self.remove(oldest);
         }
     }
+
+    fn oldest(&self, matches: impl Fn(&RetainedNode) -> bool) -> Option<(EntityId, EntityId)> {
+        self.entries
+            .iter()
+            .filter(|(_, entry)| matches(&entry.node))
+            .min_by_key(|(_, entry)| entry.last_used)
+            .map(|(key, _)| *key)
+    }
+
+    fn remove(&mut self, key: (EntityId, EntityId)) {
+        if let Some(entry) = self.entries.remove(&key) {
+            self.image_bytes = self.image_bytes.saturating_sub(image_bytes(&entry.node));
+        }
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.image_bytes = 0;
+    }
+}
+
+fn image_bytes(node: &RetainedNode) -> usize {
+    node.image.as_ref().map_or(0, RasterImage::byte_len)
 }
 
 struct AffectedDependencies {
@@ -1761,6 +1797,52 @@ mod tests {
     };
 
     use super::*;
+
+    fn node(pixel_bytes: usize) -> Arc<RetainedNode> {
+        let blob = BlobId::for_bytes(&pixel_bytes.to_le_bytes());
+        let image = (pixel_bytes > 0).then(|| RasterImage {
+            blob,
+            source: koharu_rasterizer::ResourceId::for_encoded_raster(1, 1, "image/png", b"x"),
+            width: 1,
+            height: 1,
+            media_type: "image/png".to_owned(),
+            encoded: Arc::from([]),
+            pixels: vec![0; pixel_bytes].into(),
+        });
+        Arc::new(RetainedNode {
+            descriptor: NodeDescriptor::Image(ImageNodeDescriptor {
+                blob,
+                media_type: "image/png".to_owned(),
+                expected_size: None,
+                require_size: None,
+            }),
+            scene: Arc::new(koharu_rasterizer::PreparedScene::default()),
+            resources: Arc::from([]),
+            local_bounds: RenderBounds::default(),
+            image,
+            text: None,
+            diagnostics: Arc::from([]),
+        })
+    }
+
+    #[test]
+    fn retained_images_stay_within_their_byte_budget() {
+        let mut cache = NodeCache::new(8, 100);
+        let [text, first, second] = [(); 3].map(|()| (EntityId::new(), EntityId::new()));
+        cache.insert(text, node(0), 1);
+        cache.insert(first, node(60), 2);
+        cache.insert(second, node(60), 3);
+        // The older image goes; the node that holds no pixels, older still, stays.
+        assert!(!cache.entries.contains_key(&first));
+        assert!(cache.entries.contains_key(&text));
+        assert!(cache.entries.contains_key(&second));
+        assert_eq!(cache.image_bytes, 60);
+
+        cache.insert(second, node(40), 4);
+        assert_eq!(cache.image_bytes, 40);
+        cache.clear();
+        assert_eq!(cache.image_bytes, 0);
+    }
 
     #[test]
     fn vertical_alignment_defaults_to_start_and_uses_the_inline_axis() {
