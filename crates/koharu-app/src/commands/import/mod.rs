@@ -111,7 +111,7 @@ pub(super) fn import(mut paths: Vec<PathBuf>) -> Result<Vec<Page>> {
                 None => bail!("unsupported page import path {}", path.display()),
             };
             encoded
-                .into_iter()
+                .into_par_iter()
                 .map(|source| decode(&path, source))
                 .collect()
         })
