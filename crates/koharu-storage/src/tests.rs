@@ -186,29 +186,51 @@ async fn rejects_stale_saves() {
     ));
 }
 
-#[tokio::test]
-async fn legacy_folders_convert_to_the_single_file_container() {
-    use crate::legacy::{self, Slot, StoredState};
-
-    let root = tempfile::tempdir().unwrap();
-    let folder = root.path().join("legacy.khrproj");
-    fs::create_dir_all(folder.join("blobs")).unwrap();
-    let document = DocumentId::new();
-    let stored = StoredState {
+/// Writes one state slot with the layout the legacy reader accepts.
+fn write_legacy_slot(
+    folder: &std::path::Path,
+    slot: crate::legacy::Slot,
+    document: DocumentId,
+    revision: u64,
+    payload: &[u8],
+    blobs: Vec<BlobId>,
+) {
+    let body = revision::to_vec(&crate::legacy::StoredState {
         document,
-        revision: Revision::new(2),
-        blobs: Vec::new(),
-        payload: b"legacy payload".to_vec(),
-    };
-    // Write a state file with the layout the legacy reader accepts.
-    let body = revision::to_vec(&stored).unwrap();
+        revision: Revision::new(revision),
+        blobs,
+        payload: payload.to_vec(),
+    })
+    .unwrap();
     let mut encoded = Vec::with_capacity(52 + body.len());
     encoded.extend_from_slice(b"KHRSTATE");
     encoded.extend_from_slice(&1u32.to_le_bytes());
     encoded.extend_from_slice(&(body.len() as u64).to_le_bytes());
     encoded.extend_from_slice(blake3::hash(&body).as_bytes());
     encoded.extend_from_slice(&body);
-    fs::write(legacy::path(folder.as_path(), Slot::A), &encoded).unwrap();
+    fs::create_dir_all(folder.join("blobs")).unwrap();
+    fs::write(crate::legacy::path(folder, slot), &encoded).unwrap();
+}
+
+fn write_legacy_blob(folder: &std::path::Path, bytes: &[u8]) {
+    let name = BlobId::for_bytes(bytes).to_string();
+    let shard = folder.join("blobs").join(&name[..2]);
+    fs::create_dir_all(&shard).unwrap();
+    fs::write(shard.join(name), bytes).unwrap();
+}
+
+#[tokio::test]
+async fn legacy_folders_convert_to_the_single_file_container() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("legacy.khrproj");
+    write_legacy_slot(
+        &folder,
+        crate::legacy::Slot::A,
+        DocumentId::new(),
+        2,
+        b"legacy payload",
+        Vec::new(),
+    );
 
     // Open the folder: storage converts it in place to `legacy.khr`.
     let session = Session::open(&folder).await.unwrap();
@@ -398,4 +420,115 @@ async fn dead_leases_are_pruned_as_new_states_arrive() {
         state = session.save(&proposed).await.unwrap();
     }
     assert!(session.lease_count() < 10, "{}", session.lease_count());
+}
+
+/// The folder format kept two slots so that a torn newest one could be skipped:
+/// its opener took the highest revision whose blobs were all present.
+#[tokio::test]
+async fn legacy_conversion_falls_back_to_the_slot_whose_blobs_are_present() {
+    use crate::legacy::Slot;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("torn.khrproj");
+    let document = DocumentId::new();
+    write_legacy_slot(&folder, Slot::A, document, 1, b"complete", Vec::new());
+    let lost = BlobId::for_bytes(b"never reached the disk");
+    write_legacy_slot(&folder, Slot::B, document, 2, b"torn", vec![lost]);
+
+    let session = Session::open(&folder)
+        .await
+        .expect("the older, complete slot opens");
+    assert_eq!(session.revision(), Revision::new(1));
+    assert_eq!(
+        session.load().await.unwrap().payload(),
+        &Bytes::from_static(b"complete")
+    );
+}
+
+/// A blob that cannot be read (missing, or held by another process) must not
+/// produce a container without it, nor retire the folder that still has the
+/// rest of the project.
+#[tokio::test]
+async fn a_failed_legacy_conversion_leaves_the_folder_to_be_retried() {
+    use crate::legacy::Slot;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("unreadable.khrproj");
+    let bytes = b"page image";
+    let id = BlobId::for_bytes(bytes);
+    write_legacy_slot(&folder, Slot::A, DocumentId::new(), 1, b"state", vec![id]);
+
+    Session::open(&folder).await.unwrap_err();
+    assert!(folder.is_dir(), "the folder was retired");
+    assert!(
+        !session_file(root.path(), "unreadable").exists(),
+        "a container without the blob was left behind"
+    );
+
+    write_legacy_blob(&folder, bytes);
+    let session = Session::open(&folder).await.unwrap();
+    let loaded = session.load().await.unwrap();
+    assert_eq!(loaded.blobs().get(id).await.unwrap().as_ref(), bytes);
+}
+
+/// A crash or a full disk after the container is created but before its state
+/// is written leaves this file beside an intact folder.
+#[tokio::test]
+async fn an_interrupted_legacy_conversion_does_not_block_the_folder() {
+    use crate::{legacy::Slot, sqlite::Database};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("interrupted.khrproj");
+    let document = DocumentId::new();
+    write_legacy_slot(&folder, Slot::A, document, 1, b"state", Vec::new());
+    drop(Database::create(&session_file(root.path(), "interrupted"), document).unwrap());
+
+    let session = Session::open(&folder)
+        .await
+        .expect("the conversion is redone");
+    assert_eq!(
+        session.load().await.unwrap().payload(),
+        &Bytes::from_static(b"state")
+    );
+}
+
+/// Dropping a `save` future does not stop its blocking task, which still
+/// commits. The session must not then collect what that commit references.
+#[tokio::test]
+async fn a_cancelled_save_does_not_let_collection_delete_committed_blobs() {
+    let root = tempfile::tempdir().unwrap();
+    let file = session_file(root.path(), "project");
+    let session = Session::create(&file, DocumentId::new(), Bytes::new())
+        .await
+        .unwrap();
+    let initial = session.load().await.unwrap();
+    let bytes = Bytes::from_static(b"blob");
+    let id = BlobId::for_bytes(&bytes);
+    let proposed = initial
+        .update(
+            Revision::new(1),
+            Bytes::from_static(b"updated"),
+            [id],
+            [(id, bytes)],
+        )
+        .unwrap();
+
+    {
+        let mut save = std::pin::pin!(session.save(&proposed));
+        let started = std::future::poll_fn(|context| {
+            std::task::Poll::Ready(save.as_mut().poll(context).is_pending())
+        })
+        .await;
+        assert!(started, "the save finished before it could be cancelled");
+    }
+    // Nothing observable reports when the detached task has committed.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    drop((initial, proposed));
+    session.collect_garbage().await.unwrap();
+    drop(session);
+
+    Session::open(&file)
+        .await
+        .expect("the project still has the blobs its state references");
 }
