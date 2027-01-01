@@ -15,8 +15,8 @@ rem Every step runs even if an earlier one fails; a summary is printed at the en
 rem This script REWRITES files: cargo fmt, oxfmt (packages\koharu and
 rem packages\bridge only; packages\ui keeps the shadcn style, never format it)
 rem and the generated packages\bridge\src\protocol.ts. It never commits, pushes
-rem or applies patches. Run it with the app closed (a running koharu.exe locks
-rem target\*\koharu.exe).
+rem or applies patches. Run it with the app closed (a running app locks its
+rem executable under target\).
 rem
 rem Steps that call :run or :cargo are named by their first word; the summary
 rem lists the names of the ones that failed. :cargo is for steps that build. Cargo lines match .github/workflows/lint.yml

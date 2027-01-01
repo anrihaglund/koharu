@@ -61,7 +61,7 @@ async fn start_runtime() {
     }
 }
 
-/// Copies the frontend's warnings, errors and `canvas:` lines into `koharu.log`,
+/// Copies the frontend's warnings, errors and `canvas:` lines into `KoharuFork.log`,
 /// which otherwise holds nothing from the webview.
 fn log_console_message(console: ConsoleMessage) {
     let ConsoleMessage {

@@ -60,7 +60,7 @@ impl Serialize for SecretValue {
 
 impl SerializableSecret for SecretValue {}
 
-const SERVICE: &str = "koharu";
+const SERVICE: &str = "koharufork";
 
 /// Load a Koharu secret by key, returning `None` when no credential exists.
 pub async fn get(key: &str) -> anyhow::Result<Option<SecretString>> {

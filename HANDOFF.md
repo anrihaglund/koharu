@@ -5,7 +5,7 @@ Windows-only Tauri (CEF) desktop app for translating manga pages, forked from [k
 ## Hard constraints
 
 - Never rebase onto upstream 0.84+ or adopt its Block/Balloon/Panel layering or Story tab: the single managed Text group per page is core. Upstream fixes are ported into this scene model, presentation-only.
-- No updater. `tauri.windows.conf.json` keeps `signCommand` removed (NSIS fails otherwise). No Tauri `productName` (it would rename the installer and folder of existing installs). NSIS is per-user.
+- No updater. `tauri.windows.conf.json` keeps `signCommand` removed (NSIS fails otherwise). NSIS is per-user.
 - The `.khr` `application_id` (`0x4B484652`, "KHFR") never changes.
 - Dark mode only: no light palette, theme setting or `next-themes`. `app/layout.tsx` keeps `dark` on `<html>` because `packages/ui` styles through `dark:` variants (some override plain classes, so don't unwrap them blindly); `:root` holds the dark values and the window uses `"theme": "Dark"`. The docs site has its own switch.
 - Never reintroduce other UI locales or a language setting, the `.khrproj` format, per-stroke "Paint N" layers, or network telemetry without an explicit setting.
@@ -40,7 +40,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 
 ### Editor
 - File-only menu bar (project open only; the start screen has a gear). Undo/redo/select-all/delete are keyboard-only. Scope defaults to `project` (also in `tests/setup.ts`).
-- Shortcuts: `ShortcutsConfig` (`[shortcuts]` in `~/.koharu/config.toml`). Alt+wheel pans, Shift+wheel sizes brushes (Rust defaults and `defaultGestures` stay in step). Settings lists only Tools and Toggles and asks before stealing a key; the rest is `config.toml`-only on purpose.
+- Shortcuts: `ShortcutsConfig` (`[shortcuts]` in `~/.koharufork/config.toml`). Alt+wheel pans, Shift+wheel sizes brushes (Rust defaults and `defaultGestures` stay in step). Settings lists only Tools and Toggles and asks before stealing a key; the rest is `config.toml`-only on purpose.
 - Layers: only text layers expand; no eye/lock icons (Q/W), opacity or reorder controls (`moveLayer` stays in the backend). All but the original artwork are deletable. Q/W are not edits: `commit_unrecorded` keeps them out of history, undo ignores `Visibility`, and opening a project shows both layers again.
 - Stop cancels stage tasks at once (`execution.rs` runs them in a `JoinSet`; `StopToken::cancelled`), never a commit. Work already on a rayon thread finishes unused.
 - The runtime downloads after the window is up (`start_runtime` in `koharu-app`), so torch is not loaded at startup: load models on `koharu_ml::ready`, never a `device()` kept from before (ROCm's index is probed during start). A dropped download reports itself finished.
@@ -98,7 +98,7 @@ Possible future ports, declined so far: `392cc516` (relaunch via Explorer when s
 - Storage tests: drop every `Session`/blob handle before corrupting or reopening.
 - Frontend tests touching a Base UI scroll area without waiting must `await settle()`.
 - `inference.*` and `settings.shortcuts.*` share locale key names; scope scripted replacements.
-- Close the app before rebuilding (locks `koharu.exe`). Logs: `%LOCALAPPDATA%\Koharu\logs\koharu.log` (Info and up, the pipeline's included, plus webview warnings and `canvas:` lines) and `%LOCALAPPDATA%\Koharu\cef\cef.log`.
+- Close the app before rebuilding (locks its executable: `KoharuFork.exe` from `cargo tauri build`, `koharu.exe` from `cargo build`). Logs: `%LOCALAPPDATA%\KoharuFork\logs\KoharuFork.log` (Info and up, the pipeline's included, plus webview warnings and `canvas:` lines) and `%LOCALAPPDATA%\KoharuFork\cef\cef.log`.
 - `bun run format`/`check` skip `packages/ui`; nothing in CI or `test.bat` checks docs formatting. Keep `packages/docs` in step with the UI.
 - `deps.ps1` installs what building and `test.bat` need; update it when a step gains a tool. `.gitattributes` hides docs and scripts from GitHub's language bar.
 

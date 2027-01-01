@@ -16,7 +16,7 @@ This installs or updates everything needed to build. It asks for administrator r
 .\test.bat
 ```
 
-This runs all the checks and builds `target\release\koharu.exe`. It can rewrite files (formatting and generated bindings), but never commits.
+This runs all the checks and builds `target\release\KoharuFork.exe`. It can rewrite files (formatting and generated bindings), but never commits.
 
 | Option  | Effect |
 | ------- | ------ |

@@ -1,5 +1,5 @@
 //! The editor's keyboard-shortcut configuration, persisted as the
-//! `[shortcuts]` section of `~/.koharu/config.toml`.
+//! `[shortcuts]` section of `~/.koharufork/config.toml`.
 //!
 //! Single-key actions carry their key plus an enabled flag; combinations are
 //! described either by a modifier (Ctrl/Alt/Shift) acting on a fixed key, or
