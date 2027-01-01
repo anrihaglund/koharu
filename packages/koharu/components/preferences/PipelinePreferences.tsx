@@ -191,7 +191,7 @@ function DetectorSection({
       >
         <Switch
           aria-label={t('settings.pipeline.options.onomatopoeia')}
-          checked={model.onomatopoeia ?? false}
+          checked={model.onomatopoeia ?? true}
           onCheckedChange={(onomatopoeia) => change({ onomatopoeia })}
         />
       </PreferenceRow>

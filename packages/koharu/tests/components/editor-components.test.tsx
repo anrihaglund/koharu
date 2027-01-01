@@ -1916,7 +1916,7 @@ describe('greenfield editor', () => {
       expect(save).toHaveBeenLastCalledWith(
         expect.objectContaining({
           processor: expect.objectContaining({
-            'koharu-layout-3': expect.objectContaining({ onomatopoeia: true, dilation: 4 }),
+            'koharu-layout-3': expect.objectContaining({ onomatopoeia: false, dilation: 4 }),
           }),
         }),
         preferences.providers,

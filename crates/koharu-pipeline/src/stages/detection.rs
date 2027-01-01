@@ -41,7 +41,7 @@ const COLOR_CLUSTER_COUNT: usize = 4;
 const MIN_EXTREME_COLOR_PIXELS: u32 = 4;
 const MIN_MEASURED_STROKE_WIDTH: u8 = 2;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default)]
 pub struct KoharuLayout3Config {
     /// Whether onomatopoeia get text layers, as dialogue does. A drawn region
@@ -51,6 +51,17 @@ pub struct KoharuLayout3Config {
     pub dilation: Option<u8>,
     pub text_threshold: Option<f32>,
     pub onomatopoeia_threshold: Option<f32>,
+}
+
+impl Default for KoharuLayout3Config {
+    fn default() -> Self {
+        Self {
+            onomatopoeia: true,
+            dilation: None,
+            text_threshold: None,
+            onomatopoeia_threshold: None,
+        }
+    }
 }
 
 pub(super) struct Processor {

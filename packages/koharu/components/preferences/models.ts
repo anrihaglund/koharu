@@ -27,7 +27,7 @@ export function defaultModel(model: ModelName): PipelineModel {
     case 'koharu-layout-3':
       return {
         model,
-        onomatopoeia: false,
+        onomatopoeia: true,
         dilation: null,
         text_threshold: null,
         onomatopoeia_threshold: null,
@@ -63,7 +63,7 @@ export function replaceStage(
           'koharu-layout-3':
             model.model === 'koharu-layout-3'
               ? {
-                  onomatopoeia: model.onomatopoeia ?? false,
+                  onomatopoeia: model.onomatopoeia ?? true,
                   dilation: model.dilation ?? null,
                   text_threshold: model.text_threshold ?? null,
                   onomatopoeia_threshold: model.onomatopoeia_threshold ?? null,
