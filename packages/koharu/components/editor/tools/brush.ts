@@ -227,7 +227,9 @@ function selectTarget({ selected }: Press, layer: string | undefined): Effect[] 
 }
 
 function pressTextStroke(press: Press, layer: string, restore: boolean): Pressed {
-  // One selected text box takes the stroke: nothing else on the page changes.
+  // One selected text box takes the stroke: nothing else on the page changes. An empty
+  // one has no pixels to cut or bring back.
+  if (!press.layerFrames[layer]) return { effects: [] }
   const gesture = new TextStroke(press, layer, restore)
   return { gesture, effects: [gesture.begin(restore ? 'restore' : 'erase', layer)] }
 }

@@ -14,13 +14,13 @@ flowchart LR
   detection --> inpainting["Inpainting"]
 ```
 
-Pages enter in project order. Completed detection makes that page's dependent branches eligible immediately, without waiting for detection on the whole project. At most one job per stage runs at a time, and the number of pages in flight is bounded by the number of selected stages.
+Pages enter in project order. Completed detection makes that page's dependent branches eligible immediately, without waiting for detection on the whole project. At most one job per stage runs at a time, and the number of pages in flight is bounded by the number of selected stages. A page with only translation left no longer counts, so the other stages run on while a server takes its time.
 
-Stages return semantic patches. The application commits each result, synchronizes the canvas, and records each commit as its own undo step, except that the jobs of one OCR Brush stroke join the step that added its box.
+Stages return semantic patches. The application commits each result, synchronizes the canvas, and records each commit as its own undo step, except that the jobs of one OCR Brush stroke join the step that added its box. A result that an edit overtook is not committed; its stage runs again on the edited page, up to three times.
 
 ## Manage residency and stopping
 
-Accelerator inference uses one admission lane: representative heterogeneous overlap reduced throughput through compute and memory-bandwidth contention. Translation takes the lane only when its server is addressed as this machine (`localhost` or a loopback address), where it shares the GPU; while a server elsewhere answers, the other stages carry on. CPU-only work can keep independent per-model lanes.
+Accelerator inference uses one admission lane: representative heterogeneous overlap reduced throughput through compute and memory-bandwidth contention. Translation is a request to a server, so it never takes the lane, not even when the server is on this machine and shares the GPU: a request that hangs holds no other stage back. CPU-only work can keep independent per-model lanes.
 
 Models load lazily and remain reusable. When a stage fails with an out-of-memory error, the runner releases the accelerator lane, unloads the other stages' models, waits briefly for a fresh resource sample, and retries once. Any other failure unloads the failing stage's model. A settings change rebuilds the stage runner, so models reload on the next run.
 

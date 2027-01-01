@@ -45,12 +45,12 @@ export function pressSelect({ page, point, additive, selected, layerFrames }: Pr
       ? selected
       : [target.id]
   const effects: Effect[] = [{ type: 'select', layers: next }]
-  // A hidden text box is only selected: there is nothing to drag.
-  if (!next.includes(target.id) || !drawnLayer(page.layers, target)) return { effects }
+  // A hidden or empty text box is only selected: there is nothing to drag.
+  if (!next.includes(target.id) || !drawnLayer(page.layers, target, layerFrames)) return { effects }
 
   const originals = expandLayerSelection(page.layers, next).flatMap((id) => {
     const layer = page.layers.find((candidate) => candidate.id === id)
-    const movable = layer && selectableLayer(layer) && drawnLayer(page.layers, layer)
+    const movable = layer && selectableLayer(layer) && drawnLayer(page.layers, layer, layerFrames)
     const frame = movable ? controlFrame(layer, layerFrames) : null
     return frame ? [{ element: id, frame }] : []
   })

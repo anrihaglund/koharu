@@ -101,7 +101,7 @@ fn pipeline(translation: TranslationConfig) -> Pipeline {
 
 #[async_trait::async_trait]
 impl Committer for RejectCommitter {
-    async fn commit(&mut self, _output: StageOutput) -> anyhow::Result<koharu_scene::Snapshot> {
+    async fn commit(&mut self, _output: StageOutput) -> anyhow::Result<Committed> {
         anyhow::bail!("stopped execution must not commit")
     }
 }

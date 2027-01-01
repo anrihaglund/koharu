@@ -43,6 +43,8 @@ Translation needs a model, and none is picked on a new install: the processing s
 
 Each stage commits when it finishes. Completed work remains available if a later stage fails. Stop ends the run right away: uncommitted results are discarded, and an interrupted model download starts over next time.
 
+You can keep editing during a run. If an edit changes what a stage was working from, the edit wins and the stage runs again on the edited page, up to three times. Deleting a page drops its remaining stages.
+
 Stages with no applicable input complete without inference. A page with no detected text does not need OCR or translation. Detection and inpainting that skip an already processed page don't load their model; otherwise the model loads first.
 
 <Warning>

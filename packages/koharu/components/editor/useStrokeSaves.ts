@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 import type { Canvas } from '@koharu/bridge/canvas'
 
@@ -8,10 +8,22 @@ import type { Canvas } from '@koharu/bridge/canvas'
  */
 export function useStrokeSaves(canvas: Canvas | null) {
   const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const open = useRef(true)
 
-  // Runs `task` once every stroke released so far is saved.
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+
+  // Runs `task` once every stroke released so far is saved. What still waits when the
+  // editor closes is dropped: its page went with the project.
   const afterStrokes = useCallback(<Result>(task: () => Promise<Result>): Promise<Result> => {
-    const next = queue.current.then(task)
+    const next = queue.current.then(() => {
+      if (!open.current) throw new Error('the editor is closed')
+      return task()
+    })
     queue.current = next.catch(() => undefined)
     return next
   }, [])

@@ -118,6 +118,38 @@ let activeCanvas: Canvas | null = null
 let prefetchGeneration = 0
 let canvasCount = 0
 
+/**
+ * What a canvas does once disposed. Effects, listeners and saves that outlive it still
+ * hold it, and a call into the freed wasm handle throws.
+ */
+const disposedCanvas: Canvas = {
+  resize: () => {},
+  setView: () => {},
+  stageManifest: () => ({ token: 0, missing: [] }),
+  installResource: () => Promise.resolve(),
+  hasActiveManifest: () => false,
+  activateFrame: () => false,
+  activatePage: () => false,
+  cacheFrame: () => false,
+  clear: () => {},
+  previewOpacity: () => {},
+  beginTransform: () => {},
+  updateTransform: () => {},
+  finishTransform: () => {},
+  cancelTransform: () => {},
+  beginWarp: () => {},
+  updateWarp: () => {},
+  finishWarp: () => false,
+  cancelWarp: () => {},
+  beginStroke: () => 0,
+  extendStroke: () => {},
+  finishStroke: () => {},
+  cancelStroke: () => {},
+  settleStroke: () => {},
+  sampleColor: () => Promise.reject(new Error('The canvas is closed.')),
+  dispose: () => {},
+}
+
 export async function createCanvas(
   element: HTMLCanvasElement,
   onDeviceLost: (reason: string) => void,
@@ -131,7 +163,6 @@ export async function createCanvas(
   console.info(`canvas: created #${id}`)
   let transformSequence = 0
   let warpSequence = 0
-  let disposed = false
   let stagedManifest: { token: number; bytes: Uint8Array } | null = null
   let activeManifest: Uint8Array | null = null
   const cachedManifests = new Map<string, Uint8Array>()
@@ -140,7 +171,7 @@ export async function createCanvas(
     onDeviceLost(reason)
   })
 
-  return {
+  const adapter: Canvas = {
     resize: (width, height, dpr, background) =>
       canvas.resize(width, height, dpr, new Uint8Array([...background, 255])),
     setView: (zoom, translation) => canvas.setView(zoom, translation[0], translation[1]),
@@ -216,9 +247,8 @@ export async function createCanvas(
       return [color[0], color[1], color[2], color[3]]
     },
     dispose: () => {
-      if (disposed) return
-      disposed = true
       console.info(`canvas: disposing #${id}`)
+      Object.assign(adapter, disposedCanvas)
       try {
         canvas.setDeviceLostCallback(null)
       } finally {
@@ -230,6 +260,7 @@ export async function createCanvas(
       }
     },
   }
+  return adapter
 }
 
 function loadCanvasModule(): Promise<CanvasModule> {

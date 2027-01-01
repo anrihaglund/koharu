@@ -24,7 +24,7 @@ Projects live at `Documents/Koharu/<project-name>.khr`. Each is one SQLite file 
 
 ## Settings and credentials
 
-Non-secret typed settings live in `~/.koharu/config.toml`, with sections for the pipeline (including translation), providers, typesetting, shortcuts, and HTTP timeouts. Missing settings use defaults. Invalid manual edits can prevent initialization; use the Settings UI.
+Non-secret typed settings live in `~/.koharu/config.toml`, with sections for the pipeline (including translation), providers, typesetting, shortcuts, and HTTP timeouts. Missing settings use defaults, and the Settings UI is safer than editing by hand. A file that cannot be read as TOML is moved to `config.toml.broken` and the defaults apply. A section holding an unusable value falls back to its defaults while the others stay in use, and a copy of the file is kept as `config.toml.broken`. The log says what was wrong.
 
 Provider credentials use the operating system's secure credential service. A project backup does not include provider keys.
 

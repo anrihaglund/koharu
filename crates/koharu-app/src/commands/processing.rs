@@ -1,8 +1,8 @@
 use std::{collections::HashMap, fmt, sync::Arc};
 
 use anyhow::{Context as _, Result};
-use koharu_pipeline::{Committer, Progress, RunStatus, StageOutput, StopToken};
-use koharu_scene::{Revision, Snapshot};
+use koharu_pipeline::{Committed, Committer, Progress, RunStatus, StageOutput, StopToken};
+use koharu_scene::Revision;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -138,14 +138,20 @@ impl Processing {
     }
 
     /// Stops and forgets every job: what they were working on is going away.
-    pub(crate) fn cancel_all(&self) {
+    /// Their own ends are then no longer heard, so they are reported as stopped
+    /// here, or the interface would show them running for good.
+    pub(crate) fn cancel_all(&self, channel: &JobChannel) {
         let mut stops = self.stops.lock();
         for stop in stops.values() {
             stop.stop();
         }
         stops.clear();
         drop(stops);
-        self.jobs.lock().clear();
+        for (_, mut job) in self.jobs.lock().drain() {
+            job.state = JobState::Stopped;
+            job.failures.clear();
+            channel.channel.publish(job);
+        }
         self.ended.notify_waiters();
     }
 }
@@ -160,7 +166,7 @@ pub(crate) async fn process(
     processing: State<'_, Processing>,
     job_channel: State<'_, JobChannel>,
 ) -> std::result::Result<JobId, Error> {
-    start(
+    let (job, _) = start(
         handle,
         scope,
         operation,
@@ -169,11 +175,13 @@ pub(crate) async fn process(
         processing,
         job_channel,
     )
-    .await
+    .await?;
+    Ok(job)
 }
 
 /// [`process`], with what the job commits added to the undo step that holds `undo_step`
-/// instead of making steps of its own.
+/// instead of making steps of its own. The token tells a caller that waits for the job
+/// whether it was stopped.
 pub(super) async fn start(
     handle: AppHandle<CefRuntime>,
     scope: koharu_pipeline::Scope,
@@ -182,7 +190,7 @@ pub(super) async fn start(
     project: State<'_, CurrentProject>,
     processing: State<'_, Processing>,
     job_channel: State<'_, JobChannel>,
-) -> std::result::Result<JobId, Error> {
+) -> std::result::Result<(JobId, StopToken), Error> {
     // Masks belong to the one request that follows them: take them first, so a refused or
     // failed start can never leave one behind for a later job.
     let inpainting_mask = processing.inpainting_mask.lock().take();
@@ -219,6 +227,7 @@ pub(super) async fn start(
 
     let pipeline = handle.state::<koharu_pipeline::Pipeline>().inner().clone();
     let task_handle = handle.clone();
+    let stopped = stop.clone();
     drop(tokio::spawn(async move {
         let progress_handle = task_handle.clone();
         let mut request = koharu_pipeline::Request {
@@ -243,18 +252,24 @@ pub(super) async fn start(
 
         struct PipelineCommitter {
             handle: AppHandle<CefRuntime>,
+            stop: StopToken,
             undo_step: Option<Revision>,
         }
 
         #[async_trait::async_trait]
         impl Committer for PipelineCommitter {
-            async fn commit(&mut self, output: StageOutput) -> Result<Snapshot> {
+            async fn commit(&mut self, output: StageOutput) -> Result<Committed> {
                 let (commit, page) = {
                     let projects = self.handle.state::<CurrentProject>();
                     let mut projects = projects.project.lock().await;
                     let project = projects.as_mut().context("no project is open")?;
+                    // Closing a project stops its jobs before taking it away, so a
+                    // job that gets this far can't write into the next one.
+                    if self.stop.stopped() {
+                        return Ok(Committed::Superseded(project.snapshot()));
+                    }
                     let Some(commit) = project.commit_rebased(output.patch).await? else {
-                        return Ok(project.snapshot());
+                        return Ok(Committed::Superseded(project.snapshot()));
                     };
                     match self.undo_step {
                         Some(first) => project.record_into(first, &commit),
@@ -268,12 +283,13 @@ pub(super) async fn start(
                 desktop.synchronize(&commit.snapshot, page, &commit).await?;
                 let canvas = desktop.canvas_state();
                 self.handle.state::<CanvasChannel>().channel.publish(canvas);
-                Ok(snapshot)
+                Ok(Committed::Applied(snapshot))
             }
         }
 
         let mut committer = PipelineCommitter {
             handle: task_handle.clone(),
+            stop: stop.clone(),
             undo_step,
         };
         let result = pipeline.execute(snapshot, request, &mut committer).await;
@@ -307,7 +323,7 @@ pub(super) async fn start(
         // Only now, so a waiting command returns after the job's last state is sent.
         task_handle.state::<Processing>().ended.notify_waiters();
     }));
-    Ok(id)
+    Ok((id, stopped))
 }
 
 #[tauri::command]
@@ -342,7 +358,7 @@ mod tests {
         tokio::task::yield_now().await;
         assert!(!waiting.is_finished());
 
-        processing.cancel_all();
+        processing.cancel_all(&JobChannel::default());
         tokio::time::timeout(Duration::from_secs(5), waiting)
             .await
             .expect("the waiter wakes")
@@ -354,7 +370,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl Committer for NoCommits {
-        async fn commit(&mut self, _output: StageOutput) -> Result<Snapshot> {
+        async fn commit(&mut self, _output: StageOutput) -> Result<Committed> {
             anyhow::bail!("a failed page has nothing to commit")
         }
     }

@@ -1,6 +1,6 @@
 use std::{collections::HashSet, io::Cursor, path::PathBuf, sync::Arc};
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use koharu_desktop::Frame;
 use koharu_renderer::Renderer;
@@ -251,6 +251,10 @@ impl ProjectLibrary {
 
     pub(crate) async fn create(&self, name: &str) -> Result<Project> {
         let (name, path) = self.resolve(name)?;
+        if self.exists(&name) {
+            bail!("a project named {name:?} already exists");
+        }
+        self.check_length(&name)?;
         Project::create(name, path).await
     }
 
@@ -268,7 +272,7 @@ impl ProjectLibrary {
     }
 
     pub(crate) fn delete(&self, name: &str) -> Result<()> {
-        let (_, path) = self.resolve(name)?;
+        let (name, path) = self.resolve(name)?;
         let legacy = self.root.join(format!("{name}.khrproj"));
         if path.is_file() {
             // Or its journal is left for the next project of this name. A file
@@ -276,7 +280,7 @@ impl ProjectLibrary {
             koharu_storage::settle(&path).ok();
             std::fs::remove_file(&path)
                 .with_context(|| format!("failed to delete {}", path.display()))?;
-            std::fs::remove_file(path.with_file_name(format!("{name}.khr.lock"))).ok();
+            self.remove_sidecars(&name);
         } else if legacy.is_dir() {
             std::fs::remove_dir_all(&legacy)
                 .with_context(|| format!("failed to delete {}", legacy.display()))?;
@@ -284,6 +288,14 @@ impl ProjectLibrary {
             bail!("project {name:?} does not exist");
         }
         Ok(())
+    }
+
+    /// Removes what a settled project can leave beside where its file was: an emptied
+    /// journal, and the lock file of older builds.
+    fn remove_sidecars(&self, name: &str) {
+        for suffix in ["khr-journal", "khr.lock"] {
+            std::fs::remove_file(self.root.join(format!("{name}.{suffix}"))).ok();
+        }
     }
 
     fn exists(&self, name: &str) -> bool {
@@ -303,13 +315,14 @@ impl ProjectLibrary {
         if new_name.to_lowercase() != name.to_lowercase() && self.exists(&new_name) {
             bail!("a project named {new_name:?} already exists");
         }
+        self.check_length(&new_name)?;
         let legacy = self.root.join(format!("{name}.khrproj"));
         if path.is_file() {
             koharu_storage::settle(&path)?;
             let target = self.root.join(format!("{new_name}.khr"));
             std::fs::rename(&path, &target)
                 .with_context(|| format!("failed to rename {}", path.display()))?;
-            std::fs::remove_file(self.root.join(format!("{name}.khr.lock"))).ok();
+            self.remove_sidecars(&name);
         } else if legacy.is_dir() {
             let target = self.root.join(format!("{new_name}.khrproj"));
             std::fs::rename(&legacy, &target)
@@ -332,6 +345,7 @@ impl ProjectLibrary {
             })
             .find(|candidate| !self.exists(candidate))
             .context("no free name for the copy")?;
+        self.check_length(&copy)?;
         let legacy = self.root.join(format!("{name}.khrproj"));
         if path.is_file() {
             // Stage under a name `list` ignores, so a partial copy never shows up.
@@ -356,6 +370,20 @@ impl ProjectLibrary {
             bail!("project {name:?} does not exist");
         }
         Ok(copy)
+    }
+
+    /// Refuses a name for a new file that could then never be opened: SQLite
+    /// takes no path of [`MAX_PATH`] or longer, and its journal's is the longest.
+    fn check_length(&self, name: &str) -> Result<()> {
+        const MAX_PATH: usize = 260;
+        let units = |path: PathBuf| path.to_string_lossy().encode_utf16().count();
+        let journal = units(self.root.join(format!("{name}.khr-journal")));
+        if journal >= MAX_PATH {
+            let spare = MAX_PATH - 1;
+            let limit = spare.saturating_sub(journal - name.encode_utf16().count());
+            bail!("the project name is too long: {limit} characters is the most that fits here");
+        }
+        Ok(())
     }
 
     fn resolve(&self, name: &str) -> Result<(String, PathBuf)> {
@@ -1514,8 +1542,11 @@ impl Project {
         Ok((commit, layer))
     }
 
-    pub(crate) async fn undo(&mut self) -> Result<Commit> {
-        let revisions = self.undo.pop().ok_or_else(|| anyhow!("nothing to undo"))?;
+    /// `None` when there is nothing left to undo: pressing the key again is not an error.
+    pub(crate) async fn undo(&mut self) -> Result<Option<Commit>> {
+        let Some(revisions) = self.undo.pop() else {
+            return Ok(None);
+        };
         let commit = match self.session.undo_many(revisions.iter().copied()).await {
             Ok(commit) => commit,
             Err(error) => {
@@ -1525,11 +1556,13 @@ impl Project {
         };
         self.redo.push(vec![commit.revision]);
         self.forget_trimmed_steps();
-        Ok(commit)
+        Ok(Some(commit))
     }
 
-    pub(crate) async fn redo(&mut self) -> Result<Commit> {
-        let revisions = self.redo.pop().ok_or_else(|| anyhow!("nothing to redo"))?;
+    pub(crate) async fn redo(&mut self) -> Result<Option<Commit>> {
+        let Some(revisions) = self.redo.pop() else {
+            return Ok(None);
+        };
         let commit = match self.session.undo_many(revisions.iter().copied()).await {
             Ok(commit) => commit,
             Err(error) => {
@@ -1539,7 +1572,7 @@ impl Project {
         };
         self.undo.push(vec![commit.revision]);
         self.forget_trimmed_steps();
-        Ok(commit)
+        Ok(Some(commit))
     }
 
     /// Drops the undo and redo steps that reach back past what the session
@@ -2068,6 +2101,31 @@ mod tests {
         assert!(library.rename("B", "A copy").is_err());
         assert!(library.rename("B", "bad/name").is_err());
         assert!(library.rename("missing", "other").is_err());
+    }
+
+    #[tokio::test]
+    async fn names_that_could_never_open_are_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = ProjectLibrary {
+            root: directory.path().to_owned(),
+        };
+        let long = "a".repeat(250);
+        std::fs::write(directory.path().join("A.khr"), b"data").unwrap();
+
+        assert!(library.create(&long).await.is_err());
+        assert!(library.rename("A", &long).is_err());
+        assert_eq!(library.list().unwrap().len(), 1);
+        let taken = library.create("a").await.err().unwrap();
+        assert!(taken.to_string().contains("already exists"));
+
+        // The longest name allowed is one SQLite can really open.
+        let refusal = library.create(&long).await.err().unwrap().to_string();
+        let limit: usize = refusal
+            .split_whitespace()
+            .find_map(|word| word.parse().ok())
+            .unwrap();
+        library.create(&"b".repeat(limit)).await.unwrap();
+        assert!(library.create(&"c".repeat(limit + 1)).await.is_err());
     }
 
     #[test]

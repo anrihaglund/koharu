@@ -31,14 +31,16 @@ match report.status {
 }
 ```
 
-`Committer::commit` receives a `StageOutput` and returns the committed
-`Snapshot`. Pipeline outputs are optimistically rebased onto the latest
-snapshot before the callback. Stage patches observe the exact hierarchy,
-components, and assets they consume. OCR, translation, and inpainting branches
-on one page therefore compose, while a changed input or overlapping write fails
-conflict validation instead of publishing stale derived output.
+`Committer::commit` receives a `StageOutput`, rebases its patch onto the
+latest snapshot and commits it there. Stage patches observe the exact
+hierarchy, components, and assets they consume. OCR, translation, and
+inpainting branches on one page therefore compose, while a changed input or
+overlapping write fails conflict validation instead of publishing stale derived
+output. The committer then returns `Committed::Superseded` rather than
+`Applied`, and the stage runs again on the edited page, up to three times.
 
-The application records all revisions from one invocation as one undo group.
+The application records each commit as its own undo step, except that the jobs
+of an OCR Brush stroke join the step that added its box.
 
 ## Configuration
 

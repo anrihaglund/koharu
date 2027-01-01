@@ -258,7 +258,9 @@ pub fn run(context: tauri::Context<CefRuntime>) -> Result<()> {
                 event,
                 WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
             ) {
-                window.state::<Processing>().cancel_all();
+                window
+                    .state::<Processing>()
+                    .cancel_all(&window.state::<JobChannel>());
             }
             if matches!(event, WindowEvent::Focused(true)) {
                 // Activating the window does not hand keyboard focus back to the CEF

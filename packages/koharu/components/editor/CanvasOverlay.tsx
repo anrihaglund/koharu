@@ -74,7 +74,7 @@ export function CanvasOverlay({
     () =>
       page.layers.flatMap((layer) => {
         // A text box is outlined even while its text is hidden, at full strength.
-        const drawn = drawnLayer(page.layers, layer)
+        const drawn = drawnLayer(page.layers, layer, frames)
         if (!drawn && !isTextLayer(layer)) return []
         const frame = previews[layer.id] ?? controlFrame(layer, frames)
         const opacity = drawn ? effectiveLayerVisibility(page.layers, layer).opacity : 1

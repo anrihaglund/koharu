@@ -131,6 +131,47 @@ impl Scheduler {
         None
     }
 
+    /// Puts a running stage back, to be started again.
+    pub(crate) fn requeue(&mut self, page: EntityId, stage: Stage) {
+        let Some(&page_index) = self.page_index.get(&page) else {
+            return;
+        };
+        let page = &mut self.pages[page_index];
+        let held_window = !page.awaits_only_translation();
+        if let Some(work) = page.stages.iter_mut().find(|work| work.stage == stage) {
+            work.state = WorkState::Pending;
+        }
+        // A page with nothing started is counted into the window again when it is.
+        if held_window && !page.started() {
+            self.active_pages = self.active_pages.saturating_sub(1);
+        }
+    }
+
+    /// Finishes everything left of a page, and returns the stages that were left.
+    pub(crate) fn drop_page(&mut self, page: EntityId) -> Vec<Stage> {
+        let Some(&page_index) = self.page_index.get(&page) else {
+            return Vec::new();
+        };
+        let page = &mut self.pages[page_index];
+        let held_window = page.started() && !page.awaits_only_translation();
+        let left = page
+            .stages
+            .iter_mut()
+            .filter(|work| work.state != WorkState::Finished)
+            .map(|work| {
+                work.state = WorkState::Finished;
+                work.stage
+            })
+            .collect();
+        if held_window {
+            self.active_pages = self.active_pages.saturating_sub(1);
+        }
+        while self.head < self.pages.len() && self.pages[self.head].finished() {
+            self.head += 1;
+        }
+        left
+    }
+
     /// Returns whether the page has just left the window: nothing but
     /// translation is left of it, if anything.
     pub(crate) fn complete_stage(&mut self, page: EntityId, stage: Stage) -> bool {
@@ -167,6 +208,33 @@ mod tests {
 
     fn pages(count: usize) -> Vec<EntityId> {
         (0..count).map(|_| EntityId::new()).collect()
+    }
+
+    #[test]
+    fn rerun_and_dropped_pages_give_back_their_place_in_the_window() {
+        let pages = pages(3);
+        let mut scheduler = Scheduler::new(&pages, &[Stage::Detection]);
+        let busy = BTreeSet::new();
+
+        // Put back more often than the window holds pages: it must not fill up.
+        for _ in 0..4 {
+            assert_eq!(
+                scheduler.start_next(&busy),
+                Some((pages[0], Stage::Detection))
+            );
+            scheduler.requeue(pages[0], Stage::Detection);
+        }
+        assert_eq!(
+            scheduler.start_next(&busy),
+            Some((pages[0], Stage::Detection))
+        );
+        assert_eq!(scheduler.drop_page(pages[0]), [Stage::Detection]);
+        assert_eq!(scheduler.drop_page(pages[1]), [Stage::Detection]);
+        assert!(scheduler.drop_page(pages[1]).is_empty());
+        assert_eq!(
+            scheduler.start_next(&busy),
+            Some((pages[2], Stage::Detection))
+        );
     }
 
     #[test]

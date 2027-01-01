@@ -107,11 +107,20 @@ impl std::fmt::Debug for Database {
 }
 
 impl Database {
-    /// Creates the database file. Fails if one already exists.
+    /// Creates the database file. Fails if one already exists, and leaves
+    /// nothing behind when it cannot be set up.
     pub(crate) fn create(path: &Path, document: DocumentId) -> Result<Self> {
         if path.try_exists()? {
             return Err(Error::invalid("project file already exists"));
         }
+        Self::set_up(path, document).inspect_err(|_| {
+            // The connection closed with the failure. A file SQLite could not
+            // write would list as a project that never opens.
+            std::fs::remove_file(path).ok();
+        })
+    }
+
+    fn set_up(path: &Path, document: DocumentId) -> Result<Self> {
         let connection = Connection::open(path)
             .with_context(|| format!("failed to create {}", path.display()))?;
         claim(&connection)?;

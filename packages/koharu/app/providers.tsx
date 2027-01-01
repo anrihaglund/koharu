@@ -65,6 +65,8 @@ export function Providers({ children }: { children: ReactNode }) {
               const store = useKoharuStore.getState()
               store.selectPages(project?.active_page ? [project.active_page] : [])
               store.selectLayers([])
+              // What is listed of finished work is about the project that was left.
+              useKoharuStore.setState({ jobs: {} })
             }
             if (project) {
               void refresh(pagesKey, pageKey).catch(() => undefined)
@@ -93,6 +95,39 @@ export function Providers({ children }: { children: ReactNode }) {
 
     window.addEventListener('wheel', preventViewportScaling, { capture: true, passive: false })
     return () => window.removeEventListener('wheel', preventViewportScaling, { capture: true })
+  }, [])
+
+  useEffect(() => {
+    // The webview keeps a browser's reload, find and caret-browsing keys. A reload in
+    // particular loses the channels a running job reports to. Its close keys are Chrome's
+    // own: a page cannot refuse them, and they close the window as its X button does.
+    const refuseBrowserKeys = (event: KeyboardEvent) => {
+      const chord =
+        (event.ctrlKey || event.metaKey) && ['r', 'f', 'g'].includes(event.key.toLowerCase())
+      if (chord || ['F3', 'F5', 'F7'].includes(event.key)) event.preventDefault()
+    }
+
+    window.addEventListener('keydown', refuseBrowserKeys, { capture: true })
+    return () => window.removeEventListener('keydown', refuseBrowserKeys, { capture: true })
+  }, [])
+
+  useEffect(() => {
+    // The webview opens a file or link dropped on it in a window of its own. Nothing here
+    // takes either, so the drop is refused; a link may still be dropped into a text field.
+    const refuseDrop = (event: DragEvent) => {
+      const types = event.dataTransfer?.types ?? []
+      const field = event.target instanceof Element && event.target.closest('input, textarea')
+      if (!types.includes('Files') && (field || !types.includes('text/uri-list'))) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+    }
+
+    window.addEventListener('dragover', refuseDrop)
+    window.addEventListener('drop', refuseDrop)
+    return () => {
+      window.removeEventListener('dragover', refuseDrop)
+      window.removeEventListener('drop', refuseDrop)
+    }
   }, [])
 
   return (

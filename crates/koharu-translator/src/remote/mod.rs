@@ -85,6 +85,9 @@ pub(super) async fn send_json<T: DeserializeOwned>(
 /// The longest wait a request is sent again after, as OpenAI's Python library
 /// has it; a reply that asks for more fails with what it says.
 const LONGEST_WAIT: Duration = Duration::from_secs(120);
+/// The longest a reply is waited for. A server that has hung would otherwise hold
+/// its page until the run is stopped, and a slow local model needs minutes, not this.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(600);
 /// A reply is asked for ten times, a second apart, then two, and so on to
 /// thirty: an overloaded provider takes minutes to recover, and Gemini CLI
 /// asks as often and waits as long (`DEFAULT_RETRY_OPTIONS`,
@@ -165,13 +168,14 @@ async fn send_one<T: DeserializeOwned>(
         Ok(response) => response,
         Err(error) => {
             // A server that couldn't be reached, such as a local one that
-            // isn't running, isn't tried again; a connection lost on the way
-            // is.
-            let connect = error.is_connect();
+            // isn't running, isn't tried again, and neither is one that never
+            // answered, as each try would wait as long; a connection lost on
+            // the way is.
+            let hopeless = error.is_connect() || error.is_timeout();
             let error = Error::Other(
                 anyhow::Error::new(error).context(format!("{provider} request failed")),
             );
-            return if connect {
+            return if hopeless {
                 Attempt::Failed(error)
             } else {
                 Attempt::Again { error, asked: None }
@@ -184,11 +188,17 @@ async fn send_one<T: DeserializeOwned>(
     let text = match response.text().await {
         Ok(text) => text,
         Err(error) => {
-            // The connection broke while the body was read.
+            // The connection broke while the body was read, or the rest of it
+            // never came.
+            let hung = error.is_timeout();
             let error = Error::Other(
                 anyhow::Error::new(error).context(format!("failed to read {provider} response")),
             );
-            return Attempt::Again { error, asked: None };
+            return if hung {
+                Attempt::Failed(error)
+            } else {
+                Attempt::Again { error, asked: None }
+            };
         }
     };
 
@@ -277,4 +287,32 @@ fn limit_duration(text: &str) -> Option<Duration> {
         }
     }
     (named && number.is_empty()).then(|| Duration::from_secs(seconds))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_server_that_never_answers_is_asked_once() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((connection, _)) = listener.accept().await {
+                held.push(connection);
+                if held.len() > 1 {
+                    return;
+                }
+            }
+        });
+        let request = Client::new().post(url).timeout(Duration::from_millis(200));
+
+        let sent = send_json::<serde_json::Value>("test", request);
+        // A second try would start a second later and outlast this.
+        let result = tokio::time::timeout(Duration::from_millis(900), sent).await;
+
+        assert!(result.expect("the request was sent again").is_err());
+        assert!(!server.is_finished());
+    }
 }

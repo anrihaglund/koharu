@@ -36,7 +36,7 @@ Frontend (`packages/`): `koharu` (Next.js static export, React Query, store in `
 - The three are the owner's checkpoints, each pinned by revision in its module in `koharu-ml` and ported from the reference code named at the top of that module. All three were compared with their references on pages of the debug project (2026-12-31). In FP32 on the CPU they match: Layout 3's boxes within 0.002 px (one page); CharSpot's outputs within 3e-4 on identical pixels (its resize rounds a little differently from Pillow's); LaMa's images within 7 levels of 255. On an RTX 3060, in BF16, CharSpot read the reference's text from all 79 crops and Layout 3 found 78 of 79 pieces, losing a sound effect whose score sat on a threshold; in FP32 it found it. LaMa-Halo's generator runs in FP32 everywhere: in BF16 it smeared small windows, and FP32 takes about 0.7 GiB more at 768 x 768. Deliberate divergences are commented where they are.
 - Layout 3 finds text and onomatopoeia only, no bubbles or panels: translations fit the text's own region. Bubble scene types and layout remain for projects that have them. `infer_typography` supplies typography. Options: `onomatopoeia` (off drops SFX), `dilation` and the two thresholds.
 - LaMa-Halo's detector adds up to `HALO_RADIUS` pixels around the mask; inpainting keeps those painted pixels.
-- Translation retries transient HTTP errors, reads the first JSON object in a reply, asks once more on unusable or blank answers, and keeps the source text if a page fails.
+- Translation retries transient HTTP errors, reads the first JSON object in a reply, asks once more on unusable or blank answers, and keeps the source text if a page fails. A reply is waited for ten minutes and a timed-out one is not retried (the shared HTTP client has no read timeout on purpose).
 
 ### Editor
 - File-only menu bar (project open only; the start screen has a gear). Undo/redo/select-all/delete are keyboard-only. Scope defaults to `project` (also in `tests/setup.ts`).
@@ -75,6 +75,7 @@ Upstream's Clone Stamp, ported: a plain click picks the source (no Alt), strokes
 
 ### Webview/CEF gotchas
 - Closing with X runs `close_current_project` before `window.destroy()`.
+- The webview keeps browser habits: F5 and Ctrl+R reload it (losing a running job's channels) and a dropped file or link opens a new window. `app/providers.tsx` refuses both. Ctrl+W closes the window like its X button: Chrome reserves it, so the page cannot refuse it, and `tauri-runtime-cef` does not swallow it.
 - Shortcut handlers call `releasePointerFocus`; focus returns after alt-tab through `Webview::set_focus`.
 - `.startup-spinner` must keep animating despite the global `animation: none` and reduced motion (CEF reports Windows "Show animations: off" as reduce).
 

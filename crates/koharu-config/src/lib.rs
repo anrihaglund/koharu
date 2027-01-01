@@ -409,13 +409,34 @@ fn manager() -> Result<Arc<Manager>> {
     }
 }
 
+/// Reads one configuration value over its defaults.
+///
+/// A file that cannot be understood must not keep the application from starting, so the
+/// defaults apply and the file's text is kept as `<name>.broken`. A file that does not parse
+/// is moved there, so that saving works again; one unreadable section is only copied, which
+/// leaves the other sections in use.
 fn load_value<T>(path: &Path, target: &Target) -> Result<T>
 where
     T: Default + DeserializeOwned + Serialize,
 {
     let mut value = toml::Value::try_from(T::default())
         .context("failed to serialize configuration defaults")?;
-    let document = load_document(path)?;
+    let mut broken = path.as_os_str().to_owned();
+    broken.push(".broken");
+    let broken = PathBuf::from(broken);
+    let document = match load_document(path) {
+        Ok(document) => document,
+        Err(error) if is_malformed(&error) => {
+            fs::rename(path, &broken)
+                .with_context(|| format!("failed to set aside `{}`", path.display()))?;
+            tracing::warn!(
+                "{error:#}; it was moved to `{}` and the defaults apply",
+                broken.display()
+            );
+            toml::Table::new()
+        }
+        Err(error) => return Err(error),
+    };
 
     let update = match target {
         Target::Root => Some(toml::Value::Table(document)),
@@ -425,13 +446,28 @@ where
         merge(&mut value, update);
     }
 
-    value.try_into().with_context(|| match target {
-        Target::Root => format!("failed to deserialize `{}`", path.display()),
-        Target::Section(section) => format!(
-            "failed to deserialize section `{section}` from `{}`",
-            path.display()
-        ),
-    })
+    match value.try_into() {
+        Ok(value) => Ok(value),
+        Err(error) => {
+            fs::copy(path, &broken)
+                .with_context(|| format!("failed to back up `{}`", path.display()))?;
+            tracing::warn!(
+                ?target,
+                "`{}` holds an unusable value ({error}); a copy is in `{}` and the defaults apply",
+                path.display(),
+                broken.display()
+            );
+            Ok(T::default())
+        }
+    }
+}
+
+/// Whether the file was read but is not the TOML text a configuration is.
+fn is_malformed(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<toml::de::Error>().is_some()
+        || error
+            .downcast_ref::<io::Error>()
+            .is_some_and(|error| error.kind() == io::ErrorKind::InvalidData)
 }
 
 fn merge(base: &mut toml::Value, update: toml::Value) {
@@ -659,6 +695,49 @@ mod tests {
                 connect_timeout: 45,
                 read_timeout: 300,
             }
+        );
+    }
+
+    #[test]
+    fn a_file_that_does_not_parse_is_set_aside_for_the_defaults() {
+        let broken_files: [&[u8]; 2] = [b"[http\nconnect_timeout = 45", b"\xff\xfe[\0h\0"];
+        for content in broken_files {
+            let (directory, manager) = test_manager();
+            let path = directory.path().join(CONFIG_FILE);
+            fs::write(&path, content).unwrap();
+
+            let config = manager
+                .load::<HttpConfig>(Target::Section("http".into()))
+                .unwrap();
+
+            assert_eq!(*config.read().unwrap(), HttpConfig::default());
+            assert_eq!(
+                fs::read(directory.path().join("config.toml.broken")).unwrap(),
+                content
+            );
+            config.save().unwrap();
+            assert!(path.exists());
+        }
+    }
+
+    #[test]
+    fn an_unusable_section_leaves_the_others_in_use() {
+        let (directory, manager) = test_manager();
+        let text = "\u{feff}[http]\nconnect_timeout = \"soon\"\n[plugin]\nenabled = true\n";
+        fs::write(directory.path().join(CONFIG_FILE), text).unwrap();
+
+        let http = manager
+            .load::<HttpConfig>(Target::Section("http".into()))
+            .unwrap();
+        let plugin = manager
+            .load::<PluginConfig>(Target::Section("plugin".into()))
+            .unwrap();
+
+        assert_eq!(*http.read().unwrap(), HttpConfig::default());
+        assert!(plugin.read().unwrap().enabled);
+        assert_eq!(
+            fs::read_to_string(directory.path().join("config.toml.broken")).unwrap(),
+            text
         );
     }
 

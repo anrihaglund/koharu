@@ -265,7 +265,9 @@ pub(crate) async fn undo(
     let (commit, page) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        let commit = project.undo().await?;
+        let Some(commit) = project.undo().await? else {
+            return Ok(());
+        };
         project.reconcile_page();
         (commit, project.active_page())
     };
@@ -283,7 +285,9 @@ pub(crate) async fn redo(
     let (commit, page) = {
         let mut project = project.project.lock().await;
         let project = project.as_mut().context("no project is open")?;
-        let commit = project.redo().await?;
+        let Some(commit) = project.redo().await? else {
+            return Ok(());
+        };
         project.reconcile_page();
         (commit, project.active_page())
     };

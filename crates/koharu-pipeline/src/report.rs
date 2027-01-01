@@ -28,7 +28,20 @@ pub struct StageOutput {
     pub patch: koharu_scene::Patch,
 }
 
+/// What became of a stage's output.
+#[derive(Debug)]
+pub enum Committed {
+    /// It is part of the project, which now reads as the snapshot.
+    Applied(koharu_scene::Snapshot),
+    /// An edit made while the stage ran took its place. The snapshot is the project
+    /// as that edit left it, so the stage can run again on it.
+    Superseded(koharu_scene::Snapshot),
+}
+
 #[async_trait]
 pub trait Committer: Send {
-    async fn commit(&mut self, output: StageOutput) -> Result<koharu_scene::Snapshot>;
+    /// Rebases the output onto the project as it stands and commits it there. The
+    /// output was made from an older snapshot, which other stages and the user may
+    /// have changed since.
+    async fn commit(&mut self, output: StageOutput) -> Result<Committed>;
 }

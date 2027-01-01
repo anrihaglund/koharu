@@ -1,7 +1,7 @@
 use anyhow::{Context as _, Result};
 use futures::stream::{self, StreamExt as _};
 use image::{
-    ExtendedColorType, ImageEncoder as _,
+    ExtendedColorType, ImageEncoder as _, ImageFormat,
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use koharu_psd::{PsdExportOptions, export_page};
@@ -93,18 +93,10 @@ pub(crate) async fn export(
     while let Some((bytes, (index, page_id))) = files.next().await {
         let bytes = bytes?;
         let page = snapshot.page(page_id)?.page()?;
-        let name = page
-            .label
-            .trim()
-            .trim_end_matches(|character: char| character == '.' || character.is_whitespace());
-        let name = name
-            .rsplit_once('.')
-            .map_or(name, |(stem, _)| stem)
-            .replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], "_");
         let name = format!(
             "{:0width$}_{}.{extension}",
             index + 1,
-            if name.is_empty() { "page" } else { &name }
+            file_stem(&page.label)
         );
         output = tokio_rayon::spawn(move || -> Result<Output> {
             output.write(name, &bytes)?;
@@ -114,6 +106,36 @@ pub(crate) async fn export(
     }
     tokio_rayon::spawn(move || output.finish()).await?;
     Ok(())
+}
+
+/// A page's label as part of a file name.
+fn file_stem(label: &str) -> String {
+    // A page's number goes before it, so this stays well within what one name may hold.
+    const LIMIT: usize = 100;
+    let label = label
+        .trim()
+        .trim_end_matches(|character: char| character == '.' || character.is_whitespace());
+    // Imported pages are labelled with their files' names. Any other dot is the user's.
+    let label = label
+        .rsplit_once('.')
+        .filter(|(_, extension)| ImageFormat::from_extension(extension).is_some())
+        .map_or(label, |(stem, _)| stem);
+    let stem = label
+        .chars()
+        .take(LIMIT)
+        .map(|character| {
+            if character.is_control() || r#"<>:"/\|?*"#.contains(character) {
+                '_'
+            } else {
+                character
+            }
+        })
+        .collect::<String>();
+    if stem.is_empty() {
+        "page".to_owned()
+    } else {
+        stem
+    }
 }
 
 /// Renders one page and encodes it as the file the export holds for it.
@@ -274,6 +296,15 @@ mod tests {
             .collect::<Vec<_>>();
         names.sort();
         names
+    }
+
+    #[test]
+    fn a_page_label_becomes_a_safe_file_name() {
+        assert_eq!(file_stem("003.PNG"), "003");
+        assert_eq!(file_stem("v1.5 cover"), "v1.5 cover");
+        assert_eq!(file_stem(" a/b\tc?. "), "a_b_c_");
+        assert_eq!(file_stem("..."), "page");
+        assert_eq!(file_stem(&"x".repeat(400)).len(), 100);
     }
 
     #[test]

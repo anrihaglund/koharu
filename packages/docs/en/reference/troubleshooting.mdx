@@ -44,7 +44,7 @@ Start with the complete error in the startup view, activity center, or dialog. I
 </Accordion>
 
 <Accordion title='The translation server fails'>
-  After the run, the activity center lists each page that failed to translate and the reason. Verify
+  After the run, the activity center lists each page that failed to translate and the reason. A reply is waited for up to ten minutes; a server that has not answered by then fails that page. Verify
   the base URL, and the API key if your server needs one, in **Settings → Pipeline**, then reopen
   the processing selector. Check that the server answers the chat endpoint and turn **Vision** off
   if the selected model does not accept images. Then run **Translation** again on the listed pages.

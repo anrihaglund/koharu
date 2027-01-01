@@ -177,7 +177,7 @@ export function StartView() {
                     placeholder={t('start.projectNamePlaceholder')}
                     aria-label={t('start.projectName')}
                     autoComplete='off'
-                    disabled={busy !== null}
+                    readOnly={busy !== null}
                     className='h-9 bg-background text-[11px]'
                   />
                   <Button
@@ -250,7 +250,9 @@ export function StartView() {
                                 value={renaming.value}
                                 aria-label={t('start.renameLabel', { name: project.name })}
                                 autoComplete='off'
-                                disabled={busy !== null}
+                                // Not `disabled`, which would drop the focus that Escape and
+                                // leaving the field need after a refused name.
+                                readOnly={busy !== null}
                                 className='h-8 min-w-0 bg-background text-[11px]'
                                 onFocus={(event) => event.currentTarget.select()}
                                 onChange={(event) =>

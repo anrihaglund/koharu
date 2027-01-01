@@ -6,7 +6,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::send_json;
+use super::{REPLY_TIMEOUT, send_json};
 use crate::{
     GenerationConfig, Model, Provider, Result, TranslationRequest, backend::encode_image,
     display_name, prompt,
@@ -76,6 +76,7 @@ pub(super) async fn translate(
     };
     let http = client
         .post(endpoint(config.base_url.as_ref(), "chat/completions"))
+        .timeout(REPLY_TIMEOUT)
         .json(&body);
     let http = match api_key {
         Some(api_key) => http.bearer_auth(api_key.expose_secret()),

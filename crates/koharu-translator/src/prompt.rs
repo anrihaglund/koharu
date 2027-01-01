@@ -50,7 +50,8 @@ pub(crate) fn translations(
 
     for translation in output.translations {
         if translation.id < translations.len() && !translated[translation.id] {
-            translations[translation.id] = translation.text;
+            // A model can write a NUL as an escape, and the project refuses text holding one.
+            translations[translation.id] = translation.text.replace('\0', "");
             translated[translation.id] = true;
         }
     }
@@ -375,6 +376,13 @@ mod tests {
             translations("test", response, &source).unwrap(),
             ["hello", "world"]
         );
+    }
+
+    #[test]
+    fn drops_nul_characters() {
+        let source = ["one".to_owned()];
+        let response = r#"{"translations":[{"id":0,"text":"he\u0000llo"}]}"#;
+        assert_eq!(translations("test", response, &source).unwrap(), ["hello"]);
     }
 
     #[test]

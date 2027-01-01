@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   activateCanvas,
+  createCanvas,
   prefetchCanvasPages,
   previewCanvasOpacity,
   showCanvasPage,
   type Canvas,
 } from '@koharu/bridge/canvas'
+
+import * as wasm from '../mocks/koharu_canvas'
 
 const commands = vi.hoisted(() => ({
   prepareCanvasPage: vi.fn(),
@@ -17,6 +20,35 @@ const commands = vi.hoisted(() => ({
 vi.mock('@koharu/bridge/protocol', () => ({ commands }))
 
 describe('canvas runtime', () => {
+  it('ignores calls once disposed, when the wasm handle is freed', async () => {
+    let freed = false
+    const use = () => {
+      if (freed) throw new Error('null pointer passed to rust')
+    }
+    const handle = {
+      resize: vi.fn(use),
+      settleStroke: vi.fn(use),
+      cancelTransform: vi.fn(use),
+      setDeviceLostCallback: vi.fn(use),
+      dispose: vi.fn(use),
+      free: vi.fn(() => {
+        freed = true
+      }),
+    }
+    vi.spyOn(wasm, 'default').mockResolvedValue(undefined as never)
+    vi.spyOn(wasm, 'createCanvas').mockResolvedValue(handle as never)
+    const canvas = await createCanvas(document.createElement('canvas'), () => {})
+
+    canvas.dispose()
+    canvas.resize(1, 1, 1, [0, 0, 0])
+    canvas.settleStroke(1, null)
+    canvas.cancelTransform()
+    canvas.dispose()
+
+    expect(handle.free).toHaveBeenCalledOnce()
+    expect(handle.resize).not.toHaveBeenCalled()
+  })
+
   it('routes inspector previews only to the active canvas', () => {
     const previewOpacity = vi.fn()
     const canvas = { previewOpacity } as unknown as Canvas

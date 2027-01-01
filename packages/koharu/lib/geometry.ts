@@ -62,8 +62,14 @@ export function selectableLayer(layer: Layer): boolean {
   return layer.type === 'text' || layer.type === 'image'
 }
 
-/** Whether the canvas draws the layer's pixels, which it must to move or warp it. */
-export function drawnLayer(layers: Layer[], layer: Layer): boolean {
+/** Whether the canvas draws the layer's pixels, which it must to move or warp it. It holds
+    no text box that has nothing to show yet. */
+export function drawnLayer(
+  layers: Layer[],
+  layer: Layer,
+  frames: Readonly<Record<EntityId, Frame>>,
+): boolean {
+  if (isTextLayer(layer) && !frames[layer.id]) return false
   const { visible, opacity } = effectiveLayerVisibility(layers, layer)
   return visible && opacity > 0
 }
@@ -157,7 +163,8 @@ export function hitTestLayers(
 ): Layer | null {
   for (let index = layers.length - 1; index >= 0; index -= 1) {
     const layer = layers[index]
-    if (!selectableLayer(layer) || !(isTextLayer(layer) || drawnLayer(layers, layer))) continue
+    if (!selectableLayer(layer) || !(isTextLayer(layer) || drawnLayer(layers, layer, frames)))
+      continue
     const frame = controlFrame(layer, frames)
     if (frame && frameContains(frame, point)) return layer
   }

@@ -31,7 +31,7 @@ Review the page composite before choosing **File → Export Project** and a form
     0002_page-name.png
     ```
 
-    Characters that are invalid in filenames become underscores, and everything after the last dot in a label is dropped, so `vol.1` becomes `vol`. Existing files in the directory are overwritten.
+    An image extension at the end of a label is dropped, so a page labelled `page.png` is exported as `0001_page.png`; other dots are kept. Characters that are invalid in filenames become underscores, and only the first 100 characters of a label are used. Existing files in the directory are overwritten.
 
     Nothing is written to the destination until every page has been exported, so an export that fails on a page leaves it unchanged. PNG and PSD exports collect their files in a temporary `.koharu-export-…` folder inside the chosen directory and then move them into place. If Koharu is closed during an export, delete the folder left behind.
 

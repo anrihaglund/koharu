@@ -183,7 +183,9 @@ async fn replace_project(handle: &AppHandle<CefRuntime>, opened: Project) -> Res
     let page = opened.active_page();
     let info = opened.info();
 
-    handle.state::<Processing>().cancel_all();
+    handle
+        .state::<Processing>()
+        .cancel_all(&handle.state::<JobChannel>());
 
     let previous = {
         let current = handle.state::<CurrentProject>();
@@ -215,13 +217,16 @@ pub(crate) async fn get_project(
 pub(crate) async fn get_pages(
     project: State<'_, CurrentProject>,
 ) -> std::result::Result<Vec<PageSummary>, Error> {
+    // A refresh can land just after the project closed: it has no pages then.
     let snapshot = project
         .project
         .lock()
         .await
         .as_ref()
-        .context("no project is open")?
-        .snapshot();
+        .map(|project| project.snapshot());
+    let Some(snapshot) = snapshot else {
+        return Ok(Vec::new());
+    };
     Ok(Project::pages(&snapshot)?)
 }
 
@@ -334,7 +339,9 @@ async fn close_if_active(handle: &AppHandle<CefRuntime>, name: &str) -> Result<(
 }
 
 pub(crate) async fn close_current_project(handle: &AppHandle<CefRuntime>) -> Result<()> {
-    handle.state::<Processing>().cancel_all();
+    handle
+        .state::<Processing>()
+        .cancel_all(&handle.state::<JobChannel>());
     let previous = {
         let current = handle.state::<CurrentProject>();
         let mut current = current.project.lock().await;

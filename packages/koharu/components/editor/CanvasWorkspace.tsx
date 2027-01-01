@@ -846,9 +846,10 @@ export function CanvasWorkspace() {
               setCursor(null)
             }
           }}
+          // React listens to the wheel passively, and nothing here scrolls: the window's
+          // own Ctrl+wheel zoom is stopped by a listener in the providers.
           onWheel={(event) => {
             if (!page) return
-            event.preventDefault()
             const { gestures } = useKoharuStore.getState()
             const modifierPressed = (modifier: ShortcutModifier): boolean =>
               modifier === 'ctrl'

@@ -230,7 +230,7 @@ pub(crate) async fn add_ocr_brush(
         png: mask_png.clone(),
     });
     let undo_step = Some(commit.revision);
-    let job = processing::start(
+    let (job, stop) = processing::start(
         handle.clone(),
         koharu_pipeline::Scope::Entities(vec![layer]),
         koharu_pipeline::Operation::Stages {
@@ -246,13 +246,18 @@ pub(crate) async fn add_ocr_brush(
     )
     .await?;
     handle.state::<Processing>().wait_for(job).await;
+    // A stop ends the whole stroke, not only the reading. A closed project stops it too.
+    if stop.stopped() {
+        let revision = current_revision(&handle).await.unwrap_or(commit.revision);
+        return Ok(LayerCommit { revision, layer });
+    }
     // Clean as a user edit over the painted area only: it adds to the page's cleanup layer
     // instead of replacing it, and never collides with user-owned components.
     *handle.state::<Processing>().inpainting_mask.lock() = Some(koharu_pipeline::InpaintingMask {
         page,
         png: mask_png,
     });
-    let job = processing::start(
+    let (job, _) = processing::start(
         handle.clone(),
         koharu_pipeline::Scope::Region { page, bounds },
         koharu_pipeline::Operation::Only {

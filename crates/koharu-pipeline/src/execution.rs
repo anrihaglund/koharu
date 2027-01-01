@@ -10,8 +10,8 @@ use tokio::task::JoinSet;
 use tracing::Instrument as _;
 
 use crate::{
-    Committer, ErrorKind, PipelineError, Progress, ProgressSink, Report, Request, RunStatus, Stage,
-    StageOutput, StopToken,
+    Committed, Committer, ErrorKind, PipelineError, Progress, ProgressSink, Report, Request,
+    RunStatus, Stage, StageOutput, StopToken,
     images::ImageCache,
     progress,
     resources::ResourceMonitor,
@@ -32,6 +32,8 @@ pub(crate) struct Execution<'a> {
     scene: Snapshot,
     images: BTreeMap<EntityId, Arc<ImageCache>>,
     busy_stages: BTreeSet<Stage>,
+    /// How often a page's stage was run again because an edit took its place.
+    reruns: BTreeMap<(EntityId, Stage), u8>,
     completed: usize,
     failure: Option<PipelineError>,
     base: koharu_scene::Revision,
@@ -94,6 +96,7 @@ impl<'a> Execution<'a> {
             scene: snapshot,
             images: BTreeMap::new(),
             busy_stages: BTreeSet::new(),
+            reruns: BTreeMap::new(),
             completed: 0,
             failure: None,
             base,
@@ -151,7 +154,14 @@ impl<'a> Execution<'a> {
         if self.stopped() || self.failure.is_some() {
             return None;
         }
-        let (page, stage) = self.scheduler.start_next(&self.busy_stages)?;
+        let (page, stage) = loop {
+            let (page, stage) = self.scheduler.start_next(&self.busy_stages)?;
+            if self.scene.page(page).is_ok() {
+                break (page, stage);
+            }
+            // Deleted while the run was going.
+            self.drop_page(page);
+        };
         self.busy_stages.insert(stage);
         let images = self
             .images
@@ -208,8 +218,13 @@ impl<'a> Execution<'a> {
                 );
             }
             StageOutcome::Patch(patch) => {
-                if !self.commit_patch(page, stage, patch).await? {
-                    return Ok(());
+                match self.commit_patch(page, stage, patch).await? {
+                    None => return Ok(()),
+                    Some(true) => {}
+                    Some(false) => {
+                        self.superseded(page, stage);
+                        return Ok(());
+                    }
                 }
                 self.mark_complete(page, stage);
                 progress::emit(
@@ -226,34 +241,61 @@ impl<'a> Execution<'a> {
         Ok(())
     }
 
+    /// Commits a stage's output: `None` if a stop came first, `Some(false)` if an
+    /// edit made meanwhile took its place.
     async fn commit_patch(
         &mut self,
         page: EntityId,
         stage: Stage,
         patch: koharu_scene::Patch,
-    ) -> std::result::Result<bool, PipelineError> {
-        let patch = patch
-            .rebase_on(&self.scene)
-            .and_then(|patch| {
-                patch.validate_on(&self.scene)?;
-                Ok(patch.with_label(format!("Pipeline {stage} for page {page}")))
-            })
-            .context("failed to rebase stage output onto the latest scene")
-            .map_err(|error| PipelineError::new(ErrorKind::InvalidOutput, Some(stage), error))?;
+    ) -> std::result::Result<Option<bool>, PipelineError> {
+        let patch = patch.with_label(format!("Pipeline {stage} for page {page}"));
         if self.stopped() {
-            return Ok(false);
+            return Ok(None);
         }
 
-        let next = self
+        let committed = self
             .committer
             .commit(StageOutput { page, stage, patch })
             .await
             .with_context(|| format!("failed to commit {stage} output for page {page}"))
             .map_err(|error| PipelineError::new(ErrorKind::Commit, Some(stage), error))?;
-        validate_commit(&self.scene, &next)
+        let (next, applied) = match committed {
+            Committed::Applied(next) => (next, true),
+            Committed::Superseded(next) => (next, false),
+        };
+        validate_commit(&self.scene, &next, applied)
             .map_err(|error| PipelineError::new(ErrorKind::Commit, Some(stage), error))?;
         self.scene = next;
-        Ok(true)
+        Ok(Some(applied))
+    }
+
+    /// An edit replaced what a stage read. It runs again on the edited page, which
+    /// keeps the edit, unless the page is gone or keeps changing.
+    fn superseded(&mut self, page: EntityId, stage: Stage) {
+        const RERUNS: u8 = 3;
+        if self.scene.page(page).is_err() {
+            self.drop_page(page);
+            return;
+        }
+        let reruns = self.reruns.entry((page, stage)).or_default();
+        if *reruns < RERUNS {
+            *reruns += 1;
+            self.scheduler.requeue(page, stage);
+        } else {
+            tracing::warn!(%page, %stage, "the page kept changing; its stage was left out");
+            self.mark_complete(page, stage);
+            progress::emit(self.progress.as_ref(), Progress::Skipped { page, stage });
+        }
+    }
+
+    /// Leaves out everything still to do for a page that no longer exists.
+    fn drop_page(&mut self, page: EntityId) {
+        self.images.remove(&page);
+        for stage in self.scheduler.drop_page(page) {
+            self.completed += 1;
+            progress::emit(self.progress.as_ref(), Progress::Skipped { page, stage });
+        }
     }
 
     fn mark_complete(&mut self, page: EntityId, stage: Stage) {
@@ -317,13 +359,13 @@ impl<'a> Execution<'a> {
     }
 }
 
-fn validate_commit(previous: &Snapshot, next: &Snapshot) -> Result<()> {
+fn validate_commit(previous: &Snapshot, next: &Snapshot, applied: bool) -> Result<()> {
     ensure!(
         previous.project_id() == next.project_id(),
         "committer returned a snapshot from another project"
     );
     ensure!(
-        next.revision() > previous.revision(),
+        !applied || next.revision() > previous.revision(),
         "committer did not advance the scene revision"
     );
     Ok(())

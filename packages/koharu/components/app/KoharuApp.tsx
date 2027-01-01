@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { TitleBar } from '@/components/app/TitleBar'
@@ -8,13 +8,16 @@ import { ActivityCenter } from '@/components/editor/ActivityCenter'
 import { Editor } from '@/components/editor/Editor'
 import { SettingsPage } from '@/components/preferences/SettingsPage'
 import { StartView } from '@/components/start/StartView'
-import { useProject } from '@/lib/queries'
+import { usePage, usePages, useProject } from '@/lib/queries'
 import { useKoharuStore } from '@/lib/store'
 import { cn } from '@koharu/ui/lib/utils'
 
 export function KoharuApp() {
   const { t } = useTranslation()
   const project = useProject().data
+  const pages = usePages().data
+  const page = usePage().data
+  const shownLayers = useRef<string[]>([])
   const selectedPages = useKoharuStore((state) => state.selectedPages)
   const selectPages = useKoharuStore((state) => state.selectPages)
   const selectLayers = useKoharuStore((state) => state.selectLayers)
@@ -28,6 +31,29 @@ export function KoharuApp() {
     selectPages(activePage ? [activePage] : [])
     selectLayers([])
   }, [activePage, projectLoaded, selectLayers, selectPages, selectedPages.length])
+
+  // A page can leave by undo or redo as well as by the rail, and a run refuses a
+  // selection that names one that is gone.
+  useEffect(() => {
+    if (!pages) return
+    const known = new Set(pages.map((page) => page.id))
+    const { selectedPages, selectPages } = useKoharuStore.getState()
+    if (selectedPages.some((page) => !known.has(page))) {
+      selectPages(selectedPages.filter((page) => known.has(page)))
+    }
+  }, [pages])
+
+  // Only layers that were on the page are dropped: a layer just made is selected before
+  // the page that holds it arrives.
+  useEffect(() => {
+    const present = new Set(page?.layers.map((layer) => layer.id))
+    const gone = new Set(shownLayers.current.filter((layer) => !present.has(layer)))
+    shownLayers.current = [...present]
+    const { selectedLayers, selectLayers } = useKoharuStore.getState()
+    if (selectedLayers.some((layer) => gone.has(layer))) {
+      selectLayers(selectedLayers.filter((layer) => !gone.has(layer)))
+    }
+  }, [page])
 
   return (
     <div
