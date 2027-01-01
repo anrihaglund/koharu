@@ -51,6 +51,17 @@
     "fontCount_other": "{{count}} fonts",
     "fonts": "Fonts",
     "noResults": "No fonts match this search",
+    "purposes": {
+      "cjk": "CJK",
+      "dialogue": "Dialogue",
+      "display": "Display",
+      "handwritten": "Handwritten",
+      "monospace": "Monospace",
+      "sans-serif": "Sans Serif",
+      "serif": "Serif",
+      "sound-effects": "Sound Effects",
+      "symbols": "Symbols"
+    },
     "removeFavourite": "Remove {{family}} from favourites",
     "search": "Search fonts"
   },

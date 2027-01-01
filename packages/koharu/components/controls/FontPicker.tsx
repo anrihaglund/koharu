@@ -73,7 +73,7 @@ export function FontPicker({
     [families, favouriteSet],
   )
   const purposes = useMemo(
-    () => unique(orderedFamilies.flatMap((family) => family.metadata.purposes)),
+    () => [...new Set(orderedFamilies.flatMap((family) => family.metadata.purposes))],
     [orderedFamilies],
   )
   const results = useMemo(() => {
@@ -195,6 +195,9 @@ function FontFilterMenu({
   onChange: (purpose: string) => void
 }) {
   const { t } = useTranslation()
+  const options = purposes
+    .map((value) => ({ value, label: t(`fontPicker.purposes.${value}`) }))
+    .sort((left, right) => left.label.localeCompare(right.label))
 
   return (
     <DropdownMenu>
@@ -223,9 +226,9 @@ function FontFilterMenu({
           <DropdownMenuRadioItem className='text-[11px]' value={allFonts}>
             {t('fontPicker.allPurposes')}
           </DropdownMenuRadioItem>
-          {purposes.map((option) => (
-            <DropdownMenuRadioItem className='text-[11px]' key={option} value={option}>
-              {formatMetadata(option)}
+          {options.map(({ value, label }) => (
+            <DropdownMenuRadioItem className='text-[11px]' key={value} value={value}>
+              {label}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -397,22 +400,6 @@ function FontPreviewLabel({ family, className }: { family: FontFamily; className
   ) : (
     <span className={cn('truncate font-sans', className)}>{family.name}</span>
   )
-}
-
-function unique(values: string[]): string[] {
-  return [...new Set(values)].sort((left, right) =>
-    formatMetadata(left).localeCompare(formatMetadata(right), undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    }),
-  )
-}
-
-function formatMetadata(value: string): string {
-  return value
-    .replaceAll('_', ' ')
-    .replaceAll('-', ' ')
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 function normalizeFontName(value: string): string {

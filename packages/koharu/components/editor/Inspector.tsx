@@ -57,7 +57,7 @@ const defaultFont: FontFamily = {
   metadata: {
     primary_script: 'latn',
     languages: ['en'],
-    purposes: ['comic', 'dialogue', 'comic-dialogue', 'word-balloons'],
+    purposes: ['dialogue'],
   },
   faces: [
     {
