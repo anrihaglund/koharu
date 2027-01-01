@@ -172,7 +172,7 @@ impl Package for Rocm {
                 ] {
                     let archive = tempfile::Builder::new().suffix(".whl").tempfile()?;
                     download::fetch(&url, archive.path()).await?;
-                    extract(archive.path(), &stage, &[pattern])?;
+                    extract(archive.path(), &stage, &[pattern]).await?;
                 }
                 Ok(())
             },

@@ -107,9 +107,9 @@ Rust 1.97 (Ubuntu `rustc-1.97`, `cargo-1.97`, `libstd-rust-1.97-dev-wasm32`, or 
 
 ## Dependencies
 
-- Never run bare `cargo update` (`hf-hub` tracks git `main`, locked at `90ecc8b4`). Use `cargo update -p <name>` and `bun update --recursive`, then read the `Cargo.lock` diff.
+- Never run bare `cargo update`. Use `cargo update -p <name>` and `bun update --recursive`, then read the `Cargo.lock` diff.
 - All Tauri crates move as one alpha set (now `tauri` alpha.7, `tauri-runtime-cef` alpha.8), resolving `windows` 0.62.2; the fork's own code uses 0.101.
-- Held: nothing by choice. Git sources that still cannot move to crates.io: `hf-hub` (`main` has download-resume fixes that 1.0.0 lacks) and the `imageproc` rev (image-rs/imageproc#824 is unmerged).
+- Held: nothing by choice. The git source that still cannot move to crates.io is the `imageproc` rev (image-rs/imageproc#824 is unmerged).
 - `tauri-specta` needs `default-features = false` (its default pins Tauri 2) and only claims experimental Tauri 3 support. It exports every `Option` field as optional, so the web code compares with `== null`/`!= null`.
 - `bindgen` 0.73.2 must resolve to `syn 3` (`test.bat` pin-syn). `cargo update -p` can move it, `cssparser-macros` and others back to an older version of a dependency (`syn`, `windows-sys`, `getrandom`); restore those lock lines.
 - `zip` 9 `name()` returns a `Result`; `postcard` has default features off.

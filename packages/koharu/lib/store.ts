@@ -313,11 +313,25 @@ export function receiveJob(job: Job): void {
   useKoharuStore.setState((state) => ({ jobs: { ...state.jobs, [job.id]: job } }))
 }
 
+/**
+ * A finished file stays, counted in full, until none is running: files that
+ * download side by side then fill one bar that never steps back.
+ */
 export function receiveDownload(download: Download): void {
   useKoharuStore.setState((state) => {
     const downloads = { ...state.downloads }
-    if (download.state === 'finished') delete downloads[String(download.id)]
-    else downloads[String(download.id)] = download
+    const id = String(download.id)
+    const previous = downloads[id]
+    if (download.state !== 'finished') downloads[id] = download
+    else if (previous) {
+      downloads[id] = { ...previous, state: 'finished', completed: previous.total }
+    }
+    const entries = Object.entries(downloads)
+    if (entries.every(([, entry]) => entry.state !== 'running')) {
+      for (const [key, entry] of entries) {
+        if (entry.state === 'finished') delete downloads[key]
+      }
+    }
     return { downloads }
   })
 }

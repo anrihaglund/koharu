@@ -120,6 +120,7 @@ impl Package for Cuda {
                     &stage,
                     &["**/*.dll", "**/*.so", "**/*.so.*"],
                 )
+                .await
             },
         )
         .await

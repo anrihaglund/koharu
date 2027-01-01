@@ -8,7 +8,21 @@ use anyhow::{Context, Result};
 use fast_glob::glob_match;
 use flate2::read::GzDecoder;
 
-pub(crate) fn extract(archive: &Path, destination: &Path, patterns: &[&str]) -> Result<()> {
+/// Unpacks on a blocking thread, so packages still downloading keep going.
+pub(crate) async fn extract(
+    archive: &Path,
+    destination: &Path,
+    patterns: &[&'static str],
+) -> Result<()> {
+    let archive = archive.to_owned();
+    let destination = destination.to_owned();
+    let patterns = patterns.to_vec();
+    tokio::task::spawn_blocking(move || unpack(&archive, &destination, &patterns))
+        .await
+        .context("unpacking a package failed")?
+}
+
+fn unpack(archive: &Path, destination: &Path, patterns: &[&str]) -> Result<()> {
     match archive.extension().and_then(|value| value.to_str()) {
         Some("zip" | "whl") => unzip(archive, destination, patterns),
         Some("gz") => untar(archive, destination, patterns),

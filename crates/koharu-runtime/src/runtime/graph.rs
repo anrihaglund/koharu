@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, anyhow};
+use futures::future::join_all;
 use petgraph::{
     algo::toposort,
     graph::{DiGraph, NodeIndex},
@@ -9,7 +10,7 @@ use petgraph::{
 use crate::{
     Device, Hardware,
     runtime::{
-        DiscoverablePackage, RuntimePackage,
+        DiscoverablePackage, Package, RuntimePackage,
         packages::{Cuda, Rocm, Torch},
     },
 };
@@ -36,6 +37,18 @@ impl Component {
             Self::Rocm(package) => activate(package).await,
             Self::Torch(package) => activate(package).await,
         }
+    }
+
+    /// Downloads and unpacks the package without loading it.
+    async fn install(self) -> Result<()> {
+        let installed = match self {
+            Self::Cuda(package) => package.install().await,
+            Self::Rocm(package) => package.install().await,
+            Self::Torch(package) => package.install().await,
+        };
+        installed
+            .map(drop)
+            .with_context(|| format!("failed to install {}", self.label()))
     }
 
     fn label(self) -> String {
@@ -122,6 +135,13 @@ impl Plan {
                 self.graph[cycle.node_id()].label()
             )
         })?;
+        // Every package is installed before the first is loaded, side by side:
+        // their downloads count as one, and one unpacks while others arrive.
+        // Each runs to its end even when another fails, so its work is kept.
+        join_all(order.iter().map(|&node| self.graph[node].install()))
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>>>()?;
         for node in order {
             let component = self.graph[node];
             component.activate().await?;

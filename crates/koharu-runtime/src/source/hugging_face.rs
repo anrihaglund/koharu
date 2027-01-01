@@ -1,28 +1,10 @@
-use std::{path::PathBuf, sync::OnceLock, time::Duration};
+use std::path::PathBuf;
 
-use backon::Retryable;
-use hf_hub::{HFClient, HFRepository, RepoType, repository::download::HFByteStream, split_id};
+use anyhow::Context;
 
-use crate::{Store, download, network};
+use crate::{Store, download};
 
-static CLIENT: OnceLock<HFClient> = OnceLock::new();
-
-fn client() -> anyhow::Result<HFClient> {
-    if let Some(client) = CLIENT.get() {
-        return Ok(client.clone());
-    }
-    let max_retries = network::config()?.max_retries as usize;
-    let http = network::http()?;
-    let client = HFClient::builder()
-        .client(http)
-        .cache_enabled(false)
-        .retry_max_attempts(max_retries)
-        // It waits a quarter second before it asks again, then backs off, so
-        // a busy Hub doesn't give up a request early.
-        .retry_base_delay(Duration::from_millis(250))
-        .build()?;
-    Ok(CLIENT.get_or_init(|| client).clone())
-}
+const HUB: &str = "https://huggingface.co";
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum RepositoryKind {
@@ -63,45 +45,33 @@ impl<'a> HuggingFaceFile<'a> {
         self.path().is_file()
     }
 
+    /// Downloads the file over plain ranged HTTP, which counts bytes as they
+    /// arrive. The Hub's Xet client hands them over in order, tens of
+    /// megabytes at a time, so its progress stands still and then jumps.
     #[tracing::instrument(skip_all)]
     pub async fn resolve(self) -> anyhow::Result<PathBuf> {
         Store::file(self.path(), move |stage| async move {
-            let client = client()?;
-            let (owner, name) = split_id(self.repository);
-            let max_retries = network::config()?.max_retries as usize;
-            // A stream that breaks off starts the file over: the client
-            // retries its request, but not what comes of it. Each attempt
-            // reports its own download events, so the app sees the restart.
-            (|| async {
-                download::receive(self.filename, &stage, async {
-                    match self.kind {
-                        RepositoryKind::Model => self.download(client.model(owner, name)).await,
-                        RepositoryKind::Dataset => self.download(client.dataset(owner, name)).await,
-                    }
-                })
-                .await
-            })
-            .retry(download::backoff(max_retries))
-            .when(download::retryable)
-            .notify(|error, delay| {
-                tracing::warn!(?delay, file = self.filename, %error, "retrying a Hugging Face file that broke off")
-            })
-            .await
+            download::fetch_as(self.filename, self.url()?.as_str(), &stage).await
         })
         .await
     }
 
-    async fn download(
-        self,
-        repository: HFRepository<impl RepoType>,
-    ) -> anyhow::Result<(Option<u64>, HFByteStream)> {
-        repository
-            .download_file_stream()
-            .filename(self.filename)
-            .revision(self.revision)
-            .send()
-            .await
-            .map_err(Into::into)
+    fn url(self) -> anyhow::Result<reqwest::Url> {
+        let mut url = reqwest::Url::parse(HUB)?;
+        let mut segments = url
+            .path_segments_mut()
+            .ok()
+            .context("the Hub's address takes no path")?;
+        if self.kind == RepositoryKind::Dataset {
+            segments.push("datasets");
+        }
+        segments
+            .extend(self.repository.split('/'))
+            .push("resolve")
+            .push(self.revision)
+            .extend(self.filename.split('/'));
+        drop(segments);
+        Ok(url)
     }
 
     fn path(self) -> PathBuf {
@@ -115,5 +85,24 @@ impl<'a> HuggingFaceFile<'a> {
             .join("snapshots")
             .join(self.revision)
             .join(self.filename)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_is_asked_for_at_its_resolve_address() {
+        let model = HuggingFaceFile::pinned("owner/name", "abc", "weights.safetensors");
+        assert_eq!(
+            model.url().unwrap().as_str(),
+            "https://huggingface.co/owner/name/resolve/abc/weights.safetensors"
+        );
+        let dataset = HuggingFaceFile::pinned_dataset("owner/name", "abc", "fonts/A B#1.ttf");
+        assert_eq!(
+            dataset.url().unwrap().as_str(),
+            "https://huggingface.co/datasets/owner/name/resolve/abc/fonts/A%20B%231.ttf"
+        );
     }
 }

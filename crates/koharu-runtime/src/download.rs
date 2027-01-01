@@ -1,7 +1,6 @@
 //! File downloads and progress events.
 
 use std::{
-    future::Future,
     path::Path,
     sync::{
         Arc, LazyLock, Mutex, OnceLock, PoisonError,
@@ -193,12 +192,17 @@ pub(crate) async fn fetch(url: &str, destination: &Path) -> Result<()> {
                 .map(str::to_owned)
         })
         .unwrap_or_else(|| "download".to_owned());
+    fetch_as(&name, url, destination).await
+}
+
+/// [`fetch`], reported under `name` instead of the address's last segment.
+pub(crate) async fn fetch_as(name: &str, url: &str, destination: &Path) -> Result<()> {
     let config = network::config()?;
     let http = network::http()?;
     let read_timeout = Duration::from_secs(config.read_timeout.max(1));
     let max_retries = config.max_retries as usize;
     let client = client(http, max_retries);
-    let activity = Activity::start(name);
+    let activity = Activity::start(name.to_owned());
     let result = fetch_http(
         &activity,
         &client,
@@ -207,30 +211,6 @@ pub(crate) async fn fetch(url: &str, destination: &Path) -> Result<()> {
         read_timeout,
         max_retries,
     )
-    .await;
-    activity.finish(destination, result).await
-}
-
-pub(crate) async fn receive<F, S, B, E>(name: &str, destination: &Path, source: F) -> Result<()>
-where
-    F: Future<Output = Result<(Option<u64>, S)>>,
-    S: futures::Stream<Item = std::result::Result<B, E>> + Unpin,
-    B: AsRef<[u8]>,
-    E: std::error::Error + Send + Sync + 'static,
-{
-    let read_timeout = Duration::from_secs(network::config()?.read_timeout.max(1));
-    let activity = Activity::start(name.to_owned());
-    let result = async {
-        let (total, stream) = source.await?;
-        write_stream(
-            &activity,
-            destination,
-            total.unwrap_or(0),
-            read_timeout,
-            stream,
-        )
-        .await
-    }
     .await;
     activity.finish(destination, result).await
 }
@@ -468,7 +448,7 @@ where
     Ok(())
 }
 
-pub(crate) fn backoff(max_retries: usize) -> ExponentialBuilder {
+fn backoff(max_retries: usize) -> ExponentialBuilder {
     ExponentialBuilder::default()
         .with_min_delay(RETRY_MIN_DELAY)
         .with_max_delay(RETRY_MAX_DELAY)
@@ -487,7 +467,7 @@ fn connection_count() -> usize {
 /// The retry filter every transfer shares: a request whose body broke or
 /// could not be decoded is retried, everything else is too unless it looks
 /// deliberate.
-pub(crate) fn retryable(error: &anyhow::Error) -> bool {
+fn retryable(error: &anyhow::Error) -> bool {
     error
         .chain()
         .find_map(|cause| cause.downcast_ref::<reqwest::Error>())

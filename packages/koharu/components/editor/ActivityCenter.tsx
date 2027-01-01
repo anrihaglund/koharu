@@ -34,12 +34,10 @@ export function ActivityCenter() {
   const visibleJobs = Object.values(jobs).filter(
     (job) => job.state === 'running' || job.state === 'failed' || job.failures.length > 0,
   )
-  const runningDownloads = Object.values(downloads).filter(
-    (download) => download.state === 'running',
-  )
+  // The store keeps a finished file only while others still run.
+  const transfers = Object.values(downloads).filter((download) => download.state !== 'failed')
   const failedDownloads = Object.values(downloads).filter((download) => download.state === 'failed')
-  const visibleDownloads = [...runningDownloads, ...failedDownloads]
-  if (activities.length === 0 && visibleJobs.length === 0 && visibleDownloads.length === 0)
+  if (activities.length === 0 && visibleJobs.length === 0 && Object.keys(downloads).length === 0)
     return null
 
   return (
@@ -65,7 +63,7 @@ export function ActivityCenter() {
           <span className='truncate text-[12px] font-medium'>{t(activity.label)}</span>
         </div>
       ))}
-      {runningDownloads.length > 0 && <Downloads downloads={runningDownloads} />}
+      {transfers.length > 0 && <Downloads downloads={transfers} />}
       {failedDownloads.map((download) => (
         <Failure key={download.id} onDismiss={() => dismissDownload(download.id)}>
           {download.error || t('activity.downloadFailed')}

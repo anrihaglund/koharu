@@ -101,7 +101,7 @@ impl Torch {
             let url = format!("https://github.com/koharu-rs/torch/releases/download/{tag}/{asset}");
             let archive = tempfile::Builder::new().suffix(".tar.gz").tempfile()?;
             download::fetch(&url, archive.path()).await?;
-            extract(archive.path(), &stage, patterns)
+            extract(archive.path(), &stage, patterns).await
         })
         .await
     }
@@ -137,9 +137,9 @@ impl Torch {
 impl Package for Torch {
     /// Installs libtorch and the shim, and returns libtorch's folder.
     async fn install(self) -> Result<PathBuf> {
-        let libtorch = self.libtorch().await?;
-        self.shim().await?;
-        Ok(libtorch)
+        let (libtorch, shim) = futures::join!(self.libtorch(), self.shim());
+        shim?;
+        libtorch
     }
 }
 
