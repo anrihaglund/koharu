@@ -27,12 +27,4 @@ describe('editor localization', () => {
       }
     }
   })
-
-  it('distinguishes a font origin from source text', () => {
-    for (const [locale, resource] of Object.entries(resources)) {
-      expect(resource.translation.fontPicker.source, locale).not.toBe(
-        resource.translation.inspector.source,
-      )
-    }
-  })
 })

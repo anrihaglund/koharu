@@ -838,13 +838,10 @@ describe('greenfield editor', () => {
         name: 'Noto Sans',
         metadata: {
           primary_script: 'latn',
-          scripts: ['latn'],
           languages: ['en'],
           category: 'SANS_SERIF',
-          classifications: ['sans-serif'],
-          use_cases: ['body-text'],
+          purposes: ['sans-serif', 'body-text'],
         },
-        sources: ['system'],
         faces: [
           {
             postscript_name: 'NotoSans-Regular',
@@ -2016,13 +2013,10 @@ describe('greenfield editor', () => {
         name: 'Noto Sans',
         metadata: {
           primary_script: 'latn',
-          scripts: ['latn'],
           languages: ['en'],
           category: 'SANS_SERIF',
-          classifications: ['sans-serif'],
-          use_cases: ['body-text'],
+          purposes: ['sans-serif', 'body-text'],
         },
-        sources: ['system'],
         faces: [
           {
             postscript_name: 'NotoSans-Regular',
@@ -2036,13 +2030,10 @@ describe('greenfield editor', () => {
         name: 'Arial',
         metadata: {
           primary_script: 'latn',
-          scripts: ['latn'],
           languages: ['en'],
           category: 'SANS_SERIF',
-          classifications: ['sans-serif'],
-          use_cases: ['body-text'],
+          purposes: ['sans-serif', 'body-text'],
         },
-        sources: ['system'],
         faces: [
           {
             postscript_name: 'ArialMT',
@@ -2066,7 +2057,7 @@ describe('greenfield editor', () => {
     await user.click(screen.getByRole('button', { name: 'Typesetting' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Typesetting' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add font family' }))
-    await user.click(await screen.findByRole('option', { name: 'Arial, System' }))
+    await user.click(await screen.findByRole('option', { name: 'Arial' }))
 
     await waitFor(() =>
       expect(save).toHaveBeenLastCalledWith(

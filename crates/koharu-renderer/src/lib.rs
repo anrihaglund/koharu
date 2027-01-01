@@ -24,6 +24,6 @@ pub use frame::{
 pub use layout::WritingMode;
 pub use renderer::{MAX_SURFACE_DIMENSION, MAX_SURFACE_PIXELS, Renderer};
 pub use texture::Texture;
-pub use types::{FontFace, FontFamily, FontMetadata, FontRange, FontSource, FontStyle, TextAlign};
+pub use types::{FontFace, FontFamily, FontMetadata, FontRange, FontStyle, TextAlign};
 
 pub(crate) use layout::{HyphenationPolicy, LayoutRun, TextLayout};

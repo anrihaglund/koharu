@@ -56,13 +56,10 @@ const defaultFont: FontFamily = {
   name: 'CCWildWords',
   metadata: {
     primary_script: 'latn',
-    scripts: ['latn'],
     languages: ['en'],
     category: 'HANDWRITING',
-    classifications: ['comic', 'dialogue'],
-    use_cases: ['comic-dialogue', 'word-balloons'],
+    purposes: ['comic', 'dialogue', 'comic-dialogue', 'word-balloons'],
   },
-  sources: ['bundled'],
   faces: [
     {
       postscript_name: 'CCWildWords-Regular',

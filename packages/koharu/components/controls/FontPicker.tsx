@@ -1,13 +1,12 @@
 'use client'
 
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual'
-import type { TFunction } from 'i18next'
 import { ChevronDown, ListFilter, Search, Star, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useFontPreview } from '@/lib/queries'
-import type { FontFamily, FontSource } from '@koharu/bridge/protocol'
+import type { FontFamily } from '@koharu/bridge/protocol'
 import { Badge } from '@koharu/ui/components/badge'
 import { Button } from '@koharu/ui/components/button'
 import {
@@ -35,17 +34,15 @@ import { Separator } from '@koharu/ui/components/separator'
 import { cn } from '@koharu/ui/lib/utils'
 
 const rowHeight = 38
-const listHeight = 248
+const listHeight = rowHeight * 7
 const allFonts = '__all_fonts__'
 
 type Filters = {
-  source: '' | FontSource
-  script: string
   category: string
-  useCase: string
+  purpose: string
 }
 
-const emptyFilters: Filters = { source: '', script: '', category: '', useCase: '' }
+const emptyFilters: Filters = { category: '', purpose: '' }
 
 export function FontPicker({
   value,
@@ -96,17 +93,9 @@ export function FontPicker({
         [family.name, ...family.faces.map((face) => face.postscript_name)].some((name) =>
           normalizeFontName(name).includes(normalized),
         )
-      const matchesSource = !filters.source || family.sources.includes(filters.source)
-      const matchesScript =
-        !filters.script ||
-        family.metadata.primary_script === filters.script ||
-        family.metadata.scripts.includes(filters.script)
       const matchesCategory = !filters.category || family.metadata.category === filters.category
-      const matchesUse =
-        !filters.useCase ||
-        family.metadata.classifications.includes(filters.useCase) ||
-        family.metadata.use_cases.includes(filters.useCase)
-      return matchesQuery && matchesSource && matchesScript && matchesCategory && matchesUse
+      const matchesPurpose = !filters.purpose || family.metadata.purposes.includes(filters.purpose)
+      return matchesQuery && matchesCategory && matchesPurpose
     })
   }, [filters, orderedFamilies, query])
   const selectedFamily = useMemo(
@@ -191,7 +180,7 @@ export function FontPicker({
         <Separator />
         {open && (
           <FontList
-            key={`${query}:${filters.source}:${filters.script}:${filters.category}:${filters.useCase}`}
+            key={`${query}:${filters.category}:${filters.purpose}`}
             families={results}
             value={value}
             favourites={favourites}
@@ -242,25 +231,8 @@ function FontFilterMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end' sideOffset={6} className='w-40'>
         <FilterSubmenu
-          label={t('fontPicker.source')}
-          allLabel={t('fontPicker.allSources')}
-          kind='source'
-          value={filters.source}
-          options={facets.sources}
-          onChange={(source) => onChange({ ...filters, source: source as Filters['source'] })}
-        />
-        <FilterSubmenu
-          label={t('fontPicker.script')}
-          allLabel={t('fontPicker.allScripts')}
-          kind='script'
-          value={filters.script}
-          options={facets.scripts}
-          onChange={(script) => onChange({ ...filters, script })}
-        />
-        <FilterSubmenu
           label={t('fontPicker.style')}
           allLabel={t('fontPicker.allStyles')}
-          kind='metadata'
           value={filters.category}
           options={facets.categories}
           onChange={(category) => onChange({ ...filters, category })}
@@ -268,10 +240,9 @@ function FontFilterMenu({
         <FilterSubmenu
           label={t('fontPicker.purpose')}
           allLabel={t('fontPicker.allPurposes')}
-          kind='metadata'
-          value={filters.useCase}
-          options={facets.uses}
-          onChange={(useCase) => onChange({ ...filters, useCase })}
+          value={filters.purpose}
+          options={facets.purposes}
+          onChange={(purpose) => onChange({ ...filters, purpose })}
         />
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -289,23 +260,20 @@ function FontFilterMenu({
 function FilterSubmenu({
   label,
   allLabel,
-  kind,
   value,
   options,
   onChange,
 }: {
   label: string
   allLabel: string
-  kind: 'source' | 'script' | 'metadata'
   value: string
   options: string[]
   onChange: (value: string) => void
 }) {
-  const { t } = useTranslation()
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger className='text-[11px]'>{label}</DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className='max-h-60 w-44'>
+      <DropdownMenuSubContent className='max-h-[min(20rem,var(--available-height))] w-44'>
         <DropdownMenuRadioGroup
           value={value || allFonts}
           onValueChange={(next) => onChange(next === allFonts ? '' : next)}
@@ -315,7 +283,7 @@ function FilterSubmenu({
           </DropdownMenuRadioItem>
           {options.map((option) => (
             <DropdownMenuRadioItem className='text-[11px]' key={option} value={option}>
-              {formatFacet(kind, option, t)}
+              {formatMetadata(option)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -402,11 +370,6 @@ function FontList({
           if (!family) return null
           const selected = normalizeFontName(family.name) === normalizeFontName(value)
           const starred = favourites?.includes(family.name) ?? false
-          const source = t(
-            family.sources.includes('bundled')
-              ? 'fontPicker.sources.bundled'
-              : 'fontPicker.sources.system',
-          )
           return (
             <div
               key={virtualRow.key}
@@ -416,7 +379,7 @@ function FontList({
               <button
                 type='button'
                 role='option'
-                aria-label={t('fontPicker.fontLabel', { family: family.name, source })}
+                aria-label={family.name}
                 aria-selected={selected}
                 className={cn(
                   'flex h-9.5 w-full items-center px-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
@@ -427,10 +390,9 @@ function FontList({
               >
                 <div className='flex min-w-0 flex-1 flex-col justify-center gap-px'>
                   <FontPreviewLabel family={family} className='h-4.5 w-full min-w-0' />
-                  <div className='flex min-w-0 items-center justify-between gap-2 text-[8px] leading-none text-muted-foreground'>
-                    <span className='min-w-0 truncate'>{family.name}</span>
-                    <span className='shrink-0'>{source}</span>
-                  </div>
+                  <span className='min-w-0 truncate text-[8px] leading-tight text-muted-foreground'>
+                    {family.name}
+                  </span>
                 </div>
               </button>
               {onToggleFavourite && (
@@ -497,22 +459,10 @@ function FontPreviewLabel({ family, className }: { family: FontFamily; className
 
 function fontFacets(families: FontFamily[]) {
   return {
-    sources: unique(families.flatMap((family) => family.sources)),
-    scripts: unique(
-      families.flatMap((family) => [
-        ...(family.metadata.primary_script ? [family.metadata.primary_script] : []),
-        ...family.metadata.scripts,
-      ]),
-    ),
     categories: unique(
       families.flatMap((family) => (family.metadata.category ? [family.metadata.category] : [])),
     ),
-    uses: unique(
-      families.flatMap((family) => [
-        ...family.metadata.classifications,
-        ...family.metadata.use_cases,
-      ]),
-    ),
+    purposes: unique(families.flatMap((family) => family.metadata.purposes)),
   }
 }
 
@@ -530,16 +480,6 @@ function formatMetadata(value: string): string {
     .replaceAll('_', ' ')
     .replaceAll('-', ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
-}
-
-function formatFacet(kind: 'source' | 'script' | 'metadata', value: string, t: TFunction): string {
-  if (kind === 'script') {
-    return t(`fontPicker.scripts.${value.toLowerCase()}`, { defaultValue: formatMetadata(value) })
-  }
-  if (kind === 'source') {
-    return t(`fontPicker.sources.${value}`, { defaultValue: formatMetadata(value) })
-  }
-  return formatMetadata(value)
 }
 
 function normalizeFontName(value: string): string {

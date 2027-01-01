@@ -13,13 +13,10 @@ function family(name: string, postscript: string): FontFamily {
     name,
     metadata: {
       primary_script: 'latn',
-      scripts: ['latn'],
       languages: ['en'],
       category: null,
-      classifications: [],
-      use_cases: [],
+      purposes: [],
     },
-    sources: ['system'],
     faces: [{ postscript_name: postscript, weight: 400, weight_range: null, style: 'normal' }],
   }
 }
@@ -57,14 +54,14 @@ describe('font picker favourites', () => {
     await settle()
 
     const options = screen.getAllByRole('option')
-    expect(options[0]).toHaveAttribute('aria-label', 'Gamma Mono, System')
+    expect(options[0]).toHaveAttribute('aria-label', 'Gamma Mono')
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Search fonts' }), {
       target: { value: 'a' },
     })
     await settle()
     const matches = screen.getAllByRole('option')
-    expect(matches[0]).toHaveAttribute('aria-label', 'Gamma Mono, System')
+    expect(matches[0]).toHaveAttribute('aria-label', 'Gamma Mono')
   })
 
   it('toggles a favourite from the star without selecting the font', async () => {

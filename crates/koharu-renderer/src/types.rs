@@ -4,13 +4,6 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
-pub enum FontSource {
-    System,
-    Bundled,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(rename_all = "snake_case")]
 pub enum FontStyle {
     Normal,
     Italic,
@@ -32,7 +25,6 @@ impl From<koharu_scene::FontStyle> for FontStyle {
 pub struct FontFamily {
     pub name: String,
     pub metadata: FontMetadata,
-    pub sources: Vec<FontSource>,
     pub faces: Vec<FontFace>,
 }
 
@@ -40,11 +32,11 @@ pub struct FontFamily {
 #[serde(rename_all = "camelCase")]
 pub struct FontMetadata {
     pub primary_script: Option<String>,
-    pub scripts: Vec<String>,
     pub languages: Vec<String>,
+    /// The picker's "Style" filter.
     pub category: Option<String>,
-    pub classifications: Vec<String>,
-    pub use_cases: Vec<String>,
+    /// The picker's "Purpose" filter.
+    pub purposes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]

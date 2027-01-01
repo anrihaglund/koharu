@@ -25,9 +25,7 @@ use tokio::sync::{Mutex as AsyncMutex, OnceCell};
 
 use crate::{
     script::fontique_scripts,
-    types::{
-        FontFace, FontFamily, FontMetadata, FontRange, FontSource, FontStyle as PublicFontStyle,
-    },
+    types::{FontFace, FontFamily, FontMetadata, FontRange, FontStyle as PublicFontStyle},
 };
 
 const FONT_REPOSITORY: &str = "mayocream/fonts";
@@ -35,6 +33,10 @@ const FONT_REPOSITORY: &str = "mayocream/fonts";
 const FONT_REVISION: &str = "304901a868bebd5f31f95664a462e5839873d939";
 const FONT_INDEX: &str = "index.json";
 const FONT_INDEX_SCHEMA: u32 = 3;
+/// Style and purpose for installed families the catalog does not describe. It only
+/// annotates families that discovery found, so an entry for a font that is not
+/// installed adds nothing.
+const FONT_LABELS: &str = include_str!("font_labels.json");
 const DEFAULT_FONT_CACHE_BYTES: usize = 64 * 1024 * 1024;
 const SHAPE_PLAN_CACHE_CAPACITY: usize = 8;
 const SYMBOL_FALLBACK_FAMILIES: &[&str] = &[
@@ -632,7 +634,6 @@ impl Fonts {
             let family = families.entry(key).or_insert_with(|| FontFamily {
                 name: face.family_name.clone(),
                 metadata: FontMetadata::default(),
-                sources: vec![FontSource::System],
                 faces: Vec::new(),
             });
             family.faces.push(FontFace {
@@ -649,9 +650,6 @@ impl Fonts {
             if family.metadata.primary_script.is_none() {
                 family.metadata.clone_from(&bundled.metadata);
             }
-            if !family.sources.contains(&FontSource::Bundled) {
-                family.sources.push(FontSource::Bundled);
-            }
             let mut known = family
                 .faces
                 .iter()
@@ -666,6 +664,8 @@ impl Fonts {
             );
         }
 
+        label_families(&mut families)?;
+
         let mut families = families.into_values().collect::<Vec<_>>();
         for family in &mut families {
             family.faces.sort_by(|left, right| {
@@ -674,7 +674,6 @@ impl Fonts {
                     .then_with(|| left.weight.cmp(&right.weight))
                     .then_with(|| left.post_script_name.cmp(&right.post_script_name))
             });
-            family.sources.sort_unstable();
         }
         Ok(families)
     }
@@ -956,15 +955,9 @@ impl FontCatalog {
                 family_name: family.family_name,
                 metadata: FontMetadata {
                     primary_script: family.primary_script,
-                    scripts: family.scripts,
                     languages: family.languages,
                     category: family.category,
-                    classifications: family.classifications,
-                    use_cases: family
-                        .use_cases
-                        .into_iter()
-                        .map(|value| value.name)
-                        .collect(),
+                    purposes: purposes(family.classifications, family.use_cases),
                 },
                 faces,
             });
@@ -1012,7 +1005,6 @@ impl BundledFamily {
         FontFamily {
             name: self.family_name.clone(),
             metadata: self.metadata.clone(),
-            sources: vec![FontSource::Bundled],
             faces: self.faces.iter().map(|face| face.info()).collect(),
         }
     }
@@ -1106,6 +1098,36 @@ struct CachedFont {
     last_used: u64,
 }
 
+/// The catalog splits purposes into classifications and use cases.
+fn purposes(classifications: Vec<String>, use_cases: Vec<CatalogUseCase>) -> Vec<String> {
+    classifications
+        .into_iter()
+        .filter(|value| value != "unclassified")
+        .chain(use_cases.into_iter().map(|value| value.name))
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct FontLabel {
+    style: String,
+    purposes: Vec<String>,
+    families: Vec<String>,
+}
+
+fn label_families(families: &mut BTreeMap<String, FontFamily>) -> Result<()> {
+    let labels: Vec<FontLabel> =
+        serde_json::from_str(FONT_LABELS).context("invalid font labels")?;
+    for label in labels {
+        for name in &label.families {
+            if let Some(family) = families.get_mut(&normalize(name)) {
+                family.metadata.category = Some(label.style.clone());
+                family.metadata.purposes.clone_from(&label.purposes);
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 struct CatalogIndex {
     schema_version: u32,
@@ -1116,8 +1138,6 @@ struct CatalogIndex {
 struct CatalogFamily {
     family_name: String,
     primary_script: Option<String>,
-    #[serde(default)]
-    scripts: Vec<String>,
     #[serde(default)]
     languages: Vec<String>,
     category: Option<String>,
@@ -1224,6 +1244,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn labels_are_unique_and_annotate_only_installed_families() {
+        let labels: Vec<FontLabel> =
+            serde_json::from_str(FONT_LABELS).expect("the labels must deserialize");
+        let mut names = HashSet::new();
+        for name in labels.iter().flat_map(|label| &label.families) {
+            assert!(names.insert(normalize(name)), "{name:?} is labelled twice");
+        }
+
+        let mut families = BTreeMap::from([(
+            normalize("Arial"),
+            FontFamily {
+                name: "Arial".to_owned(),
+                metadata: FontMetadata::default(),
+                faces: Vec::new(),
+            },
+        )]);
+        label_families(&mut families).expect("the labels must apply");
+        assert_eq!(families.len(), 1);
+        let metadata = &families[&normalize("Arial")].metadata;
+        assert_eq!(metadata.category.as_deref(), Some("SANS_SERIF"));
+        assert!(!metadata.purposes.is_empty());
+    }
+
+    #[test]
     fn catalog_preserves_filter_metadata_preview_and_weight_range() {
         let index = serde_json::from_str::<CatalogIndex>(
             r#"{
@@ -1259,10 +1303,11 @@ mod tests {
         let family = &catalog.families[0];
         assert_eq!(family.family_name, "Example Sans");
         assert_eq!(family.metadata.primary_script.as_deref(), Some("latn"));
-        assert_eq!(family.metadata.scripts, ["latn"]);
         assert_eq!(family.metadata.category.as_deref(), Some("SANS_SERIF"));
-        assert_eq!(family.metadata.classifications, ["sans-serif", "comic"]);
-        assert_eq!(family.metadata.use_cases, ["comic-dialogue"]);
+        assert_eq!(
+            family.metadata.purposes,
+            ["sans-serif", "comic", "comic-dialogue"]
+        );
         let face = &family.faces[0];
         assert_eq!(face.preview_file, "previews/ExampleSans.ttf.webp");
         assert_eq!(

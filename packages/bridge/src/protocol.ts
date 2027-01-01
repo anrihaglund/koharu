@@ -214,17 +214,14 @@ export type FontFace = {
 export type FontFamily = {
 	name: string,
 	metadata: FontMetadata,
-	sources: FontSource[],
 	faces: FontFace[],
 };
 
 export type FontMetadata = {
 	primary_script: string | null,
-	scripts: string[],
 	languages: string[],
 	category: string | null,
-	classifications: string[],
-	use_cases: string[],
+	purposes: string[],
 };
 
 export type FontPreviewBytes = number[];
@@ -233,8 +230,6 @@ export type FontRange = {
 	minimum: number,
 	maximum: number,
 };
-
-export type FontSource = "system" | "bundled";
 
 export type FontStyle = "normal" | "italic" | "oblique";
 

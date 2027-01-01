@@ -1,6 +1,5 @@
 use koharu_renderer::{
-    FontFamily as RenderFontFamily, FontRange as RenderFontRange, FontSource as RenderFontSource,
-    FontStyle as RenderFontStyle,
+    FontFamily as RenderFontFamily, FontRange as RenderFontRange, FontStyle as RenderFontStyle,
 };
 use koharu_scene::FontStyle;
 use serde::Serialize;
@@ -14,18 +13,15 @@ use koharu_desktop::Desktop;
 pub struct FontFamily {
     pub name: String,
     pub metadata: FontMetadata,
-    pub sources: Vec<FontSource>,
     pub faces: Vec<FontFace>,
 }
 
 #[derive(Clone, Debug, Serialize, Type)]
 pub struct FontMetadata {
     pub primary_script: Option<String>,
-    pub scripts: Vec<String>,
     pub languages: Vec<String>,
     pub category: Option<String>,
-    pub classifications: Vec<String>,
-    pub use_cases: Vec<String>,
+    pub purposes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Type)]
@@ -40,13 +36,6 @@ pub struct FontFace {
 pub struct FontRange {
     pub minimum: u16,
     pub maximum: u16,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Type)]
-#[serde(rename_all = "snake_case")]
-pub enum FontSource {
-    System,
-    Bundled,
 }
 
 #[derive(Type)]
@@ -79,20 +68,10 @@ impl From<RenderFontFamily> for FontFamily {
             name: family.name,
             metadata: FontMetadata {
                 primary_script: family.metadata.primary_script,
-                scripts: family.metadata.scripts,
                 languages: family.metadata.languages,
                 category: family.metadata.category,
-                classifications: family.metadata.classifications,
-                use_cases: family.metadata.use_cases,
+                purposes: family.metadata.purposes,
             },
-            sources: family
-                .sources
-                .into_iter()
-                .map(|source| match source {
-                    RenderFontSource::System => FontSource::System,
-                    RenderFontSource::Bundled => FontSource::Bundled,
-                })
-                .collect(),
             faces: family
                 .faces
                 .into_iter()
