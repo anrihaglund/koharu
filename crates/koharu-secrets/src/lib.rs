@@ -157,16 +157,19 @@ mod tests {
     async fn a_call_whose_caller_stopped_waiting_still_finishes_before_the_next() {
         let done = Arc::new(AtomicUsize::new(0));
         let flag = done.clone();
-        let stopped = tokio::time::timeout(
-            Duration::from_millis(10),
-            blocking(move || {
+        let (started, has_started) = tokio::sync::oneshot::channel();
+        // The caller stops waiting only once its call has started: the tests
+        // share `TURN`, so a timeout can end while the call still awaits its turn.
+        tokio::select! {
+            biased;
+            result = has_started => result.unwrap(),
+            _ = blocking(move || {
+                started.send(()).unwrap();
                 std::thread::sleep(Duration::from_millis(80));
                 flag.store(1, Ordering::SeqCst);
                 Ok(())
-            }),
-        )
-        .await;
-        assert!(stopped.is_err());
+            }) => unreachable!("the call reports its start before it ends"),
+        }
         let seen = blocking({
             let done = done.clone();
             move || Ok(done.load(Ordering::SeqCst))
