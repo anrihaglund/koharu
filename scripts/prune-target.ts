@@ -58,6 +58,12 @@ async function record(command: string[]) {
   // A message's error chain follows on lines of its own, without the level and target.
   let inLog = false
   const handle = (segment: string) => {
+    // A piped Cargo clears its progress line with 60 spaces, short of the width set above.
+    // Clear the whole line instead, before the log filter can take the blank for its own.
+    if (/^ +\r$/.test(segment)) {
+      process.stderr.write('\x1b[K')
+      return
+    }
     const text = segment.replace(/\x1b\[[0-9;]*[mK]/g, '')
     if (!/\b(DEBUG|TRACE|INFO)\b.*cargo::(core::)?compiler::fingerprint/.test(text)) {
       // Cargo's own indented lines start with a verb that ends in column 12.
