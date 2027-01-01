@@ -39,6 +39,7 @@ Record only durable, repository-specific constraints and decision rules: no file
 - Optimize for fast iteration: run the smallest relevant check or focused test once, in the debug profile. Do not run full suites, rerun unchanged tests or builds, use other profiles, or run end-to-end tests unless the user explicitly asks.
 - A `test.bat` step that compiles runs through `:cargo`, so that pruning `target` keeps what it used, and never reaches Cargo through `bun run --filter`, which hides Cargo's log from the recorder.
 - In-app verification and pipeline runs use the user's "debug" project, never their private projects.
+- Build the debug app with `cargo build --workspace --tests --bin koharu`, the selection `test.bat` compiles, so `test.bat prune` keeps its dependencies. Plain `cargo build --bin koharu` and `cargo tauri dev` resolve other features and compile many crates a second time.
 
 ## Release
 

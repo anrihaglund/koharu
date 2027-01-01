@@ -129,7 +129,7 @@ Default to the smallest relevant check (AGENTS.md).
 ```bash
 bun run test && bun x tsc --noEmit && bun run lint   # in packages/koharu
 cargo test --workspace --tests                       # as CI; expect only the LNK4098 warning
-cargo build --bin koharu
+cargo build --workspace --tests --bin koharu         # debug app for in-app testing
 cargo tauri build --bundles nsis                     # installer
 ```
 

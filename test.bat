@@ -80,6 +80,8 @@ rem --keep-going reports errors from every crate instead of stopping at the firs
 call :cargo clippy cargo clippy --workspace --locked --keep-going -- -D warnings
 rem --tests also runs the integration tests that CI runs (the run CLI, the
 rem rasterizer and the renderer), which --lib skips.
+rem The debug app is built with this same selection (HANDOFF.md, Verification),
+rem so "prune" keeps what in-app testing needs.
 call :cargo test cargo test --workspace --tests --locked
 
 rem koharu-canvas compiles only for wasm32 (src\web.rs).
