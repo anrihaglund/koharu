@@ -5,6 +5,7 @@ import { CircleAlert, Download, LoaderCircle, Square, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { modelNames } from '@/components/preferences/models'
 import { call } from '@/lib/backend'
 import { usePages } from '@/lib/queries'
 import { useKoharuStore } from '@/lib/store'
@@ -185,7 +186,7 @@ function JobItem({ job }: { job: Job }) {
         ) : null}
         {job.model ? (
           <p className='col-start-2 col-end-4 truncate text-[10px] text-muted-foreground'>
-            {job.model}
+            {(modelNames as Record<string, string>)[job.model] ?? job.model}
           </p>
         ) : null}
         <div className='col-start-2 col-end-4'>

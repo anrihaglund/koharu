@@ -2134,7 +2134,7 @@ describe('greenfield editor', () => {
     expect(screen.getByText('25%')).toBeInTheDocument()
     // Separate elements, so a long label truncates without taking the model.
     expect(screen.getByText('Page 1: cover.png')).toBeInTheDocument()
-    expect(screen.getByText('manga-ocr-charspot')).toBeInTheDocument()
+    expect(screen.getByText('manga-ocr-charspot-v2-base')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(stop).toHaveBeenCalledWith('job'))
   })

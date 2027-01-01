@@ -17,9 +17,9 @@ export const modelOptions = {
 } satisfies Record<ModelStage, ModelName[]>
 
 export const modelNames: Record<ModelName, string> = {
-  'koharu-layout-3': 'Koharu Layout 3',
-  'manga-ocr-charspot': 'Manga OCR CharSpot',
-  lama: 'LaMa',
+  'koharu-layout-3': 'koharu-layout-3-rc',
+  'manga-ocr-charspot': 'manga-ocr-charspot-v2-base',
+  lama: 'lama-halo',
 }
 
 export function defaultModel(model: ModelName): PipelineModel {
