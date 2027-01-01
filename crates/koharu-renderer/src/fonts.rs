@@ -33,7 +33,7 @@ const FONT_REPOSITORY: &str = "mayocream/fonts";
 const FONT_REVISION: &str = "304901a868bebd5f31f95664a462e5839873d939";
 const FONT_INDEX: &str = "index.json";
 const FONT_INDEX_SCHEMA: u32 = 3;
-/// Style and purpose for installed families the catalog does not describe. It only
+/// Purposes for installed families the catalog does not describe. It only
 /// annotates families that discovery found, so an entry for a font that is not
 /// installed adds nothing.
 const FONT_LABELS: &str = include_str!("font_labels.json");
@@ -956,7 +956,6 @@ impl FontCatalog {
                 metadata: FontMetadata {
                     primary_script: family.primary_script,
                     languages: family.languages,
-                    category: family.category,
                     purposes: purposes(family.classifications, family.use_cases),
                 },
                 faces,
@@ -1109,7 +1108,6 @@ fn purposes(classifications: Vec<String>, use_cases: Vec<CatalogUseCase>) -> Vec
 
 #[derive(Deserialize)]
 struct FontLabel {
-    style: String,
     purposes: Vec<String>,
     families: Vec<String>,
 }
@@ -1120,7 +1118,6 @@ fn label_families(families: &mut BTreeMap<String, FontFamily>) -> Result<()> {
     for label in labels {
         for name in &label.families {
             if let Some(family) = families.get_mut(&normalize(name)) {
-                family.metadata.category = Some(label.style.clone());
                 family.metadata.purposes.clone_from(&label.purposes);
             }
         }
@@ -1140,7 +1137,6 @@ struct CatalogFamily {
     primary_script: Option<String>,
     #[serde(default)]
     languages: Vec<String>,
-    category: Option<String>,
     #[serde(default)]
     classifications: Vec<String>,
     #[serde(default)]
@@ -1263,8 +1259,7 @@ mod tests {
         label_families(&mut families).expect("the labels must apply");
         assert_eq!(families.len(), 1);
         let metadata = &families[&normalize("Arial")].metadata;
-        assert_eq!(metadata.category.as_deref(), Some("SANS_SERIF"));
-        assert!(!metadata.purposes.is_empty());
+        assert!(metadata.purposes.iter().any(|value| value == "sans-serif"));
     }
 
     #[test]
@@ -1303,7 +1298,6 @@ mod tests {
         let family = &catalog.families[0];
         assert_eq!(family.family_name, "Example Sans");
         assert_eq!(family.metadata.primary_script.as_deref(), Some("latn"));
-        assert_eq!(family.metadata.category.as_deref(), Some("SANS_SERIF"));
         assert_eq!(
             family.metadata.purposes,
             ["sans-serif", "comic", "comic-dialogue"]

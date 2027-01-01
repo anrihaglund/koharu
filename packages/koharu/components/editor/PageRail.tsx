@@ -520,7 +520,7 @@ function PageItem({
             type='button'
             aria-label={t('navigator.moveUp', { page: page.label })}
             disabled={reordering || !canMoveUp}
-            className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
+            className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground disabled:pointer-events-none disabled:opacity-30'
             onClick={() => onMove(-1)}
           >
             <ArrowUp className='size-3' />
@@ -529,7 +529,7 @@ function PageItem({
             type='button'
             aria-label={t('navigator.moveDown', { page: page.label })}
             disabled={reordering || !canMoveDown}
-            className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-30'
+            className='grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground disabled:pointer-events-none disabled:opacity-30'
             onClick={() => onMove(1)}
           >
             <ArrowDown className='size-3' />

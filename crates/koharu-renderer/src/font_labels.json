@@ -1,6 +1,5 @@
 [
   {
-    "style": "HANDWRITING",
     "purposes": ["comic", "dialogue", "comic-dialogue", "word-balloons", "informal-lettering"],
     "families": [
       "A.C.M.E. Secret Agent",
@@ -78,7 +77,6 @@
     ]
   },
   {
-    "style": "DISPLAY",
     "purposes": ["comic", "sound-effect", "comic-sfx", "display"],
     "families": [
       "Baloney",
@@ -151,7 +149,6 @@
     ]
   },
   {
-    "style": "DISPLAY",
     "purposes": ["display", "headings", "posters"],
     "families": [
       "Addams",
@@ -206,7 +203,6 @@
     ]
   },
   {
-    "style": "HANDWRITING",
     "purposes": ["handwritten", "informal-lettering"],
     "families": [
       "Allegheny",
@@ -240,7 +236,6 @@
     ]
   },
   {
-    "style": "SANS_SERIF",
     "purposes": ["sans-serif", "body-text", "editorial"],
     "families": [
       "Arial",
@@ -264,7 +259,6 @@
     ]
   },
   {
-    "style": "SANS_SERIF",
     "purposes": ["sans-serif", "display", "headings", "posters"],
     "families": [
       "Bebas Neue",
@@ -273,7 +267,6 @@
     ]
   },
   {
-    "style": "SANS_SERIF",
     "purposes": ["sans-serif", "interface", "body-text"],
     "families": [
       "Bahnschrift",
@@ -295,7 +288,6 @@
     ]
   },
   {
-    "style": "SERIF",
     "purposes": ["serif", "body-text", "editorial"],
     "families": [
       "Cambria",
@@ -319,7 +311,6 @@
     ]
   },
   {
-    "style": "SERIF",
     "purposes": ["serif", "display", "headings", "posters"],
     "families": [
       "Graduate",
@@ -329,7 +320,6 @@
     ]
   },
   {
-    "style": "MONOSPACE",
     "purposes": ["monospace", "code", "tabular-data"],
     "families": [
       "Consolas",
@@ -350,7 +340,6 @@
     ]
   },
   {
-    "style": "SANS_SERIF",
     "purposes": ["sans-serif", "cjk", "cjk-body", "body-text"],
     "families": [
       "BIZ UDGothic",
@@ -392,7 +381,6 @@
     ]
   },
   {
-    "style": "SANS_SERIF",
     "purposes": ["sans-serif", "cjk", "cjk-body", "interface"],
     "families": [
       "Meiryo UI",
@@ -403,7 +391,6 @@
     ]
   },
   {
-    "style": "SERIF",
     "purposes": ["serif", "cjk", "cjk-body", "body-text", "editorial"],
     "families": [
       "BIZ UDMincho",
@@ -431,7 +418,6 @@
     ]
   },
   {
-    "style": "DISPLAY",
     "purposes": ["symbols"],
     "families": [
       "Marlett",

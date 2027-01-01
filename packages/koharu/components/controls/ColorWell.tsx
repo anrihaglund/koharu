@@ -135,7 +135,7 @@ export function ColorWell(props: ColorWellProps) {
             prefixed
             color={draft}
             aria-label={t('colorPicker.hexCode')}
-            className='h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 font-mono text-[11px] uppercase outline-none focus:border-ring'
+            className='h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 font-mono text-[11px] uppercase outline-none'
             onChange={set}
           />
           {image && (

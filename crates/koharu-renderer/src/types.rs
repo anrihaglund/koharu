@@ -33,8 +33,6 @@ pub struct FontFamily {
 pub struct FontMetadata {
     pub primary_script: Option<String>,
     pub languages: Vec<String>,
-    /// The picker's "Style" filter.
-    pub category: Option<String>,
     /// The picker's "Purpose" filter.
     pub purposes: Vec<String>,
 }

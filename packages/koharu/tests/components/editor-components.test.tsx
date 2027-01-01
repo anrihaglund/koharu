@@ -839,7 +839,6 @@ describe('greenfield editor', () => {
         metadata: {
           primary_script: 'latn',
           languages: ['en'],
-          category: 'SANS_SERIF',
           purposes: ['sans-serif', 'body-text'],
         },
         faces: [
@@ -2014,7 +2013,6 @@ describe('greenfield editor', () => {
         metadata: {
           primary_script: 'latn',
           languages: ['en'],
-          category: 'SANS_SERIF',
           purposes: ['sans-serif', 'body-text'],
         },
         faces: [
@@ -2031,7 +2029,6 @@ describe('greenfield editor', () => {
         metadata: {
           primary_script: 'latn',
           languages: ['en'],
-          category: 'SANS_SERIF',
           purposes: ['sans-serif', 'body-text'],
         },
         faces: [

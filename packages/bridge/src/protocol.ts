@@ -220,7 +220,6 @@ export type FontFamily = {
 export type FontMetadata = {
 	primary_script: string | null,
 	languages: string[],
-	category: string | null,
 	purposes: string[],
 };
 

@@ -12,13 +12,8 @@ import { Button } from '@koharu/ui/components/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@koharu/ui/components/dropdown-menu'
 import { Empty, EmptyTitle } from '@koharu/ui/components/empty'
@@ -36,13 +31,6 @@ import { cn } from '@koharu/ui/lib/utils'
 const rowHeight = 38
 const listHeight = rowHeight * 7
 const allFonts = '__all_fonts__'
-
-type Filters = {
-  category: string
-  purpose: string
-}
-
-const emptyFilters: Filters = { category: '', purpose: '' }
 
 export function FontPicker({
   value,
@@ -68,7 +56,7 @@ export function FontPicker({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<Filters>(emptyFilters)
+  const [purpose, setPurpose] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const favouriteSet = useMemo(() => new Set(favourites ?? []), [favourites])
   const orderedFamilies = useMemo(
@@ -84,7 +72,10 @@ export function FontPicker({
       ),
     [families, favouriteSet],
   )
-  const facets = useMemo(() => fontFacets(orderedFamilies), [orderedFamilies])
+  const purposes = useMemo(
+    () => unique(orderedFamilies.flatMap((family) => family.metadata.purposes)),
+    [orderedFamilies],
+  )
   const results = useMemo(() => {
     const normalized = normalizeFontName(query)
     return orderedFamilies.filter((family) => {
@@ -93,17 +84,16 @@ export function FontPicker({
         [family.name, ...family.faces.map((face) => face.postscript_name)].some((name) =>
           normalizeFontName(name).includes(normalized),
         )
-      const matchesCategory = !filters.category || family.metadata.category === filters.category
-      const matchesPurpose = !filters.purpose || family.metadata.purposes.includes(filters.purpose)
-      return matchesQuery && matchesCategory && matchesPurpose
+      const matchesPurpose = !purpose || family.metadata.purposes.includes(purpose)
+      return matchesQuery && matchesPurpose
     })
-  }, [filters, orderedFamilies, query])
+  }, [orderedFamilies, purpose, query])
   const selectedFamily = useMemo(
     () =>
       orderedFamilies.find((family) => normalizeFontName(family.name) === normalizeFontName(value)),
     [orderedFamilies, value],
   )
-  const activeFilterCount = Object.values(filters).filter(Boolean).length
+  const activeFilterCount = purpose ? 1 : 0
 
   return (
     <Popover
@@ -157,30 +147,29 @@ export function FontPicker({
               className='h-6 px-0 text-[11px]'
               onChange={(event) => setQuery(event.currentTarget.value)}
             />
-            <InputGroupAddon align='inline-end' className='gap-0.5 pr-0.5'>
+            <InputGroupAddon align='inline-end' className='gap-0.5 pr-0.5 has-[>button]:mr-0'>
               {query && (
-                <InputGroupButton aria-label={t('common.clearSearch')} onClick={() => setQuery('')}>
+                <InputGroupButton
+                  aria-label={t('common.clearSearch')}
+                  className='h-5 px-1'
+                  onClick={() => setQuery('')}
+                >
                   <X />
                 </InputGroupButton>
               )}
-              <FontFilterMenu
-                filters={filters}
-                facets={facets}
-                onChange={setFilters}
-                onClear={() => setFilters(emptyFilters)}
-              />
+              <FontFilterMenu purpose={purpose} purposes={purposes} onChange={setPurpose} />
             </InputGroupAddon>
           </InputGroup>
         </div>
         <FontResultSummary
           count={results.length}
           activeFilterCount={activeFilterCount}
-          onClear={() => setFilters(emptyFilters)}
+          onClear={() => setPurpose('')}
         />
         <Separator />
         {open && (
           <FontList
-            key={`${query}:${filters.category}:${filters.purpose}`}
+            key={`${query}:${purpose}`}
             families={results}
             value={value}
             favourites={favourites}
@@ -197,18 +186,15 @@ export function FontPicker({
 }
 
 function FontFilterMenu({
-  filters,
-  facets,
+  purpose,
+  purposes,
   onChange,
-  onClear,
 }: {
-  filters: Filters
-  facets: ReturnType<typeof fontFacets>
-  onChange: (filters: Filters) => void
-  onClear: () => void
+  purpose: string
+  purposes: string[]
+  onChange: (purpose: string) => void
 }) {
   const { t } = useTranslation()
-  const activeFilterCount = Object.values(filters).filter(Boolean).length
 
   return (
     <DropdownMenu>
@@ -216,79 +202,35 @@ function FontFilterMenu({
         render={
           <InputGroupButton
             aria-label={
-              activeFilterCount > 0
-                ? t('fontPicker.filterActiveLabel', { count: activeFilterCount })
-                : t('fontPicker.filter')
+              purpose ? t('fontPicker.filterActiveLabel', { count: 1 }) : t('fontPicker.filter')
             }
-            className={cn(activeFilterCount > 0 && 'bg-accent text-foreground')}
+            className={cn('h-5 px-1', purpose && 'bg-accent text-foreground')}
           />
         }
       >
         <ListFilter />
-        {activeFilterCount > 0 && (
-          <Badge className='h-3.5 min-w-3.5 px-1 text-[8px]'>{activeFilterCount}</Badge>
-        )}
+        {purpose && <Badge className='h-3.5 min-w-3.5 px-1 text-[8px]'>1</Badge>}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align='end' sideOffset={6} className='w-40'>
-        <FilterSubmenu
-          label={t('fontPicker.style')}
-          allLabel={t('fontPicker.allStyles')}
-          value={filters.category}
-          options={facets.categories}
-          onChange={(category) => onChange({ ...filters, category })}
-        />
-        <FilterSubmenu
-          label={t('fontPicker.purpose')}
-          allLabel={t('fontPicker.allPurposes')}
-          value={filters.purpose}
-          options={facets.purposes}
-          onChange={(purpose) => onChange({ ...filters, purpose })}
-        />
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={activeFilterCount === 0}
-          className='text-[11px]'
-          onClick={onClear}
-        >
-          {t('fontPicker.clearFilters')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function FilterSubmenu({
-  label,
-  allLabel,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  allLabel: string
-  value: string
-  options: string[]
-  onChange: (value: string) => void
-}) {
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger className='text-[11px]'>{label}</DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className='max-h-[min(20rem,var(--available-height))] w-44'>
+      <DropdownMenuContent
+        align='end'
+        sideOffset={6}
+        className='max-h-[min(20rem,var(--available-height))] w-44'
+      >
         <DropdownMenuRadioGroup
-          value={value || allFonts}
+          value={purpose || allFonts}
           onValueChange={(next) => onChange(next === allFonts ? '' : next)}
         >
           <DropdownMenuRadioItem className='text-[11px]' value={allFonts}>
-            {allLabel}
+            {t('fontPicker.allPurposes')}
           </DropdownMenuRadioItem>
-          {options.map((option) => (
+          {purposes.map((option) => (
             <DropdownMenuRadioItem className='text-[11px]' key={option} value={option}>
               {formatMetadata(option)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -403,7 +345,7 @@ function FontList({
                     { family: family.name },
                   )}
                   className={cn(
-                    'absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-sm bg-background/80 text-muted-foreground shadow-sm ring-1 ring-border/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25',
+                    'absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-sm bg-background/80 text-muted-foreground shadow-sm ring-1 ring-border/40 hover:text-foreground',
                     starred
                       ? 'opacity-100'
                       : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
@@ -455,15 +397,6 @@ function FontPreviewLabel({ family, className }: { family: FontFamily; className
   ) : (
     <span className={cn('truncate font-sans', className)}>{family.name}</span>
   )
-}
-
-function fontFacets(families: FontFamily[]) {
-  return {
-    categories: unique(
-      families.flatMap((family) => (family.metadata.category ? [family.metadata.category] : [])),
-    ),
-    purposes: unique(families.flatMap((family) => family.metadata.purposes)),
-  }
 }
 
 function unique(values: string[]): string[] {

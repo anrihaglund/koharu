@@ -118,7 +118,7 @@ export function TranslationSection({
           <PopoverTrigger
             type='button'
             aria-label={t('settings.translation.translationModel')}
-            className='flex min-h-9 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 py-1 text-[11px] transition-colors outline-none hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+            className='flex min-h-9 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 py-1 text-[11px] transition-colors outline-none hover:bg-foreground/[0.03]'
           >
             <span className='min-w-0 flex-1 text-left wrap-anywhere'>
               {current?.name ?? t('modelPicker.choose')}

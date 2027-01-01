@@ -57,7 +57,6 @@ const defaultFont: FontFamily = {
   metadata: {
     primary_script: 'latn',
     languages: ['en'],
-    category: 'HANDWRITING',
     purposes: ['comic', 'dialogue', 'comic-dialogue', 'word-balloons'],
   },
   faces: [
@@ -516,7 +515,7 @@ function TypeInspector() {
 // the border takes the ring colour while a button inside has keyboard focus and
 // fades back to the input colour otherwise.
 const segmentedGroup =
-  'overflow-hidden rounded-md border border-input bg-background transition-all has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50 dark:bg-input/30'
+  'overflow-hidden rounded-md border border-input bg-background transition-all dark:bg-input/30'
 
 function findFontFamily(families: FontFamily[], name: string): FontFamily | undefined {
   return families.find((family) => normalizeFontName(family.name) === normalizeFontName(name))
@@ -722,7 +721,7 @@ function LayerRow({
             aria-label={t('layers.edit', { name })}
             aria-expanded={expandable ? expanded : undefined}
             disabled={locked}
-            className='flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/25'
+            className='flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-foreground/[0.05]'
             onClick={onSelect}
           >
             <Icon className='size-3.5 shrink-0 text-muted-foreground' />

@@ -43,9 +43,7 @@
     "activeFilterCount_one": "{{count}} active filter",
     "activeFilterCount_other": "{{count}} active filters",
     "allPurposes": "All purposes",
-    "allStyles": "All styles",
     "choose": "Choose a font",
-    "clearFilters": "Clear filters",
     "filter": "Filter fonts",
     "filterActiveLabel": "Filter fonts, {{count}} active",
     "fontCount": "{{count}} fonts",
@@ -54,9 +52,7 @@
     "fonts": "Fonts",
     "noResults": "No fonts match this search",
     "removeFavourite": "Remove {{family}} from favourites",
-    "purpose": "Purpose",
-    "search": "Search fonts",
-    "style": "Style"
+    "search": "Search fonts"
   },
   "inference": {
     "currentPage": "Current page",

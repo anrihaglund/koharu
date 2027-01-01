@@ -14,7 +14,6 @@ function family(name: string, postscript: string): FontFamily {
     metadata: {
       primary_script: 'latn',
       languages: ['en'],
-      category: null,
       purposes: [],
     },
     faces: [{ postscript_name: postscript, weight: 400, weight_range: null, style: 'normal' }],

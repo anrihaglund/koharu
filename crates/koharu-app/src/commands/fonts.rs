@@ -20,7 +20,6 @@ pub struct FontFamily {
 pub struct FontMetadata {
     pub primary_script: Option<String>,
     pub languages: Vec<String>,
-    pub category: Option<String>,
     pub purposes: Vec<String>,
 }
 
@@ -69,7 +68,6 @@ impl From<RenderFontFamily> for FontFamily {
             metadata: FontMetadata {
                 primary_script: family.metadata.primary_script,
                 languages: family.metadata.languages,
-                category: family.metadata.category,
                 purposes: family.metadata.purposes,
             },
             faces: family

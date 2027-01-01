@@ -64,7 +64,11 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+  /* Focus is never marked with a ring or an outline. */
+  :focus-visible {
+    outline: none;
   }
   body {
     @apply bg-background text-foreground;

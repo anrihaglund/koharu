@@ -197,7 +197,7 @@ function RuntimeSelector({
         type='button'
         aria-label={t('inference.selector')}
         className={cn(
-          'flex h-7 max-w-52 items-center gap-1.5 rounded-lg bg-foreground/[0.05] px-2 text-[10px] text-muted-foreground transition-colors outline-none hover:bg-primary/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25 data-open:bg-primary/10 data-open:text-foreground',
+          'flex h-7 max-w-52 items-center gap-1.5 rounded-lg bg-foreground/[0.05] px-2 text-[10px] text-muted-foreground transition-colors outline-none hover:bg-primary/10 hover:text-foreground data-open:bg-primary/10 data-open:text-foreground',
           running && 'text-foreground',
         )}
       >
