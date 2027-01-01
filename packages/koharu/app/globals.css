@@ -46,6 +46,19 @@
       'cv04' 1;
   }
 
+  /* The window never scrolls. Popups live in the body, and one that follows its
+     anchor past the edge must be cut off there: as `hidden` can still be scrolled
+     by focus or typing, that would slide the whole app out of view. */
+  html {
+    height: 100%;
+  }
+
+  body {
+    position: relative;
+    height: 100%;
+    overflow: clip;
+  }
+
   input,
   textarea {
     @apply select-text;
