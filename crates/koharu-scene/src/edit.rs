@@ -764,7 +764,7 @@ impl Edit {
         &self,
         values: impl IntoIterator<Item = (ComponentKey, ComponentRecord)>,
     ) -> Components {
-        let mut result = values.into_iter().collect::<SmallVec<[_; 8]>>();
+        let mut result = values.into_iter().collect::<SmallVec<_, 8>>();
         result.sort_by(|left, right| left.0.cmp(&right.0));
         result
     }

@@ -31,7 +31,6 @@ enum Plane {
 
 /// Paints the stroke with what lies `offset` away from it on the page.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn paint_clone(
     page: EntityId,
     points: Vec<BrushPoint>,

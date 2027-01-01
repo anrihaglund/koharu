@@ -48,7 +48,6 @@ impl IpcResponse for FontPreviewBytes {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_fonts(
     desktop: State<'_, Desktop>,
 ) -> std::result::Result<Vec<FontFamily>, Error> {
@@ -98,7 +97,6 @@ impl From<RenderFontRange> for FontRange {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_font_preview(
     family_name: String,
     desktop: State<'_, Desktop>,

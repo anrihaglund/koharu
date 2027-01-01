@@ -147,7 +147,6 @@ impl From<koharu_pipeline::ResourceSnapshot> for ModelResources {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn subscribe(
     handle: AppHandle<CefRuntime>,
     on_canvas: Channel<CanvasState>,
@@ -206,7 +205,6 @@ async fn replace_project(handle: &AppHandle<CefRuntime>, opened: Project) -> Res
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_project(
     project: State<'_, CurrentProject>,
 ) -> std::result::Result<Option<ProjectInfo>, Error> {
@@ -214,7 +212,6 @@ pub(crate) async fn get_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_pages(
     project: State<'_, CurrentProject>,
 ) -> std::result::Result<Vec<PageSummary>, Error> {
@@ -229,7 +226,6 @@ pub(crate) async fn get_pages(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_page(
     project: State<'_, CurrentProject>,
 ) -> std::result::Result<Option<Page>, Error> {
@@ -246,7 +242,6 @@ pub(crate) async fn get_page(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn list_projects(
     library: State<'_, ProjectLibrary>,
 ) -> std::result::Result<Vec<ProjectSummary>, Error> {
@@ -254,7 +249,6 @@ pub(crate) async fn list_projects(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn create_project(
     name: String,
     handle: AppHandle<CefRuntime>,
@@ -266,7 +260,6 @@ pub(crate) async fn create_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn open_project(
     name: String,
     handle: AppHandle<CefRuntime>,
@@ -278,14 +271,12 @@ pub(crate) async fn open_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn close_project(handle: AppHandle<CefRuntime>) -> std::result::Result<(), Error> {
     close_current_project(&handle).await?;
     Ok(())
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn delete_project(
     name: String,
     handle: AppHandle<CefRuntime>,
@@ -299,7 +290,6 @@ pub(crate) async fn delete_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn rename_project(
     name: String,
     new_name: String,
@@ -314,7 +304,6 @@ pub(crate) async fn rename_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn duplicate_project(
     name: String,
     handle: AppHandle<CefRuntime>,
@@ -366,7 +355,6 @@ pub(crate) async fn close_current_project(handle: &AppHandle<CefRuntime>) -> Res
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn import(
     source: PageImportSource,
     window: WebviewWindow<CefRuntime>,
@@ -474,7 +462,6 @@ pub(crate) async fn import(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn select_page(
     desktop: State<'_, Desktop>,
     page: koharu_scene::EntityId,

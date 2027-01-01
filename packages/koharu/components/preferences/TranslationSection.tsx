@@ -199,7 +199,7 @@ function CredentialField({
   const inputId = useId()
   const [draftValue, setDraftValue] = useState(value.value ?? '')
   useEffect(() => {
-    if (value.value !== null) setDraftValue(value.value)
+    if (value.value != null) setDraftValue(value.value)
     else if (!value.configured || value.clear) setDraftValue('')
   }, [value.clear, value.configured, value.value])
   const configured = !value.clear && (value.configured || Boolean(draftValue))

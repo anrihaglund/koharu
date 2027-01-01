@@ -151,7 +151,6 @@ impl Processing {
 }
 
 #[tauri::command]
-#[specta::specta]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn process(
     handle: AppHandle<CefRuntime>,
@@ -312,7 +311,6 @@ pub(super) async fn start(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn stop_job(
     job: JobId,
     processing: State<'_, Processing>,

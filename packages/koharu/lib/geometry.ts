@@ -74,7 +74,7 @@ export function layerFrame(layer: Layer): Frame | null {
       ? layer.geometry?.points
       : null
   if (!points?.length || points.some((point) => !finite(point.x, point.y))) return null
-  if (layer.type === 'text' && layer.angle_degrees !== null) {
+  if (layer.type === 'text' && layer.angle_degrees != null) {
     if (!finite(layer.angle_degrees)) return null
     const angle = (layer.angle_degrees * Math.PI) / 180
     const cos = Math.cos(angle)

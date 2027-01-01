@@ -154,9 +154,9 @@ function TypeInspector() {
       // outside 1–1000); coerce those here so no edit can produce the
       // "typography intent is invalid" error.
       const size =
-        next.size !== null && Number.isFinite(next.size) && next.size > 0 ? next.size : null
+        next.size != null && Number.isFinite(next.size) && next.size > 0 ? next.size : null
       const font_weight =
-        next.font_weight !== null && Number.isFinite(next.font_weight)
+        next.font_weight != null && Number.isFinite(next.font_weight)
           ? Math.min(1000, Math.max(1, Math.round(next.font_weight)))
           : null
       return {

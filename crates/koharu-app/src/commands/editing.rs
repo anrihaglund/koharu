@@ -32,7 +32,6 @@ pub struct TypographyUpdate {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn rename_page(
     page: EntityId,
     label: String,
@@ -53,7 +52,6 @@ pub(crate) async fn rename_page(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn delete_pages(
     pages: Vec<EntityId>,
     desktop: State<'_, Desktop>,
@@ -74,7 +72,6 @@ pub(crate) async fn delete_pages(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn move_page(
     page: EntityId,
     index: u32,
@@ -95,7 +92,6 @@ pub(crate) async fn move_page(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn set_source_text(
     layer: EntityId,
     text: String,
@@ -116,7 +112,6 @@ pub(crate) async fn set_source_text(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn set_translation(
     layer: EntityId,
     text: Option<String>,
@@ -137,7 +132,6 @@ pub(crate) async fn set_translation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn set_typography(
     updates: Vec<TypographyUpdate>,
     desktop: State<'_, Desktop>,
@@ -157,7 +151,6 @@ pub(crate) async fn set_typography(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn set_geometry(
     updates: Vec<GeometryUpdate>,
     desktop: State<'_, Desktop>,
@@ -179,7 +172,6 @@ pub(crate) async fn set_geometry(
 /// Takes back the warp, erasing and rotation of one text box, and returns an
 /// automatically placed one to auto fit.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn reset_text(
     layer: EntityId,
     desktop: State<'_, Desktop>,
@@ -201,7 +193,6 @@ pub(crate) async fn reset_text(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn set_visibility(
     layers: Vec<EntityId>,
     visible: Option<bool>,
@@ -222,7 +213,6 @@ pub(crate) async fn set_visibility(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn delete_layers(
     layers: Vec<EntityId>,
     desktop: State<'_, Desktop>,
@@ -242,7 +232,6 @@ pub(crate) async fn delete_layers(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn move_layer(
     layer: EntityId,
     parent: EntityId,
@@ -268,7 +257,6 @@ pub(crate) async fn move_layer(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn undo(
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
@@ -287,7 +275,6 @@ pub(crate) async fn undo(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn redo(
     desktop: State<'_, Desktop>,
     project: State<'_, CurrentProject>,
@@ -308,7 +295,6 @@ pub(crate) async fn redo(
 /// Every format the `image` crate here can decode (it picks the decoder from the file's
 /// content, so a wrong extension still opens).
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn clear_text_fill_image(
     layers: Vec<EntityId>,
     stroke: bool,
@@ -331,7 +317,6 @@ pub(crate) async fn clear_text_fill_image(
 /// Bends the text of the given layers by a mesh over each layer's frame, or
 /// straightens it with `None`. Only the text is reshaped; the page image is untouched.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn set_text_warp(
     layers: Vec<EntityId>,
     warp: Option<TextWarp>,
@@ -352,7 +337,6 @@ pub(crate) async fn set_text_warp(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_recent_colors(
     project: State<'_, CurrentProject>,
 ) -> Result<Vec<String>, Error> {
@@ -362,7 +346,6 @@ pub(crate) async fn get_recent_colors(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn remember_recent_color(
     color: String,
     project: State<'_, CurrentProject>,

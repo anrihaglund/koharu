@@ -39,7 +39,6 @@ pub enum ExportFormat {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn export(
     window: WebviewWindow<CefRuntime>,
     format: ExportFormat,
@@ -234,7 +233,6 @@ impl Output {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_thumbnail(
     page: EntityId,
     project: State<'_, CurrentProject>,

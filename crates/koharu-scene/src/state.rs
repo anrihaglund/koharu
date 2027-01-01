@@ -18,7 +18,7 @@ new_key_type! {
     pub(crate) struct LocalEntityKey;
 }
 
-pub(crate) type Components = SmallVec<[(ComponentKey, ComponentRecord); 8]>;
+pub(crate) type Components = SmallVec<(ComponentKey, ComponentRecord), 8>;
 
 #[derive(Clone, Debug)]
 struct DetachedEntity {

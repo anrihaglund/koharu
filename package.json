@@ -24,9 +24,7 @@
     "typescript": "^7.1.2"
   },
   "overrides": {
-    "@tauri-apps/api": "3.0.0-alpha.4",
     "js-yaml": "^4.3.2",
-    "react": "^19.3.1",
     "sharp": "^0.35.6"
   }
 }

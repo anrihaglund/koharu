@@ -34,7 +34,6 @@ impl TextureSample {
 
 /// Samples the painted area of the page, as it looks without its text.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn sample_texture(
     page: EntityId,
     points: Vec<BrushPoint>,
@@ -77,7 +76,6 @@ pub(crate) async fn sample_texture(
 
 /// Paints the sampled texture over the stroke, on the page's cleanup layer.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn paint_texture(
     page: EntityId,
     points: Vec<BrushPoint>,
@@ -125,7 +123,6 @@ pub(crate) async fn paint_texture(
 
 /// Fills the text (or its border) of the given layers with the sampled texture.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn fill_text_with_texture(
     layers: Vec<EntityId>,
     stroke: bool,

@@ -323,7 +323,7 @@ function RuntimeSelector({
 
         {view === 'output' && translation && (
           <OutputPicker
-            instructions={translation.instructions}
+            instructions={translation.instructions ?? null}
             disabled={running}
             saving={savingOutput}
             onBack={() => setView('root')}

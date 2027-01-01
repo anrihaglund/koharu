@@ -67,7 +67,6 @@ pub(crate) struct CanvasChannel {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_canvas_manifest(
     generation: CanvasGeneration,
     desktop: State<'_, Desktop>,
@@ -76,7 +75,6 @@ pub(crate) async fn get_canvas_manifest(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_canvas_resource(
     generation: CanvasGeneration,
     resource: String,
@@ -91,7 +89,6 @@ pub(crate) async fn get_canvas_resource(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn prepare_canvas_page(
     page: EntityId,
     desktop: State<'_, Desktop>,
@@ -115,7 +112,6 @@ pub(crate) async fn prepare_canvas_page(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_canvas_page_manifest(
     page: EntityId,
     revision: Revision,
@@ -125,7 +121,6 @@ pub(crate) async fn get_canvas_page_manifest(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn get_canvas_page_resource(
     page: EntityId,
     revision: Revision,
@@ -141,7 +136,6 @@ pub(crate) async fn get_canvas_page_resource(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn add_point_text(
     point: Point,
     desktop: State<'_, Desktop>,
@@ -167,7 +161,6 @@ pub(crate) async fn add_point_text(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn add_text_box(
     frame: Frame,
     desktop: State<'_, Desktop>,
@@ -196,7 +189,6 @@ pub(crate) async fn add_text_box(
 /// area is read (OCR) and translated, and only the painted area is cleaned (inpainting).
 /// The box and everything read into and cleaned under it are one undo step.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn add_ocr_brush(
     page: EntityId,
     points: Vec<BrushPoint>,
@@ -384,7 +376,6 @@ fn convex_hull(mut points: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn commit_paint(
     page: EntityId,
     layer: Option<EntityId>,
@@ -408,7 +399,6 @@ pub(crate) async fn commit_paint(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn commit_erase(
     page: EntityId,
     layer: EntityId,
@@ -433,7 +423,6 @@ pub(crate) async fn commit_erase(
 /// Erases from one text layer only, or with `restore` brings its erased text back.
 /// The raster layers under it stay as they are.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn erase_text(
     page: EntityId,
     layer: EntityId,
@@ -506,7 +495,6 @@ async fn commit_raster_stroke(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn commit_transform(
     expected_revision: Revision,
     elements: Vec<TransformFrame>,
@@ -534,7 +522,6 @@ pub(crate) async fn commit_transform(
 /// Cleans the painted area, and returns the revision that shows the result once the job
 /// has ended.
 #[tauri::command]
-#[specta::specta]
 pub(crate) async fn commit_inpaint(
     page: EntityId,
     points: Vec<BrushPoint>,
