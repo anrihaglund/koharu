@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use koharu_scene::{Edit, EntityId, Generation, Patch, ProducerId, Snapshot};
 
 pub use detection::KoharuLayout3Config;
+pub(crate) use inpainting::MASK_ROLES;
 
 use crate::{Bounds, ImageCache, InpaintingMask, OcrMask, PipelineConfig, Stage};
 

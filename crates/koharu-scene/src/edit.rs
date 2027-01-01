@@ -351,6 +351,30 @@ impl Edit {
         role: &AssetRole,
         value: AssetInput,
     ) -> Result<()> {
+        let origin = self.lifecycle_origin();
+        self.write_asset(entity, role, value, Some(origin))
+    }
+
+    /// Replaces the content of an existing asset and keeps who made it. For a user
+    /// edit that only takes away from what a producer wrote, so that the producer
+    /// may still overwrite the rest.
+    pub fn rewrite_asset(
+        &mut self,
+        entity: EntityId,
+        role: &AssetRole,
+        value: AssetInput,
+    ) -> Result<()> {
+        self.write_asset(entity, role, value, None)
+    }
+
+    /// Stores an asset as made by `origin`, or by whoever made the one it replaces.
+    fn write_asset(
+        &mut self,
+        entity: EntityId,
+        role: &AssetRole,
+        value: AssetInput,
+        origin: Option<Origin>,
+    ) -> Result<()> {
         let bytes = bytes::Bytes::from_owner(value.bytes);
         let blob = BlobId::for_bytes(&bytes);
         self.attachments.push((blob, bytes));
@@ -365,14 +389,18 @@ impl Edit {
             })
             .transpose()?
             .unwrap_or_default();
-        if let Some(existing) = assets.values.get(role) {
+        let existing = assets.values.get(role);
+        if let Some(existing) = existing {
             self.validate_origin_removal(Some(&existing.origin))?;
         }
+        let origin = origin
+            .or_else(|| existing.map(|existing| existing.origin.clone()))
+            .ok_or_else(|| Error::invalid("there is no asset to rewrite"))?;
         self.observe_component(owner, key.clone())?;
         assets.values.insert(
             role.clone(),
             Asset {
-                origin: self.lifecycle_origin(),
+                origin,
                 blob,
                 media_type: value.media_type,
                 metadata: value.metadata,

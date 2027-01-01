@@ -3,6 +3,7 @@ use std::{collections::HashSet, io::Cursor, path::PathBuf, sync::Arc};
 use anyhow::{Context as _, Result, bail};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use koharu_desktop::Frame;
+use koharu_pipeline::LetteringRemoval;
 use koharu_renderer::Renderer;
 use koharu_scene::{
     AssetInput, AssetMetadata, AssetRole, At, Authored, Commit, EntityId, EntityOrigin,
@@ -1294,6 +1295,8 @@ impl Project {
         }
         orphaned_regions.sort_unstable();
         orphaned_regions.dedup();
+        // What was cleaned for text that goes away goes with it.
+        let lettering = LetteringRemoval::plan(&snapshot, &orphaned_regions, &layers).await?;
         let patch = snapshot.patch(|edit| {
             for layer in layers {
                 if snapshot.page(layer).is_ok() {
@@ -1313,7 +1316,7 @@ impl Project {
                     edit.remove_entity(region, RemovePolicy::Cascade)?;
                 }
             }
-            Ok(())
+            lettering.apply(edit)
         })?;
         self.commit(patch).await
     }
@@ -2507,6 +2510,76 @@ mod tests {
         project.redo().await.unwrap();
         assert!(project.snapshot().entity(box_layer).is_ok());
         assert!(project.snapshot().entity(typed).is_err());
+    }
+
+    #[tokio::test]
+    async fn deleting_a_read_box_takes_back_its_cleaning() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut project = Project::create("test".into(), directory.path().join("test.khr"))
+            .await
+            .unwrap();
+        let patch = project
+            .snapshot()
+            .patch(|edit| {
+                edit.add_page(PageDraft::new("page", 100.0, 100.0), At::End)?;
+                Ok(())
+            })
+            .unwrap();
+        project.commit(patch).await.unwrap();
+        project.reconcile_page();
+        let page = project.active_page.unwrap();
+        let frame = |x| Frame {
+            x,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+            angle_degrees: 0.0,
+        };
+        let (_, wrong) = project.add_ocr_box(page, frame(10.0)).await.unwrap();
+        let (_, right) = project.add_ocr_box(page, frame(60.0)).await.unwrap();
+        let (_, typed) = project.add_text_box(page, frame(35.0)).await.unwrap();
+        let renderer = Renderer::new().unwrap();
+        // The cleaning under all three boxes.
+        let (_, cleanup) = project
+            .edit_raster(page, None, &renderer, |image| {
+                for x in [20, 45, 70] {
+                    image.put_pixel(x, 20, image::Rgba([255; 4]));
+                }
+            })
+            .await
+            .unwrap();
+        let alphas = async |project: &Project| {
+            let snapshot = project.snapshot();
+            let source = AssetRole::new("source").unwrap();
+            let asset = snapshot.asset(cleanup, &source).unwrap().unwrap();
+            let bytes = snapshot.read_blob(asset.blob).await.unwrap();
+            let image = image::load_from_memory(&bytes).unwrap().to_rgba8();
+            [20, 45, 70].map(|x| image.get_pixel(x, 20)[3])
+        };
+
+        // A hand-drawn box cleaned nothing.
+        let commit = project.delete_layers(vec![typed]).await.unwrap();
+        project.record_commit(&commit);
+        assert_eq!(alphas(&project).await, [255, 255, 255]);
+
+        let commit = project.delete_layers(vec![wrong]).await.unwrap();
+        project.record_commit(&commit);
+        assert_eq!(alphas(&project).await, [0, 255, 255]);
+
+        project.undo().await.unwrap();
+        assert!(project.snapshot().entity(wrong).is_ok());
+        assert_eq!(alphas(&project).await, [255, 255, 255]);
+
+        // A cleanup layer left with nothing on it goes, so the page can be
+        // cleaned again.
+        project
+            .edit_raster(page, Some(cleanup), &renderer, |image| {
+                image.put_pixel(45, 20, image::Rgba([0; 4]));
+            })
+            .await
+            .unwrap();
+        project.delete_layers(vec![wrong, right]).await.unwrap();
+        assert!(project.snapshot().entity(cleanup).is_err());
     }
 
     #[tokio::test]

@@ -20,6 +20,8 @@ use koharu_scene::{
 };
 
 const PRODUCER: &str = "dev.koharu.pipeline.inpainting";
+/// The page masks that say what is lettering, and so gets cleaned.
+pub(crate) const MASK_ROLES: [&str; 2] = ["text-mask", "coo-mask"];
 
 pub(super) struct Processor {
     config: InpaintingModel,
@@ -287,7 +289,7 @@ async fn prepare(input: &StageInput) -> Result<InpaintInput> {
         }
         mask = layer;
     } else {
-        for role in ["text-mask", "coo-mask"] {
+        for role in MASK_ROLES {
             if let Some(image) = input.images.get(&input.scene, page, role).await? {
                 let layer = image.to_luma8();
                 if layer.dimensions() != mask.dimensions() {
