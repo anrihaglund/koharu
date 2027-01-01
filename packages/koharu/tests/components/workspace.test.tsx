@@ -1039,6 +1039,54 @@ describe('canvas interaction adapter', () => {
     expect(commit).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['the Pan tool', 'pan', 0],
+    ['the middle button, whatever the tool', 'draw', 1],
+  ] as const)('drags the view with %s', async (_name, tool, button) => {
+    installProject()
+    useKoharuStore.setState({ tool })
+    const surface = renderWorkspace()
+    act(() => useKoharuStore.setState({ camera: { zoom: 1, translation: [0, 0], fitted: false } }))
+
+    fireEvent.pointerDown(surface, { button, pointerId: 40, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(surface, { pointerId: 40, clientX: 130, clientY: 120 })
+    fireEvent.pointerUp(surface, { pointerId: 40, clientX: 130, clientY: 120 })
+
+    await waitFor(() => expect(canvas.setView).toHaveBeenLastCalledWith(1, [30, 20]))
+    expect(canvas.beginStroke).not.toHaveBeenCalled()
+  })
+
+  it('takes the brush color from the pixel the color picker is pressed on', async () => {
+    installProject()
+    useKoharuStore.setState({
+      tool: 'color_picker',
+      brush: { diameter: 48, color: '#FFFFFF' },
+    })
+    canvas.sampleColor.mockResolvedValue([255, 0, 0, 255])
+    const surface = renderWorkspace()
+
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 41, clientX: 30, clientY: 40 })
+
+    expect(canvas.sampleColor).toHaveBeenCalledWith({ x: 20, y: 20 })
+    await waitFor(() => expect(useKoharuStore.getState().brush.color).toBe('#FF0000'))
+  })
+
+  it('saves nothing for a stroke the canvas refuses to start', () => {
+    installProject()
+    useKoharuStore.setState({ tool: 'remove' })
+    canvas.beginStroke.mockImplementationOnce(() => {
+      throw new Error('the canvas shows another page')
+    })
+    const commit = vi.spyOn(commands, 'commitInpaint')
+    const surface = renderWorkspace()
+
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 42, clientX: 30, clientY: 40 })
+    fireEvent.pointerUp(surface, { pointerId: 42, clientX: 30, clientY: 40 })
+
+    expect(canvas.finishStroke).not.toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
+  })
+
   it('ignores an OCR brush stroke while a job is running', () => {
     installProject()
     useKoharuStore.setState({
