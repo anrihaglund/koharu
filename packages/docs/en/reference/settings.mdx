@@ -12,11 +12,9 @@ Detection, OCR, and inpainting each have one processor. Only the detector has op
 
 The same page holds the translation server: its base URL and API key, the model, instructions, and the reasoning and image-input switches. The API key uses the operating system credential service; the URL uses the shared configuration. Changing the server refreshes model discovery. Koharu always translates Japanese into English.
 
+Under **Typesetting**, choose the default font. Text with no font of its own is drawn in it, and it is tried when a chosen font cannot supply usable glyphs, before system fallback. Individual text layers still own their typography.
+
 The canvas processing selector exposes the frequently changed model and instructions. See [translation settings](../models/translation.mdx) for their effects.
-
-## Typesetting
-
-Set the ordered default font-family stack. Koharu tries these families when a preferred family cannot supply usable glyphs, then uses system fallback. Individual text layers still own their typography.
 
 ## Shortcuts
 

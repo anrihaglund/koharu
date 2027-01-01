@@ -1,14 +1,16 @@
 use std::fmt;
 
 use anyhow::Result;
+use koharu_desktop::Desktop;
 use koharu_pipeline::PipelineConfig;
 use koharu_renderer::TypesettingConfig;
 use koharu_secrets::ExposeSecret as _;
 use koharu_translator::{Model, ProviderConfig, ProvidersConfig};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use tauri::State;
 
-use super::Error;
+use super::{ChannelExt as _, Error, canvas::CanvasChannel, project::CurrentProject};
 use crate::shortcuts::ShortcutsConfig;
 
 #[derive(Clone, Debug, Serialize, Type)]
@@ -128,11 +130,14 @@ pub(crate) async fn save_preferences(
     providers: ProviderPreferences,
     typesetting: TypesettingConfig,
     shortcuts: ShortcutsConfig,
+    desktop: State<'_, Desktop>,
+    project: State<'_, CurrentProject>,
+    canvas_channel: State<'_, CanvasChannel>,
 ) -> std::result::Result<Preferences, Error> {
     remember_pipeline_profiles(&mut pipeline);
     let providers = providers.into_config().await?;
-    // The config handles are dropped before `load` awaits.
-    {
+    // The config handles are dropped before anything is awaited.
+    let default_font_changed = {
         let pipeline_config = PipelineConfig::load()?;
         let providers_config = ProvidersConfig::load()?;
         let typesetting_config = TypesettingConfig::load()?;
@@ -147,15 +152,30 @@ pub(crate) async fn save_preferences(
             *current = providers;
             current.save()?;
         }
-        {
+        let default_font_changed = {
             let mut current = typesetting_config.write()?;
+            let changed = current.default_font != typesetting.default_font;
             *current = typesetting;
             current.save()?;
-        }
+            changed
+        };
         {
             let mut current = shortcuts_config.write()?;
             *current = shortcuts;
             current.save()?;
+        }
+        default_font_changed
+    };
+    if default_font_changed {
+        let shown = project
+            .project
+            .lock()
+            .await
+            .as_ref()
+            .map(|project| (project.snapshot(), project.active_page()));
+        if let Some((snapshot, page)) = shown {
+            desktop.redraw(&snapshot, page).await?;
+            canvas_channel.channel.publish(desktop.canvas_state());
         }
     }
     let preferences = Preferences::load().await?;

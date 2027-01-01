@@ -28,7 +28,7 @@ pub(crate) struct TextNodeDescriptor {
     pub(crate) height: f32,
     pub(crate) balloon_contour: Option<Vec<(f32, f32)>>,
     pub(crate) preferred_font: Option<String>,
-    pub(crate) font_families: Vec<String>,
+    pub(crate) default_font: String,
     pub(crate) font_weight: Option<u16>,
     pub(crate) font_style: Option<FontStyle>,
     pub(crate) font_size: Option<f32>,
@@ -194,7 +194,7 @@ impl TextRenderer {
                 descriptor.preferred_font.as_deref(),
                 descriptor.font_weight,
                 descriptor.font_style,
-                &descriptor.font_families,
+                &descriptor.default_font,
                 &descriptor.text,
                 descriptor
                     .language
@@ -611,7 +611,7 @@ mod tests {
             height: 120.0,
             balloon_contour: None,
             preferred_font: Some("Arial".to_owned()),
-            font_families: vec!["Arial".to_owned()],
+            default_font: "Arial".to_owned(),
             font_weight: None,
             font_style: None,
             font_size: Some(6.0),

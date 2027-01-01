@@ -4,14 +4,15 @@ use specta::Type;
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize, Type)]
 #[serde(default)]
 pub struct TypesettingConfig {
-    pub font_families: Vec<String>,
+    /// Draws the text that has no font of its own.
+    pub default_font: String,
     pub favourite_fonts: Vec<String>,
 }
 
 impl Default for TypesettingConfig {
     fn default() -> Self {
         Self {
-            font_families: vec!["CCWildWords".to_owned(), "Adobe 黑体 Std".to_owned()],
+            default_font: "CCWildWords".to_owned(),
             favourite_fonts: Vec::new(),
         }
     }

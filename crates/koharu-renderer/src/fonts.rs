@@ -689,27 +689,19 @@ impl Fonts {
         preferred_font: Option<&str>,
         font_weight: Option<u16>,
         font_style: Option<PublicFontStyle>,
-        theme_families: &[String],
+        default_font: &str,
         text: &str,
         language: Option<&str>,
     ) -> Result<Vec<Font>> {
-        let mut families = Vec::with_capacity(theme_families.len() + 2);
-        if let Some(preferred) = preferred_font.filter(|value| !value.trim().is_empty()) {
-            families.push(preferred.to_owned());
-        }
-        for family in theme_families {
+        let mut families: Vec<String> = Vec::with_capacity(3);
+        let preferred = preferred_font.filter(|value| !value.trim().is_empty());
+        for family in preferred.into_iter().chain([default_font, "Arial"]) {
             if !families
                 .iter()
                 .any(|value| value.eq_ignore_ascii_case(family))
             {
-                families.push(family.clone());
+                families.push(family.to_owned());
             }
-        }
-        if !families
-            .iter()
-            .any(|family| family.eq_ignore_ascii_case("Arial"))
-        {
-            families.push("Arial".to_owned());
         }
 
         let mut attributes = Attributes::default();

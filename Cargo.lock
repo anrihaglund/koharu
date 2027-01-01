@@ -4037,7 +4037,6 @@ name = "koharu-renderer"
 version = "0.83.5"
 dependencies = [
  "anyhow",
- "arc-swap",
  "criterion",
  "fontique",
  "futures",

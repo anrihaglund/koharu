@@ -226,7 +226,7 @@
     "backToEditor": "Back to editor",
     "loading": "Loading preferences…",
     "pipeline": {
-      "description": "Choose the models used to process each page, and the server that translates Japanese into English.",
+      "description": "Choose the models used to process each page, the server that translates Japanese into English, and the font the translation is set in.",
       "model": "Model",
       "modelLabel": "{{stage}} model",
       "options": {
@@ -254,7 +254,12 @@
         }
       },
       "thresholds": "Thresholds",
-      "title": "Pipeline"
+      "title": "Pipeline",
+      "typesetting": {
+        "defaultFont": "Default font",
+        "defaultFontDescription": "Used by text that has no font of its own.",
+        "title": "Typesetting"
+      }
     },
     "shortcuts": {
       "cleanupVisibility": "Cleanup",
@@ -282,8 +287,7 @@
     },
     "tabs": {
       "pipeline": "Pipeline",
-      "shortcuts": "Shortcuts",
-      "typesetting": "Typesetting"
+      "shortcuts": "Shortcuts"
     },
     "title": "Settings",
     "translation": {
@@ -306,19 +310,6 @@
       "translationModelDescription": "Choose the model used to translate text.",
       "vision": "Vision",
       "visionDescription": "Feed page images to the LLM during translation."
-    },
-    "typesetting": {
-      "addFamily": "Add font family",
-      "defaultFamilies": "Default font families",
-      "description": "Set the ordered font stack used when a text layer has no assigned family.",
-      "empty": "No default families. Koharu will use the system fallback.",
-      "familyLabel": "Default font family {{index}}",
-      "fontFallback": "Font fallback",
-      "fontFallbackDescription": "Koharu uses the first available family that supports the text.",
-      "loadError": "Fonts could not be loaded. Existing families can still be removed.",
-      "loadingFonts": "Loading fonts…",
-      "removeFamily": "Remove {{family}}",
-      "title": "Typesetting"
     }
   },
   "start": {

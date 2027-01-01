@@ -545,7 +545,8 @@ export type TranslationConfig = {
 };
 
 export type TypesettingConfig = {
-	font_families?: string[],
+	/**  Draws the text that has no font of its own. */
+	default_font?: string,
 	favourite_fonts?: string[],
 };
 

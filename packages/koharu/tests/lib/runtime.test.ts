@@ -45,7 +45,7 @@ const preferences: Preferences = {
     entries: [],
   },
   typesetting: {
-    font_families: ['CCWildWords', 'Adobe é»‘ä½“ Std'],
+    default_font: 'CCWildWords',
   },
   shortcuts: normalizeShortcuts(),
 }

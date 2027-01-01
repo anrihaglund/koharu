@@ -1,12 +1,11 @@
 'use client'
 
-import { ArrowLeft, Cpu, Keyboard, Type } from 'lucide-react'
+import { ArrowLeft, Cpu, Keyboard } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PipelinePreferences } from '@/components/preferences/PipelinePreferences'
 import { ShortcutPreferences } from '@/components/preferences/ShortcutPreferences'
-import { TypesettingPreferences } from '@/components/preferences/TypesettingPreferences'
 import { refreshPreferences, refreshTranslationModels, savePreferences } from '@/lib/backend'
 import {
   hydrateShortcuts,
@@ -26,7 +25,6 @@ import { ScrollArea } from '@koharu/ui/components/scroll-area'
 
 const tabs = [
   ['pipeline', Cpu],
-  ['typesetting', Type],
   ['shortcuts', Keyboard],
 ] as const
 type Tab = (typeof tabs)[number][0]
@@ -183,20 +181,16 @@ export function SettingsPage() {
         <ScrollArea className='min-h-0 flex-1'>
           <div className='mx-auto w-full max-w-4xl px-10 py-10'>
             {tab === 'pipeline' &&
-              (pipeline && providers ? (
+              (pipeline && providers && typesetting ? (
                 <PipelinePreferences
                   value={pipeline}
                   onChange={setPipeline}
+                  typesetting={typesetting}
+                  onTypesettingChange={setTypesetting}
                   providers={providers}
                   onProvidersChange={setProviders}
                   modelChoices={translationModels}
                 />
-              ) : (
-                <LoadingPreferences />
-              ))}
-            {tab === 'typesetting' &&
-              (typesetting ? (
-                <TypesettingPreferences value={typesetting} onChange={setTypesetting} />
               ) : (
                 <LoadingPreferences />
               ))}

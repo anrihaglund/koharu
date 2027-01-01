@@ -161,7 +161,7 @@ const preferences: Preferences = {
     ],
   },
   typesetting: {
-    font_families: ['Noto Sans'],
+    default_font: 'Noto Sans',
   },
   shortcuts: normalizeShortcuts(),
 }
@@ -2003,7 +2003,7 @@ describe('greenfield editor', () => {
     })
   })
 
-  it('adds and removes default font families from typesetting settings', async () => {
+  it('picks the default font on the pipeline page', async () => {
     installProject()
     const user = userEvent.setup()
     useKoharuStore.setState({ settingsOpen: true })
@@ -2051,29 +2051,14 @@ describe('greenfield editor', () => {
       }))
     render(<SettingsPage />)
 
-    await user.click(screen.getByRole('button', { name: 'Typesetting' }))
-    expect(screen.getByRole('heading', { level: 2, name: 'Typesetting' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Add font family' }))
+    await user.click(screen.getByRole('button', { name: 'Default font' }))
     await user.click(await screen.findByRole('option', { name: 'Arial' }))
 
     await waitFor(() =>
       expect(save).toHaveBeenLastCalledWith(
         preferences.pipeline,
         preferences.providers,
-        {
-          font_families: ['Noto Sans', 'Arial'],
-        },
-        normalizeShortcuts(preferences.shortcuts),
-      ),
-    )
-    await user.click(screen.getByRole('button', { name: 'Remove Noto Sans' }))
-    await waitFor(() =>
-      expect(save).toHaveBeenLastCalledWith(
-        preferences.pipeline,
-        preferences.providers,
-        {
-          font_families: ['Arial'],
-        },
+        { default_font: 'Arial' },
         normalizeShortcuts(preferences.shortcuts),
       ),
     )

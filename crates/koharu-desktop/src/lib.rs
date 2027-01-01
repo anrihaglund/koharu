@@ -399,6 +399,18 @@ impl Desktop {
         self.show_page_locked(snapshot, page, request).await
     }
 
+    /// Renders the shown page again and forgets every prepared one, after a
+    /// setting that changes how pages look without changing their revision.
+    pub async fn redraw(&self, snapshot: &Snapshot, page: Option<EntityId>) -> Result<bool> {
+        let request = self.request_preparation();
+        let _preparation = self.preparation.lock().await;
+        // Without a previous frame, a request that supersedes this one renders
+        // the whole page too.
+        self.presentation.write().frame = None;
+        self.page_frames.lock().clear();
+        self.show_page_locked(snapshot, page, request).await
+    }
+
     pub async fn clear(&self) {
         let request = self.request_preparation();
         let _preparation = self.preparation.lock().await;

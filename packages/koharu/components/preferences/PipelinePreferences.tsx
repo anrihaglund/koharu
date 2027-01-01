@@ -3,6 +3,7 @@
 import { Eraser, FileText, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { FontPicker } from '@/components/controls/FontPicker'
 import {
   defaultModel,
   modelNames,
@@ -19,11 +20,13 @@ import {
   PreferenceSection,
 } from '@/components/preferences/PreferenceFields'
 import { TranslationSection } from '@/components/preferences/TranslationSection'
+import { useFonts } from '@/lib/queries'
 import type {
   DetectionModel,
   Model,
   PipelineConfig,
   ProviderPreferences,
+  TypesettingConfig,
 } from '@koharu/bridge/protocol'
 import {
   Select,
@@ -42,12 +45,16 @@ const stages = [
 export function PipelinePreferences({
   value,
   onChange,
+  typesetting,
+  onTypesettingChange,
   providers,
   onProvidersChange,
   modelChoices,
 }: {
   value: PipelineConfig
   onChange: (value: PipelineConfig) => void
+  typesetting: TypesettingConfig
+  onTypesettingChange: (value: TypesettingConfig) => void
   providers: ProviderPreferences
   onProvidersChange: (value: ProviderPreferences) => void
   modelChoices: Model[]
@@ -82,7 +89,38 @@ export function PipelinePreferences({
         onProvidersChange={onProvidersChange}
         modelChoices={modelChoices}
       />
+
+      <TypesettingSection value={typesetting} onChange={onTypesettingChange} />
     </PreferencePage>
+  )
+}
+
+function TypesettingSection({
+  value,
+  onChange,
+}: {
+  value: TypesettingConfig
+  onChange: (value: TypesettingConfig) => void
+}) {
+  const { t } = useTranslation()
+  const fonts = useFonts()
+  const label = t('settings.pipeline.typesetting.defaultFont')
+
+  return (
+    <PreferenceSection title={t('settings.pipeline.typesetting.title')}>
+      <PreferenceRow
+        title={label}
+        description={t('settings.pipeline.typesetting.defaultFontDescription')}
+      >
+        <FontPicker
+          value={value.default_font ?? ''}
+          families={fonts.data ?? []}
+          disabled={fonts.isPending}
+          ariaLabel={label}
+          onChange={(default_font) => onChange({ ...value, default_font })}
+        />
+      </PreferenceRow>
+    </PreferenceSection>
   )
 }
 

@@ -6,7 +6,6 @@ use std::{
 };
 
 use anyhow::{Context, anyhow};
-use arc_swap::ArcSwap;
 use futures::future::try_join_all;
 use koharu_rasterizer::{RasterOptions, Rasterizer};
 use koharu_scene::{
@@ -65,7 +64,7 @@ pub struct Renderer {
 }
 
 struct RendererInner {
-    typesetting: Arc<ArcSwap<TypesettingConfig>>,
+    typesetting: koharu_config::Config<TypesettingConfig>,
     fonts: Arc<Fonts>,
     images: Mutex<ImageCache>,
     image_loads: Mutex<HashMap<BlobId, Weak<ImageLoad>>>,
@@ -82,33 +81,17 @@ impl std::fmt::Debug for Renderer {
 impl Renderer {
     /// Creates a renderer without discovering fonts, reading blobs, or initializing a GPU.
     pub fn new() -> Result<Self> {
-        Self::from_config(TypesettingConfig::load().map_err(Error::Backend)?)
+        Ok(Self::from_config(
+            TypesettingConfig::load().map_err(Error::Backend)?,
+        ))
     }
 
-    pub fn from_config(config: koharu_config::Config<TypesettingConfig>) -> Result<Self> {
-        let renderer = Self::with_typesetting(config.read().map_err(Error::Backend)?.clone());
-        let watched = renderer.inner.typesetting.clone();
-        let _watcher = tokio::runtime::Handle::try_current()
-            .context("renderer requires a Tokio runtime")
-            .map_err(Error::Backend)?
-            .spawn(async move {
-                let mut changes = config.subscribe();
-                while changes.changed().await.is_ok() {
-                    match config.read() {
-                        Ok(config) => {
-                            watched.store(Arc::new(config.clone()));
-                        }
-                        Err(error) => tracing::error!(%error, "failed to reload typesetting"),
-                    }
-                }
-            });
-        Ok(renderer)
-    }
-
-    fn with_typesetting(typesetting: TypesettingConfig) -> Self {
+    /// Every page rendered reads the latest value of `typesetting`.
+    #[must_use]
+    pub fn from_config(typesetting: koharu_config::Config<TypesettingConfig>) -> Self {
         Self {
             inner: Arc::new(RendererInner {
-                typesetting: Arc::new(ArcSwap::from_pointee(typesetting)),
+                typesetting,
                 fonts: Arc::new(Fonts::new()),
                 images: Mutex::new(ImageCache::new()),
                 image_loads: Mutex::new(HashMap::new()),
@@ -205,7 +188,7 @@ impl Renderer {
             let preview_fonts = if font.renders(&label, FONT_SIZE) {
                 vec![font]
             } else {
-                fonts.resolve(Some("Arial"), Some(400), None, &[], &label, None)?
+                fonts.resolve(Some("Arial"), Some(400), None, "Arial", &label, None)?
             };
             let measured = crate::TextLayout::new(&preview_fonts[0])
                 .with_fallback_fonts(&preview_fonts[1..])
@@ -480,7 +463,7 @@ impl Renderer {
 
 impl Default for Renderer {
     fn default() -> Self {
-        Self::with_typesetting(TypesettingConfig::default())
+        Self::from_config(TypesettingConfig::default().into())
     }
 }
 
@@ -526,7 +509,13 @@ struct CompiledPage {
 
 impl Renderer {
     fn compile(&self, snapshot: &Snapshot, page: EntityId) -> Result<CompiledPage> {
-        let typesetting = self.inner.typesetting.load();
+        let default_font = self
+            .inner
+            .typesetting
+            .read()
+            .map_err(Error::Backend)?
+            .default_font
+            .clone();
         let page_value = snapshot.page(page)?.page()?;
         let (width, height) = surface_size(&page_value)?;
         let source_role = AssetRole::new("source")?;
@@ -537,7 +526,7 @@ impl Renderer {
             width,
             height,
             source_role: &source_role,
-            font_families: &typesetting.font_families,
+            default_font: &default_font,
             balloon_flows: flow_plan.placements,
             layers: Vec::new(),
             dependencies: BTreeSet::from([
@@ -611,7 +600,7 @@ struct Traversal<'a> {
     width: u32,
     height: u32,
     source_role: &'a AssetRole,
-    font_families: &'a [String],
+    default_font: &'a str,
     balloon_flows: HashMap<EntityId, ResolvedPlacement>,
     layers: Vec<LayerDraft>,
     dependencies: BTreeSet<RenderDependency>,
@@ -827,8 +816,8 @@ impl Traversal<'_> {
         let preferred_font = typography
             .as_ref()
             .and_then(|value| value.preferred_font.clone());
-        let font_families = self.font_families.to_vec();
-        for family in preferred_font.iter().chain(font_families.iter()) {
+        let default_font = self.default_font.to_owned();
+        for family in preferred_font.iter().chain([&default_font]) {
             dependencies.insert(RenderDependency::Font(family.clone()));
         }
         let mut fill_blobs = [None, None];
@@ -871,7 +860,7 @@ impl Traversal<'_> {
             height: frame.bounds.height,
             balloon_contour,
             preferred_font,
-            font_families,
+            default_font,
             font_weight: typography.as_ref().and_then(|value| value.font_weight),
             font_style: typography
                 .as_ref()
@@ -1416,24 +1405,18 @@ fn font_requests(pending: &[(usize, NodeDescriptor)]) -> Vec<FontRequest> {
         let NodeDescriptor::Text(text) = descriptor else {
             continue;
         };
-        for family in text
-            .preferred_font
-            .iter()
-            .chain(text.font_families.first())
-            .take(1)
-        {
-            let style = match text.font_style.unwrap_or(FontStyle::Normal) {
-                FontStyle::Normal => 0,
-                FontStyle::Italic => 1,
-                FontStyle::Oblique => 2,
-            };
-            if seen.insert((family.to_ascii_lowercase(), text.font_weight, style)) {
-                requests.push(FontRequest {
-                    family: family.clone(),
-                    weight: text.font_weight,
-                    style: text.font_style,
-                });
-            }
+        let family = text.preferred_font.as_ref().unwrap_or(&text.default_font);
+        let style = match text.font_style.unwrap_or(FontStyle::Normal) {
+            FontStyle::Normal => 0,
+            FontStyle::Italic => 1,
+            FontStyle::Oblique => 2,
+        };
+        if seen.insert((family.to_ascii_lowercase(), text.font_weight, style)) {
+            requests.push(FontRequest {
+                family: family.clone(),
+                weight: text.font_weight,
+                style: text.font_style,
+            });
         }
     }
     requests
@@ -2016,10 +1999,13 @@ mod tests {
         let base = session.commit(create).await.unwrap().snapshot;
         let (page, text) = ids.unwrap();
         let font = crate::fonts::FontSystem::new().first_font().unwrap();
-        let renderer = Renderer::with_typesetting(TypesettingConfig {
-            font_families: vec![font.family_name().to_owned()],
-            favourite_fonts: Vec::new(),
-        });
+        let renderer = Renderer::from_config(
+            TypesettingConfig {
+                default_font: font.family_name().to_owned(),
+                favourite_fonts: Vec::new(),
+            }
+            .into(),
+        );
         let flat = renderer.render(&base, page).await.unwrap();
         let shown = flat.layer(text).unwrap().element_frame().unwrap();
 
@@ -2382,10 +2368,13 @@ mod tests {
         let base = session.commit(create).await.unwrap().snapshot;
         let (page, bubble, layers) = ids.unwrap();
         let font = crate::fonts::FontSystem::new().first_font().unwrap();
-        let renderer = Renderer::with_typesetting(TypesettingConfig {
-            font_families: vec![font.family_name().to_owned()],
-            favourite_fonts: Vec::new(),
-        });
+        let renderer = Renderer::from_config(
+            TypesettingConfig {
+                default_font: font.family_name().to_owned(),
+                favourite_fonts: Vec::new(),
+            }
+            .into(),
+        );
         let base_compiled = renderer.compile(&base, page).unwrap();
         let first = base_compiled
             .layers

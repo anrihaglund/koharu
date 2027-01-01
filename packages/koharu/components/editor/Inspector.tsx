@@ -52,23 +52,6 @@ import { NumberField, NumberFieldGroup, NumberFieldInput } from '@koharu/ui/comp
 import { ScrollArea } from '@koharu/ui/components/scroll-area'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@koharu/ui/components/tooltip'
 
-const defaultFont: FontFamily = {
-  name: 'CCWildWords',
-  metadata: {
-    primary_script: 'latn',
-    languages: ['en'],
-    purposes: ['dialogue'],
-  },
-  faces: [
-    {
-      postscript_name: 'CCWildWords-Regular',
-      weight: 400,
-      weight_range: null,
-      style: 'normal',
-    },
-  ],
-}
-
 // The width a border gets when a color is picked for a text that has none.
 const DEFAULT_BORDER_WIDTH = 0.5
 
@@ -185,18 +168,12 @@ function TypeInspector() {
       ? draft.typography
       : (current?.typography ?? defaultTypography)
   const disabled = !current
-  const families = useMemo(() => {
-    const available = availableFonts ?? []
-    return available.some(
-      (family) => normalizeFontName(family.name) === normalizeFontName(defaultFont.name),
-    )
-      ? available
-      : [...available, defaultFont]
-  }, [availableFonts])
+  const families = availableFonts ?? []
+  const font = typography.preferred_font ?? preferences?.typesetting.default_font ?? ''
   const size = Math.round((typography.size ?? 24) * 100) / 100
   const tracking = typography.tracking ?? 0
   const weight = typography.font_weight ?? 400
-  const selectedFamily = findFontFamily(families, typography.preferred_font ?? defaultFont.name)
+  const selectedFamily = findFontFamily(families, font)
   const styles = usableFontStyles(selectedFamily)
   const style = styles.includes(typography.font_style ?? 'normal')
     ? (typography.font_style ?? 'normal')
@@ -255,7 +232,7 @@ function TypeInspector() {
         <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_2.5rem_2.5rem] gap-1.5'>
           <InspectorField label={t('inspector.font')}>
             <FontPicker
-              value={typography.preferred_font ?? defaultFont.name}
+              value={font}
               families={families}
               disabled={disabled}
               size='sm'
