@@ -108,6 +108,10 @@ export function ToolBar() {
 
       {hasBrush && (
         <div className='flex flex-col items-center gap-1 border-t border-border/80 py-1.5'>
+          <BrushSize
+            value={brush.diameter}
+            onChange={(diameter) => setBrush({ ...brush, diameter })}
+          />
           {active === 'draw' && !restoring && (
             <ColorWell value={brush.color} onChange={(color) => setBrush({ ...brush, color })} />
           )}
@@ -124,10 +128,6 @@ export function ToolBar() {
               <Pipette className='size-4' />
             </Button>
           )}
-          <BrushSize
-            value={brush.diameter}
-            onChange={(diameter) => setBrush({ ...brush, diameter })}
-          />
           {active === 'clone_brush' && (
             <>
               <Button
