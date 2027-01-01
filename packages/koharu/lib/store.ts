@@ -138,7 +138,7 @@ export function normalizeShortcuts(config?: ShortcutsConfig): NormalizedShortcut
   }
 }
 export type PipelineScope = 'page' | 'selected-pages' | 'project'
-export const pipelineStages: readonly Stage[] = ['detection', 'ocr', 'translation', 'inpainting']
+export const pipelineStages: readonly Stage[] = ['detection', 'ocr', 'inpainting', 'translation']
 
 interface KoharuStore {
   initialized: boolean

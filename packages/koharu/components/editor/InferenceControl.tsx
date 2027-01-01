@@ -305,17 +305,17 @@ function RuntimeSelector({
               onSelect={toggleStage}
             />
             <SelectorOption
-              value='translation'
-              label={t('phase.translation')}
-              detail={t('phaseDescription.translation')}
-              selected={stages.includes('translation')}
-              onSelect={toggleStage}
-            />
-            <SelectorOption
               value='inpainting'
               label={t('phase.inpainting')}
               detail={t('phaseDescription.inpainting')}
               selected={stages.includes('inpainting')}
+              onSelect={toggleStage}
+            />
+            <SelectorOption
+              value='translation'
+              label={t('phase.translation')}
+              detail={t('phaseDescription.translation')}
+              selected={stages.includes('translation')}
               onSelect={toggleStage}
             />
           </SelectorPanel>

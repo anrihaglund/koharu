@@ -126,10 +126,11 @@ impl Stages {
         }
     }
 
-    /// Whether the stage needs the accelerator. Translation is a request to a server, and only
-    /// a server on this machine competes with the other stages for it.
+    /// Whether the stage waits its turn for the accelerator. Translation is a request to a
+    /// server that may never answer, so it never holds the other stages back, not even when
+    /// the server is on this machine and shares the GPU.
     pub(crate) fn uses_accelerator(&self, stage: Stage) -> bool {
-        stage != Stage::Translation || self.translation.runs_locally()
+        stage != Stage::Translation
     }
 
     pub(crate) fn model(&self, stage: Stage) -> &'static str {

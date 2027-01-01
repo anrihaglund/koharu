@@ -257,6 +257,8 @@ impl<'a> Execution<'a> {
     }
 
     fn mark_complete(&mut self, page: EntityId, stage: Stage) {
+        // Pages waiting for translation can pile up without bound, so their
+        // decoded images go now; translation decodes its own again.
         if self.scheduler.complete_stage(page, stage) {
             self.images.remove(&page);
         }

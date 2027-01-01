@@ -97,9 +97,9 @@ increased makespan by 2.5-4x through kernel and memory-bandwidth contention.
 Serial model execution therefore produces more pages per second than maximizing
 the activity percentage reported by the GPU.
 
-Translation is a request to a server. It takes the lane only when that server is
-addressed as this machine (`localhost` or a loopback address), where it shares
-the GPU; a server elsewhere answers while the other stages carry on.
+Translation is a request to a server, so it never takes the lane: a request
+that hangs holds no other stage back. A server on this machine then shares the
+GPU with whichever stage is running.
 
 The readiness window still matters: completed detection immediately exposes
 both of that page's branches, commits remain page-local, and the next best job
@@ -120,6 +120,9 @@ Page priority prevents an upstream model from racing arbitrarily far ahead,
 while independent page branches use otherwise idle models. The number of
 active pages is bounded by the selected stage count, so the scheduler keeps a
 small rolling window instead of filling an unbounded upstream queue.
+Translation is the exception: a server may take any time to answer, so a page
+with nothing but translation left leaves the window and drops its decoded
+images. The other stages run on to the last page while translation catches up.
 
 Stages return an empty patch when their page has no applicable input. A page
 with no detected text skips OCR and translation work; an empty removal mask

@@ -34,6 +34,15 @@ impl PageWork {
             .all(|work| work.state == WorkState::Finished)
     }
 
+    /// Whether nothing but translation is left of the page's work.
+    /// A translation server may take any time to answer, so such a page holds
+    /// no place in the window and the other stages run on to the last page.
+    fn awaits_only_translation(&self) -> bool {
+        self.stages
+            .iter()
+            .all(|work| work.stage == Stage::Translation || work.state == WorkState::Finished)
+    }
+
     fn ready(&self, index: usize) -> bool {
         let Some(prerequisite) = prerequisite(self.stages[index].stage) else {
             return true;
@@ -111,7 +120,7 @@ impl Scheduler {
             let Some(stage_index) = stage_index else {
                 continue;
             };
-            if !started {
+            if !started && !self.pages[page_index].awaits_only_translation() {
                 self.active_pages += 1;
             }
             let page = &mut self.pages[page_index];
@@ -122,23 +131,25 @@ impl Scheduler {
         None
     }
 
+    /// Returns whether the page has just left the window: nothing but
+    /// translation is left of it, if anything.
     pub(crate) fn complete_stage(&mut self, page: EntityId, stage: Stage) -> bool {
         let Some(&page_index) = self.page_index.get(&page) else {
             return false;
         };
         let page = &mut self.pages[page_index];
-        let was_finished = page.finished();
+        let held_window = !page.awaits_only_translation();
         if let Some(work) = page.stages.iter_mut().find(|work| work.stage == stage) {
             work.state = WorkState::Finished;
         }
-        let page_finished = !was_finished && page.finished();
-        if page_finished {
+        let left_window = held_window && page.awaits_only_translation();
+        if left_window {
             self.active_pages = self.active_pages.saturating_sub(1);
-            while self.head < self.pages.len() && self.pages[self.head].finished() {
-                self.head += 1;
-            }
         }
-        page_finished
+        while self.head < self.pages.len() && self.pages[self.head].finished() {
+            self.head += 1;
+        }
+        left_window
     }
 }
 
@@ -187,6 +198,26 @@ mod tests {
         assert_eq!(translation, (pages[0], Stage::Translation));
         assert!(busy.contains(&Stage::Detection));
         assert!(busy.contains(&Stage::Inpainting));
+    }
+
+    #[test]
+    fn a_hung_translation_does_not_hold_back_the_other_stages() {
+        let pages = pages(10);
+        let mut scheduler = Scheduler::new(&pages, &Stage::ALL);
+        let mut busy = BTreeSet::new();
+        let mut finished = 0;
+
+        // Translation starts once and never answers.
+        while let Some((page, stage)) = scheduler.start_next(&busy) {
+            if stage == Stage::Translation {
+                busy.insert(stage);
+                continue;
+            }
+            scheduler.complete_stage(page, stage);
+            finished += 1;
+        }
+
+        assert_eq!(finished, pages.len() * 3);
     }
 
     #[test]

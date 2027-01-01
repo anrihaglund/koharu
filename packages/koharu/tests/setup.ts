@@ -99,7 +99,7 @@ beforeEach(() => {
     brush: { diameter: 48, color: '#FFFFFF' },
     inspector: 'copy',
     processingScope: 'project',
-    processingStages: ['detection', 'ocr', 'translation', 'inpainting'],
+    processingStages: ['detection', 'ocr', 'inpainting', 'translation'],
     settingsOpen: false,
     shortcuts: defaultShortcuts,
     shortcutEnabled: defaultShortcutEnabled,
