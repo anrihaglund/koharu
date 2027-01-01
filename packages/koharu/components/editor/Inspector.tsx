@@ -841,7 +841,7 @@ function LayerEditor({ layer }: { layer: Layer }) {
               data-testid={`edit-source-${layer.id}`}
               aria-label={t('layers.sourceLabel', { name })}
               wrap='soft'
-              className='max-h-12 min-h-7 w-full max-w-full min-w-0 resize-none overflow-y-auto rounded-md bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
+              className='max-h-160 min-h-7 w-full max-w-full min-w-0 resize-none overflow-y-auto rounded-md bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
               value={layer.content.source?.text ?? ''}
               onCommit={(text) =>
                 void call(commands.setSourceText, layer.id, text)
@@ -856,7 +856,7 @@ function LayerEditor({ layer }: { layer: Layer }) {
               data-testid={`edit-translation-${layer.id}`}
               aria-label={t('layers.translationLabel', { name })}
               wrap='soft'
-              className='max-h-14 min-h-8 w-full max-w-full min-w-0 resize-none overflow-y-auto rounded-md border-primary/25 bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
+              className='max-h-160 min-h-8 w-full max-w-full min-w-0 resize-none overflow-y-auto rounded-md border-primary/25 bg-background px-1.5 py-1 text-[12px] leading-4 md:text-[12px]'
               value={layer.content.translation?.text ?? ''}
               onCommit={(text) =>
                 void call(commands.setTranslation, layer.id, text.trim() ? text : null)
