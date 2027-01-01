@@ -72,6 +72,10 @@ Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), writable: true }
 
 const initial = useKoharuStore.getState()
 beforeEach(() => {
+  // Skips to the next pending timer whenever the event loop goes idle, so tests do not sit through
+  // save debounces and hover delays in real time.
+  vi.useFakeTimers()
+  vi.setTimerTickMode('nextTimerAsync')
   queryClient.clear()
   window.localStorage.clear()
   useKoharuStore.setState({
@@ -104,5 +108,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
