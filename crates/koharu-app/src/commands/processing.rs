@@ -51,6 +51,9 @@ pub struct Job {
     pub error: Option<String>,
     /// The pages the run went past because their work failed.
     pub failures: Vec<PageFailure>,
+    /// The stages at work, side by side, in the order they started.
+    #[serde(skip)]
+    running: Vec<(koharu_scene::EntityId, koharu_pipeline::Stage, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Type)]
@@ -63,34 +66,51 @@ pub struct PageFailure {
 impl Job {
     /// Takes in a report of the run's progress; false when it changes nothing here.
     fn record(&mut self, event: Progress) -> bool {
-        let (page, stage, model) = match event {
+        let ended = match event {
             Progress::Started { pages, stages } => {
                 self.completed = 0;
                 self.total = pages.len().saturating_mul(stages.len());
+                self.running.clear();
                 (None, None, None)
             }
-            Progress::Loading { page, stage, model } => (Some(page), Some(stage), Some(model)),
+            Progress::Loading { page, stage, model } => {
+                self.end(page, stage);
+                self.running.push((page, stage, model));
+                (None, None, None)
+            }
             Progress::Finished {
                 page, stage, model, ..
             } => {
                 self.advance();
+                self.end(page, stage);
                 (Some(page), Some(stage), Some(model))
             }
             Progress::Skipped { page, stage } => {
                 self.advance();
+                self.end(page, stage);
                 (Some(page), Some(stage), None)
             }
             Progress::Failed { page, stage, error } => {
                 self.advance();
+                self.end(page, stage);
                 self.failures.push(PageFailure { page, stage, error });
                 (Some(page), Some(stage), None)
             }
             Progress::Running { .. } => return false,
         };
-        self.page = page;
-        self.stage = stage;
-        self.model = model;
+        // A stage still at work is shown rather than one that has just ended,
+        // whose name would otherwise stay up until the other one ends.
+        (self.page, self.stage, self.model) = match self.running.last() {
+            Some((page, stage, model)) => (Some(*page), Some(*stage), Some(model.clone())),
+            None => ended,
+        };
         true
+    }
+
+    fn end(&mut self, page: koharu_scene::EntityId, stage: koharu_pipeline::Stage) {
+        self.running.retain(|(running_page, running_stage, _)| {
+            (*running_page, *running_stage) != (page, stage)
+        });
     }
 
     fn advance(&mut self) {
@@ -221,6 +241,7 @@ pub(super) async fn start(
         model: None,
         error: None,
         failures: Vec::new(),
+        running: Vec::new(),
     };
     processing.jobs.lock().insert(id, job.clone());
     job_channel.channel.publish(job);
@@ -429,6 +450,7 @@ mod tests {
             model: None,
             error: None,
             failures: Vec::new(),
+            running: Vec::new(),
         }));
         let recorded = Arc::clone(&job);
         let report = pipeline
@@ -461,5 +483,39 @@ mod tests {
         for failure in &job.failures {
             assert!(failure.error.contains("pick one"), "{}", failure.error);
         }
+    }
+
+    #[test]
+    fn a_stage_still_at_work_is_shown_over_one_that_ended() {
+        use koharu_pipeline::Stage;
+
+        let page = koharu_scene::EntityId::new();
+        let mut job = Job {
+            id: JobId::new(),
+            state: JobState::Running,
+            completed: 0,
+            total: 2,
+            page: None,
+            stage: None,
+            model: None,
+            error: None,
+            failures: Vec::new(),
+            running: Vec::new(),
+        };
+        for stage in [Stage::Inpainting, Stage::Translation] {
+            job.record(Progress::Loading {
+                page,
+                stage,
+                model: stage.to_string(),
+            });
+        }
+        job.record(Progress::Finished {
+            page,
+            stage: Stage::Inpainting,
+            model: "inpainting".to_owned(),
+            elapsed: Duration::ZERO,
+        });
+        assert_eq!(job.stage, Some(Stage::Translation));
+        assert_eq!(job.completed, 1);
     }
 }
